@@ -141,7 +141,9 @@ public class StatsController extends DefaultController {
 			"PhoneBlock-Dongle", "PhoneBlock Dongle",
 			"PhoneSpamBlocker", "PhoneSpamBlocker",
 			"kallm", "Kallm",
-			"Rufnummernsperre", "Rufnummernsperre");
+			"Rufnummernsperre", "Rufnummernsperre",
+			"AntiScam", "Anti Scam",
+			"Telqivo", "Telqivo");
 		colorIndex = 0;
 		boolean firstDataset = true;
 		for (Map.Entry<String, List<Integer>> entry : perAgentData.entrySet()) {

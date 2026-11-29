@@ -102,6 +102,8 @@ Before integrating, you need to register your app with PhoneBlock to receive an 
 - `SpamBlocker` → Redirects to `spamblocker://auth` (User-Agent `SpamBlocker/…`)
 - `kallm` → Redirects to `kallm://phoneblock-auth` (iOS CallKit call blocker for Italy; `state` round-tripped for CSRF protection; User-Agent `kallm/…`)
 - `rufnummernsperre` → Redirects to `rufnummernsperre://phoneblock-auth` (iOS CallKit call blocker; `state` round-tripped for CSRF protection; User-Agent `Rufnummernsperre/…`)
+- `AntiScam` → Redirects to `de.antiscam.app://phoneblock-auth` (Android call screening, offline DE/AT list; `state` round-tripped for CSRF protection; User-Agent `AntiScam/…`)
+- `Telqivo` → Redirects to `telqivo://auth` (Android phone/messages/contacts app; `state` round-tripped for CSRF protection; User-Agent `Telqivo/…`)
 
 ### Step 5: Token Reception
 
