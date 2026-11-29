@@ -24,6 +24,7 @@ import 'package:workmanager/workmanager.dart';
 import 'package:phoneblock_mobile/blocklist_sync_service.dart';
 import 'package:phoneblock_mobile/sync_catch_up.dart';
 import 'package:phoneblock_mobile/wildcard_sync_service.dart';
+import 'package:phoneblock_mobile/wildcard_edit.dart';
 import 'package:phoneblock_mobile/logging/app_logger.dart';
 import 'package:phoneblock_mobile/logging/crash_handler.dart';
 import 'package:phoneblock_mobile/logging/log_viewer_screen.dart';
@@ -528,8 +529,9 @@ Future<bool> addWildcardToServer(String prefix, String authToken) async {
 
 /// Removes a personal wildcard-prefix block from the server (#377).
 ///
-/// Returns true on success (HTTP 204). Requires authentication via [authToken].
-Future<bool> removeWildcardFromServer(String prefix, String authToken) async {
+/// Distinguishes a rule the server no longer has from a failed request (#809), see
+/// [classifyWildcardRemoveResponse]. Requires authentication via [authToken].
+Future<WildcardRemoveResult> removeWildcardFromServer(String prefix, String authToken) async {
   try {
     final headers = <String, String>{
       "User-Agent": "PhoneBlockMobile/$appVersion",
@@ -540,14 +542,19 @@ Future<bool> removeWildcardFromServer(String prefix, String authToken) async {
     AppLogger.instance.info('api', 'DELETE $url');
     final response = await http.delete(Uri.parse(url), headers: headers);
 
-    if (response.statusCode == 204) {
-      return true;
+    final result = classifyWildcardRemoveResponse(response.statusCode, response.body);
+    switch (result) {
+      case WildcardRemoveResult.removed:
+        break;
+      case WildcardRemoveResult.notFound:
+        AppLogger.instance.info('api', 'Wildcard $prefix already gone on the server');
+      case WildcardRemoveResult.failed:
+        AppLogger.instance.error('api', 'Failed to remove wildcard: ${response.statusCode} - ${response.body}');
     }
-    AppLogger.instance.error('api', 'Failed to remove wildcard: ${response.statusCode} - ${response.body}');
-    return false;
+    return result;
   } catch (e, s) {
     AppLogger.instance.error('api', 'Error removing wildcard from server', e, s);
-    return false;
+    return WildcardRemoveResult.failed;
   }
 }
 
@@ -4408,7 +4415,7 @@ class _PersonalizedNumberListScreenState extends State<PersonalizedNumberListScr
     }
   }
 
-  /// Validates a wildcard prefix and stores it locally.
+  /// Validates a wildcard prefix and stores it on the server, then locally (#809).
   Future<void> _addWildcardNumber(BuildContext context, String phoneInput) async {
     final prefix = await _normalizeWildcardPrefix(phoneInput);
 
@@ -4447,16 +4454,22 @@ class _PersonalizedNumberListScreenState extends State<PersonalizedNumberListScr
       created: DateTime.now(),
     );
 
-    await ScreenedCallsDatabase.instance.insertWildcardBlock(block);
-    // Sync the wildcard to the server (#377) so the user's other devices honor it too.
-    await addWildcardToServer(prefix, widget.authToken);
-    await _loadNumbers();
+    // Server first (#809): the local table mirrors the server (#377), so a rule stored only
+    // locally would be deleted again by the next sync.
+    final outcome = await addWildcardServerFirst(
+      addOnServer: () => addWildcardToServer(prefix, widget.authToken),
+      insertLocally: () => ScreenedCallsDatabase.instance.insertWildcardBlockIfAbsent(block),
+    );
+    if (outcome == WildcardEditOutcome.success) {
+      await _loadNumbers();
+    }
 
     if (context.mounted) {
+      final success = outcome == WildcardEditOutcome.success;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(context.l10n.wildcardAdded),
-          backgroundColor: Colors.green,
+          content: Text(success ? context.l10n.wildcardAdded : context.l10n.wildcardAddFailed),
+          backgroundColor: success ? Colors.green : Colors.red,
         ),
       );
     }
@@ -4928,20 +4941,24 @@ class _PersonalizedNumberListScreenState extends State<PersonalizedNumberListScr
 
         if (confirmed != true) return false;
 
-        await ScreenedCallsDatabase.instance.deleteWildcardBlock(block.id!);
-        // Remove the wildcard on the server too (#377), so the deletion propagates.
-        await removeWildcardFromServer(block.prefix, widget.authToken);
+        // Server first (#809): a rule deleted only locally would come back with the next sync.
+        final outcome = await removeWildcardServerFirst(
+          removeOnServer: () => removeWildcardFromServer(block.prefix, widget.authToken),
+          deleteLocally: () => ScreenedCallsDatabase.instance.deleteWildcardBlock(block.id!),
+        );
+        final success = outcome == WildcardEditOutcome.success;
 
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(context.l10n.wildcardRemoved),
+              content: Text(success ? context.l10n.wildcardRemoved : context.l10n.wildcardRemoveFailed),
+              backgroundColor: success ? null : Colors.red,
               duration: const Duration(seconds: 2),
             ),
           );
         }
 
-        return true;
+        return success;
       },
       onDismissed: (direction) {
         setState(() {

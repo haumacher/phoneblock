@@ -365,5 +365,7 @@
   "blockHiddenNumbers": "Blocca le chiamate con numero nascosto",
   "blockHiddenNumbersDescription": "Le chiamate senza numero di telefono visualizzato vengono respinte.",
   "hiddenNumber": "Numero nascosto",
-  "hiddenNumberBlocked": "Anonimo"
+  "hiddenNumberBlocked": "Anonimo",
+  "wildcardAddFailed": "Impossibile bloccare l'intervallo di numeri: PhoneBlock non raggiungibile. Riprovare più tardi.",
+  "wildcardRemoveFailed": "Impossibile rimuovere la regola con caratteri jolly: PhoneBlock non raggiungibile. Riprovare più tardi."
 }

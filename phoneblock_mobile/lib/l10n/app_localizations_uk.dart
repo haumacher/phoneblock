@@ -1176,6 +1176,14 @@ class AppLocalizationsUk extends AppLocalizations {
   String get wildcardRemoved => 'Видалено правило підстановки символів';
 
   @override
+  String get wildcardAddFailed =>
+      'Не вдалося заблокувати діапазон номерів: PhoneBlock недоступний. Спробуйте ще раз пізніше.';
+
+  @override
+  String get wildcardRemoveFailed =>
+      'Не вдалося видалити правило з підстановкою: PhoneBlock недоступний. Спробуйте ще раз пізніше.';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return 'Чи справді видалити правило підстановки $prefix*?';
   }

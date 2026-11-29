@@ -365,5 +365,7 @@
   "blockHiddenNumbers": "Block calls with a withheld number",
   "blockHiddenNumbersDescription": "Calls with a withheld number are rejected.",
   "hiddenNumber": "Withheld number",
-  "hiddenNumberBlocked": "Anonymous"
+  "hiddenNumberBlocked": "Anonymous",
+  "wildcardAddFailed": "Unable to block the number range: PhoneBlock is unavailable. Please try again later.",
+  "wildcardRemoveFailed": "Could not remove the wildcard rule: PhoneBlock is unavailable. Please try again later."
 }

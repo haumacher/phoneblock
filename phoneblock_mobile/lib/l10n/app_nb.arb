@@ -365,5 +365,7 @@
   "blockHiddenNumbers": "Blokker anrop med skjult nummer",
   "blockHiddenNumbersDescription": "Anrop uten oppgitt nummer avvises.",
   "hiddenNumber": "Skjult nummer",
-  "hiddenNumberBlocked": "Anonym"
+  "hiddenNumberBlocked": "Anonym",
+  "wildcardAddFailed": "Det var ikke mulig å sperre nummerområdet: PhoneBlock er utilgjengelig. Prøv igjen senere.",
+  "wildcardRemoveFailed": "Jokertegnregelen kunne ikke fjernes: PhoneBlock er utilgjengelig. Prøv igjen senere."
 }

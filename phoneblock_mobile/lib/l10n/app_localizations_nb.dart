@@ -1175,6 +1175,14 @@ class AppLocalizationsNb extends AppLocalizations {
   String get wildcardRemoved => 'Jokertegn-regel fjernet';
 
   @override
+  String get wildcardAddFailed =>
+      'Det var ikke mulig å sperre nummerområdet: PhoneBlock er utilgjengelig. Prøv igjen senere.';
+
+  @override
+  String get wildcardRemoveFailed =>
+      'Jokertegnregelen kunne ikke fjernes: PhoneBlock er utilgjengelig. Prøv igjen senere.';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return 'Virkelig fjerne jokertegnregel $prefix*?';
   }

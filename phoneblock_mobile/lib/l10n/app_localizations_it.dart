@@ -1194,6 +1194,14 @@ class AppLocalizationsIt extends AppLocalizations {
   String get wildcardRemoved => 'Regola jolly rimossa';
 
   @override
+  String get wildcardAddFailed =>
+      'Impossibile bloccare l\'intervallo di numeri: PhoneBlock non raggiungibile. Riprovare più tardi.';
+
+  @override
+  String get wildcardRemoveFailed =>
+      'Impossibile rimuovere la regola con caratteri jolly: PhoneBlock non raggiungibile. Riprovare più tardi.';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return 'Rimuovere davvero la regola jolly $prefix*?';
   }

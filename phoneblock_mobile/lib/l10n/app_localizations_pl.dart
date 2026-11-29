@@ -1187,6 +1187,14 @@ class AppLocalizationsPl extends AppLocalizations {
   String get wildcardRemoved => 'Usunięto regułę symboli wieloznacznych';
 
   @override
+  String get wildcardAddFailed =>
+      'Nie udało się zablokować zakresu numerów: PhoneBlock jest niedostępny. Proszę spróbować ponownie później.';
+
+  @override
+  String get wildcardRemoveFailed =>
+      'Nie udało się usunąć reguły z symbolem wieloznacznym: PhoneBlock jest niedostępny. Proszę spróbować ponownie później.';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return 'Naprawdę usunąć regułę wieloznaczną $prefix*?';
   }

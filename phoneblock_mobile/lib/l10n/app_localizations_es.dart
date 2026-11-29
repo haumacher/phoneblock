@@ -1183,6 +1183,14 @@ class AppLocalizationsEs extends AppLocalizations {
   String get wildcardRemoved => 'Regla comodín eliminada';
 
   @override
+  String get wildcardAddFailed =>
+      'No se ha podido bloquear el rango de números: PhoneBlock no está disponible. Inténtalo de nuevo más tarde.';
+
+  @override
+  String get wildcardRemoveFailed =>
+      'No se ha podido eliminar la regla comodín: PhoneBlock no está disponible. Inténtalo de nuevo más tarde.';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return '¿Quitar realmente la regla comodín $prefix*?';
   }

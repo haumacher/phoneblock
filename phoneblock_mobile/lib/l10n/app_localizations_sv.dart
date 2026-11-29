@@ -1173,6 +1173,14 @@ class AppLocalizationsSv extends AppLocalizations {
   String get wildcardRemoved => 'Wildcard-regel borttagen';
 
   @override
+  String get wildcardAddFailed =>
+      'Det gick inte att spärra nummerintervallet: PhoneBlock är inte tillgängligt. Försök igen senare.';
+
+  @override
+  String get wildcardRemoveFailed =>
+      'Jokerteckneregeln kunde inte tas bort: PhoneBlock är inte tillgängligt. Försök igen senare.';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return 'Ta verkligen bort jokerteckenregel $prefix *?';
   }

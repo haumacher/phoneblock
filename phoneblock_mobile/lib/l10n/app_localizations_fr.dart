@@ -1189,6 +1189,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String get wildcardRemoved => 'Règle des wildcards supprimée';
 
   @override
+  String get wildcardAddFailed =>
+      'Impossible de bloquer la plage de numéros : PhoneBlock inaccessible. Veuillez réessayer plus tard.';
+
+  @override
+  String get wildcardRemoveFailed =>
+      'Impossible de supprimer la règle générique : PhoneBlock inaccessible. Veuillez réessayer plus tard.';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return 'Supprimer vraiment la règle joker $prefix* ?';
   }

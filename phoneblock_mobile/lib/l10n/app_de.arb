@@ -1764,6 +1764,16 @@
     "description": "Success message when wildcard rule was removed",
     "x-translated": "e3a2bc73"
   },
+  "wildcardAddFailed": "Nummernbereich konnte nicht gesperrt werden: PhoneBlock nicht erreichbar. Bitte später erneut versuchen.",
+  "@wildcardAddFailed": {
+    "description": "Error message when the server did not accept a new wildcard rule (offline or server error); the rule was not saved",
+    "x-translated": "aef9f2d"
+  },
+  "wildcardRemoveFailed": "Wildcard-Regel konnte nicht entfernt werden: PhoneBlock nicht erreichbar. Bitte später erneut versuchen.",
+  "@wildcardRemoveFailed": {
+    "description": "Error message when the server did not accept deleting a wildcard rule (offline or server error); the rule is kept",
+    "x-translated": "655f2f42"
+  },
   "confirmRemoveWildcard": "Wildcard-Regel {prefix}* wirklich entfernen?",
   "@confirmRemoveWildcard": {
     "description": "Confirmation dialog text for removing a wildcard rule",
