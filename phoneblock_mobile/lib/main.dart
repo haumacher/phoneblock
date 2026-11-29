@@ -1572,6 +1572,8 @@ class _MainScreenState extends State<MainScreen> {
     // A call without a number (#806) can only be deleted: there is nothing to report, copy or
     // look up.
     final hasNumber = call.hasNumber;
+    // A contact (#831) is known: neither "report as SPAM" nor "legitimate" applies.
+    final isContact = isContactCall(call);
 
     // Check if call is new (not yet seen by user)
     final bool isNew = call.id != null && newCallIds.contains(call.id);
@@ -1627,7 +1629,9 @@ class _MainScreenState extends State<MainScreen> {
 
     return Dismissible(
       key: Key('call_${call.id}'),
-      direction: hasNumber ? DismissDirection.horizontal : DismissDirection.startToEnd,
+      // A call without a number has nothing to report, a contact is known: both can only be
+      // swiped away (deleted), not reported.
+      direction: hasNumber && !isContact ? DismissDirection.horizontal : DismissDirection.startToEnd,
       background: Container(
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.only(left: 20),
@@ -1950,9 +1954,8 @@ class _MainScreenState extends State<MainScreen> {
     );
   }
 
-  /// The call options that need the call's number: report, view on PhoneBlock, copy.
-  void _addNumberOptions(BuildContext context, ScreenedCall call, List<PopupMenuEntry<dynamic>> items) {
-    // Both reporting options for all calls with a number
+  /// Adds "report as SPAM" and "report as legitimate" for [call].
+  void _addReportOptions(BuildContext context, ScreenedCall call, List<PopupMenuEntry<dynamic>> items) {
     items.add(
       PopupMenuItem(
         child: Row(
@@ -1989,6 +1992,13 @@ class _MainScreenState extends State<MainScreen> {
         },
       ),
     );
+  }
+
+  /// The call options that need the call's number: report, view on PhoneBlock, copy.
+  void _addNumberOptions(BuildContext context, ScreenedCall call, List<PopupMenuEntry<dynamic>> items) {
+    // Both reporting options for all calls with a number, except from a contact: a contact is
+    // known, there is nothing to report.
+    if (!isContactCall(call)) _addReportOptions(context, call, items);
 
     // View on PhoneBlock option
     items.add(

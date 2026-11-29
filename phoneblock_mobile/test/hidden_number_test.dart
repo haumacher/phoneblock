@@ -208,19 +208,48 @@ void main() {
           'votes': 5,
           'timestamp': 1795000000000,
           'rating': 'G_FRAUD',
-          'label': 'Anruf mit Nummer',
+          'label': '(DE) 030 123456',
         }));
       });
 
       await tester.pumpWidget(app(const MainScreen()));
       await settle(tester);
-      expect(find.text('Anruf mit Nummer'), findsOneWidget);
+      expect(find.text('(DE) 030 123456'), findsOneWidget);
       expect(tester.widget<Dismissible>(find.byType(Dismissible)).direction,
           DismissDirection.horizontal);
 
       await tester.tap(find.byIcon(Icons.more_vert));
       await settle(tester);
       expect(find.text('Als SPAM melden'), findsOneWidget);
+      expect(find.text('Nummer kopieren'), findsOneWidget);
+      expect(find.text('Löschen'), findsOneWidget);
+    });
+
+    testWidgets('a call from a contact offers nothing to report', (tester) async {
+      bigView(tester);
+      await tester.runAsync(() async {
+        await ScreenedCallsDatabase.instance.insertScreenedCall(fromNative({
+          'phoneNumber': '+4930123456',
+          'wasBlocked': false,
+          'votes': 1,
+          'timestamp': 1795000000000,
+          'label': 'Max Muster',
+        }));
+      });
+
+      await tester.pumpWidget(app(const MainScreen()));
+      await settle(tester);
+      expect(find.text('Max Muster'), findsOneWidget);
+      // No inline buttons, no swipe to report.
+      expect(find.text('Als SPAM melden'), findsNothing);
+      expect(find.text('Kontakt anlegen'), findsNothing);
+      expect(tester.widget<Dismissible>(find.byType(Dismissible)).direction,
+          DismissDirection.startToEnd);
+
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await settle(tester);
+      expect(find.text('Als SPAM melden'), findsNothing);
+      expect(find.text('Als legitim melden'), findsNothing);
       expect(find.text('Nummer kopieren'), findsOneWidget);
       expect(find.text('Löschen'), findsOneWidget);
     });

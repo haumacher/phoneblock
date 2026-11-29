@@ -51,8 +51,20 @@ void main() {
       expect(actions(call(label: '0301234567')), both);
     });
 
-    test('Fritz!Box call with a contact name: spam only', () {
-      expect(actions(call(label: 'Max Muster')), spamOnly);
+    test('call from a contact: no buttons, nothing to report', () {
+      expect(actions(call(label: 'Max Muster')), UnknownCallActions.none);
+      expect(actions(call(source: CallSource.mobile, label: 'Max Muster')),
+          UnknownCallActions.none);
+      // Even with spam indicators below the threshold ("SPAM ?").
+      expect(actions(call(label: 'Max Muster', votes: 1)), UnknownCallActions.none);
+    });
+
+    test('contact detection', () {
+      expect(isContactCall(call(label: 'Max Muster')), isTrue);
+      expect(isContactCall(call(label: '(DE) 030 1234567')), isFalse);
+      expect(isContactCall(call(label: '(US, CA, AG) 212 5550100')), isFalse);
+      expect(isContactCall(call(label: '0301234567')), isFalse);
+      expect(isContactCall(call(label: null)), isFalse);
     });
 
     test('unknown mobile call: spam + Android contact', () {
