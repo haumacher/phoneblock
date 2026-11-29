@@ -1349,4 +1349,86 @@ class AppLocalizationsEl extends AppLocalizations {
 
   @override
   String get hiddenNumberBlocked => 'Ανώνυμος';
+
+  @override
+  String get addContact => 'Δημιουργία επαφής';
+
+  @override
+  String get addContactTitle => 'Δημιουργία επαφής στο Fritz!Box';
+
+  @override
+  String get addContactName => 'Όνομα';
+
+  @override
+  String get addContactNameRequired => 'Παρακαλώ εισάγετε ένα όνομα.';
+
+  @override
+  String get addContactNumberType => 'Τύπος αριθμού';
+
+  @override
+  String get numberTypeHome => 'Ιδιωτικό';
+
+  @override
+  String get numberTypeMobile => 'Κινητό';
+
+  @override
+  String get numberTypeWork => 'Επαγγελματική χρήση';
+
+  @override
+  String get numberTypeFaxHome => 'Ιδιωτικό φαξ';
+
+  @override
+  String get numberTypeFaxWork => 'Επαγγελματικό φαξ';
+
+  @override
+  String get addContactVip => 'Σημαντικό πρόσωπο (VIP)';
+
+  @override
+  String get addContactPhonebook => 'Τηλεφωνικός κατάλογος';
+
+  @override
+  String get addContactChangePhonebook => 'Αλλαγή';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name (συγχρονισμένο, προστατευμένο από εγγραφή)';
+  }
+
+  @override
+  String get addContactPickPhonebook =>
+      'Παρακαλώ επιλέξτε τον τηλεφωνικό κατάλογο στον οποίο θα καταχωρηθεί η επαφή.';
+
+  @override
+  String get addContactNotWritable =>
+      'Αυτός ο τηλεφωνικός κατάλογος είναι συγχρονισμένος και προστατευμένος από εγγραφή. Παρακαλώ επιλέξτε έναν άλλο.';
+
+  @override
+  String get addContactPhonebookMoved =>
+      'Ο αποθηκευμένος τηλεφωνικός κατάλογος δεν υπάρχει πλέον. Παρακαλώ, επιλέξτε ξανά.';
+
+  @override
+  String get addContactNoWritablePhonebook =>
+      'Το Fritz!Box δεν διαθέτει τηλεφωνικό κατάλογο στον οποίο μπορούν να καταχωρηθούν επαφές.';
+
+  @override
+  String get addContactPhonebooksUnreadable =>
+      'Δεν ήταν δυνατή η ανάγνωση των τηλεφωνικών καταλόγων του Fritz!Box. Παρακαλώ, δοκιμάστε ξανά αργότερα.';
+
+  @override
+  String addContactError(String error) {
+    return 'Δεν ήταν δυνατή η δημιουργία της επαφής: $error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return 'Το $name καταχωρήθηκε στον τηλεφωνικό κατάλογο του Fritz!Box.';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      'Το Fritz!Box δεν είναι προσβάσιμο. Οι επαφές για κλήσεις Fritz!Box μπορούν να δημιουργηθούν μόνο στο οικιακό δίκτυο.';
+
+  @override
+  String get noContactsApp =>
+      'Δεν βρέθηκε εφαρμογή «Επαφές» με την οποία να μπορεί να δημιουργηθεί η επαφή.';
 }

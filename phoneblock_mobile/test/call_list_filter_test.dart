@@ -282,7 +282,8 @@ void main() {
       expect(config.logKnownCallers, isFalse);
       expect(config.lastCallId, 101);
 
-      expect(SqliteChannel.queryFile(file, 'PRAGMA user_version').single.values.single, 16);
+      // Upgraded on to the current schema version (17 since #831).
+      expect(SqliteChannel.queryFile(file, 'PRAGMA user_version').single.values.single, 17);
 
       // The new columns are written and read.
       await ScreenedCallsDatabase.instance

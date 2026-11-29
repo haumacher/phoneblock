@@ -1349,4 +1349,86 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get hiddenNumberBlocked => 'Anonimowy';
+
+  @override
+  String get addContact => 'Utwórz kontakt';
+
+  @override
+  String get addContactTitle => 'Dodaj kontakt w Fritz!Box';
+
+  @override
+  String get addContactName => 'Nazwa';
+
+  @override
+  String get addContactNameRequired => 'Wprowadź nazwisko.';
+
+  @override
+  String get addContactNumberType => 'Rodzaj numeru';
+
+  @override
+  String get numberTypeHome => 'Prywatny';
+
+  @override
+  String get numberTypeMobile => 'Komórka';
+
+  @override
+  String get numberTypeWork => 'Służbowy';
+
+  @override
+  String get numberTypeFaxHome => 'Faks prywatny';
+
+  @override
+  String get numberTypeFaxWork => 'Faks służbowy';
+
+  @override
+  String get addContactVip => 'Osoba ważna (VIP)';
+
+  @override
+  String get addContactPhonebook => 'Książka telefoniczna';
+
+  @override
+  String get addContactChangePhonebook => 'Zmień';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name (zsynchronizowana, tylko do odczytu)';
+  }
+
+  @override
+  String get addContactPickPhonebook =>
+      'Proszę wybrać książkę telefoniczną, do której ma zostać dodany kontakt.';
+
+  @override
+  String get addContactNotWritable =>
+      'Ta książka telefoniczna jest zsynchronizowana i chroniona przed zapisem. Wybierz inną.';
+
+  @override
+  String get addContactPhonebookMoved =>
+      'Zapisana książka telefoniczna już nie istnieje. Proszę wybrać numer ponownie.';
+
+  @override
+  String get addContactNoWritablePhonebook =>
+      'Urządzenie Fritz!Box nie posiada książki telefonicznej, w której można zapisywać kontakty.';
+
+  @override
+  String get addContactPhonebooksUnreadable =>
+      'Nie udało się odczytać książek telefonicznych urządzenia Fritz!Box. Proszę spróbować ponownie później.';
+
+  @override
+  String addContactError(String error) {
+    return 'Nie udało się utworzyć kontaktu: $error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return '$name została dodana do książki telefonicznej urządzenia Fritz!Box.';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      'Fritz!Box jest niedostępny. Kontakty do połączeń Fritz!Box można tworzyć wyłącznie w sieci domowej.';
+
+  @override
+  String get noContactsApp =>
+      'Nie znaleziono aplikacji „Kontakty”, za pomocą której można utworzyć kontakt.';
 }

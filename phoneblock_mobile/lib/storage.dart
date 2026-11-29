@@ -301,7 +301,7 @@ class ScreenedCallsDatabase {
     AppLogger.instance.info('db', 'opening database at $path');
     return await openDatabase(
       path,
-      version: 16,
+      version: 17,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -357,6 +357,8 @@ class ScreenedCallsDatabase {
         last_fetch_timestamp INTEGER,
         blocklist_version TEXT,
         phonebook_id TEXT,
+        contact_phonebook_id INTEGER,
+        contact_phonebook_name TEXT,
         sip_device_id TEXT,
         sip_username TEXT,
         country_code TEXT DEFAULT '49',
@@ -557,6 +559,12 @@ class ScreenedCallsDatabase {
       await db.execute('ALTER TABLE screened_calls ADD COLUMN calledNumber TEXT');
       await db.execute('ALTER TABLE fritzbox_config ADD COLUMN call_list_filter TEXT');
     }
+    if (oldVersion < 17) {
+      // Issue #831: target phonebook for "add contact". Not set means the
+      // picker is shown on the first use.
+      await db.execute('ALTER TABLE fritzbox_config ADD COLUMN contact_phonebook_id INTEGER');
+      await db.execute('ALTER TABLE fritzbox_config ADD COLUMN contact_phonebook_name TEXT');
+    }
   }
 
   /// Inserts a new screened call record.
@@ -636,6 +644,18 @@ class ScreenedCallsDatabase {
     return await db.update(
       'screened_calls',
       updateData,
+      where: 'phoneNumber = ?',
+      whereArgs: [phoneNumber],
+    );
+  }
+
+  /// Sets the display [label] of all screened calls with [phoneNumber], e.g.
+  /// the name of a contact just added for that number (issue #831).
+  Future<int> updateLabelByPhoneNumber(String phoneNumber, String label) async {
+    final db = await database;
+    return await db.update(
+      'screened_calls',
+      {'label': label},
       where: 'phoneNumber = ?',
       whereArgs: [phoneNumber],
     );

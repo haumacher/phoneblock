@@ -2004,5 +2004,135 @@
   "@hiddenNumberBlocked": {
     "description": "Short call list label (badge) for a call blocked because its number was withheld",
     "x-translated": "bf366f63"
+  },
+  "addContact": "Kontakt anlegen",
+  "@addContact": {
+    "description": "Short button on an unknown call in the call list: save the caller as a contact",
+    "x-translated": "96b57530"
+  },
+  "addContactTitle": "Kontakt in der Fritz!Box anlegen",
+  "@addContactTitle": {
+    "description": "Title of the dialog that adds a caller to a Fritz!Box phonebook",
+    "x-translated": "61332f18"
+  },
+  "addContactName": "Name",
+  "@addContactName": {
+    "description": "Label of the contact name field",
+    "x-translated": "fe11d138"
+  },
+  "addContactNameRequired": "Bitte einen Namen eingeben.",
+  "@addContactNameRequired": {
+    "description": "Error when saving a contact without a name",
+    "x-translated": "32cde189"
+  },
+  "addContactNumberType": "Art der Nummer",
+  "@addContactNumberType": {
+    "description": "Label of the number type selection (home, mobile, work, fax)",
+    "x-translated": "b2e7a0bf"
+  },
+  "numberTypeHome": "Privat",
+  "@numberTypeHome": {
+    "description": "Phone number type: private landline",
+    "x-translated": "3825953"
+  },
+  "numberTypeMobile": "Mobil",
+  "@numberTypeMobile": {
+    "description": "Phone number type: mobile phone",
+    "x-translated": "be6c6e63"
+  },
+  "numberTypeWork": "Geschäftlich",
+  "@numberTypeWork": {
+    "description": "Phone number type: business landline",
+    "x-translated": "6bad16af"
+  },
+  "numberTypeFaxHome": "Fax privat",
+  "@numberTypeFaxHome": {
+    "description": "Phone number type: private fax",
+    "x-translated": "3ed2c409"
+  },
+  "numberTypeFaxWork": "Fax geschäftlich",
+  "@numberTypeFaxWork": {
+    "description": "Phone number type: business fax",
+    "x-translated": "77a24a7c"
+  },
+  "addContactVip": "Wichtige Person (VIP)",
+  "@addContactVip": {
+    "description": "Checkbox: mark the new Fritz!Box contact as important person (VIP)",
+    "x-translated": "82b6fcd5"
+  },
+  "addContactPhonebook": "Telefonbuch",
+  "@addContactPhonebook": {
+    "description": "Label of the Fritz!Box phonebook the contact is written to",
+    "x-translated": "4f184550"
+  },
+  "addContactChangePhonebook": "Ändern",
+  "@addContactChangePhonebook": {
+    "description": "Button to choose another Fritz!Box phonebook for new contacts",
+    "x-translated": "8ee1fb3e"
+  },
+  "phonebookReadOnly": "{name} (synchronisiert, schreibgeschützt)",
+  "@phonebookReadOnly": {
+    "description": "Entry of a Fritz!Box phonebook that mirrors an online address book and cannot be written to",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    },
+    "x-translated": "c72b7d5e"
+  },
+  "addContactPickPhonebook": "Bitte das Telefonbuch wählen, in das der Kontakt eingetragen wird.",
+  "@addContactPickPhonebook": {
+    "description": "Hint shown with the Fritz!Box phonebook picker",
+    "x-translated": "cf23ff4"
+  },
+  "addContactNotWritable": "Dieses Telefonbuch ist synchronisiert und schreibgeschützt. Bitte ein anderes wählen.",
+  "@addContactNotWritable": {
+    "description": "Error: the Fritz!Box refused to write to the chosen phonebook because it mirrors an online address book",
+    "x-translated": "cfdfa24f"
+  },
+  "addContactPhonebookMoved": "Das gespeicherte Telefonbuch gibt es nicht mehr. Bitte erneut wählen.",
+  "@addContactPhonebookMoved": {
+    "description": "Error: the remembered Fritz!Box phonebook was deleted or renamed",
+    "x-translated": "48a3e094"
+  },
+  "addContactNoWritablePhonebook": "Die Fritz!Box hat kein Telefonbuch, in das Kontakte eingetragen werden können.",
+  "@addContactNoWritablePhonebook": {
+    "description": "Error: all Fritz!Box phonebooks are synchronized (read-only)",
+    "x-translated": "7823707e"
+  },
+  "addContactPhonebooksUnreadable": "Die Telefonbücher der Fritz!Box konnten nicht gelesen werden. Bitte später erneut versuchen.",
+  "@addContactPhonebooksUnreadable": {
+    "description": "Error: the list of Fritz!Box phonebooks or online address books could not be read",
+    "x-translated": "d3d9ff14"
+  },
+  "addContactError": "Kontakt konnte nicht angelegt werden: {error}",
+  "@addContactError": {
+    "description": "Error when writing a contact to the Fritz!Box failed",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    },
+    "x-translated": "d4098776"
+  },
+  "contactAdded": "{name} wurde ins Telefonbuch der Fritz!Box eingetragen.",
+  "@contactAdded": {
+    "description": "Confirmation after a contact was written to the Fritz!Box",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    },
+    "x-translated": "ef087cb8"
+  },
+  "fritzboxNotReachableForContact": "Fritz!Box nicht erreichbar. Kontakte für Fritz!Box-Anrufe können nur im Heimnetz angelegt werden.",
+  "@fritzboxNotReachableForContact": {
+    "description": "Error when adding a contact for a Fritz!Box call while the Fritz!Box cannot be reached",
+    "x-translated": "73236e2"
+  },
+  "noContactsApp": "Keine Kontakte-App gefunden, mit der der Kontakt angelegt werden kann.",
+  "@noContactsApp": {
+    "description": "Error when no app on the phone can create a new contact",
+    "x-translated": "60e91a46"
   }
 }

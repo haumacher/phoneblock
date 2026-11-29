@@ -1324,4 +1324,86 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get hiddenNumberBlocked => 'مجهول';
+
+  @override
+  String get addContact => 'إنشاء جهة اتصال';
+
+  @override
+  String get addContactTitle => 'إنشاء جهة اتصال في جهاز Fritz!Box';
+
+  @override
+  String get addContactName => 'الاسم';
+
+  @override
+  String get addContactNameRequired => 'يرجى إدخال اسم.';
+
+  @override
+  String get addContactNumberType => 'نوع الرقم';
+
+  @override
+  String get numberTypeHome => 'خاص';
+
+  @override
+  String get numberTypeMobile => 'جوال';
+
+  @override
+  String get numberTypeWork => 'للأغراض التجارية';
+
+  @override
+  String get numberTypeFaxHome => 'فاكس خاص';
+
+  @override
+  String get numberTypeFaxWork => 'فاكس تجاري';
+
+  @override
+  String get addContactVip => 'شخص مهم (VIP)';
+
+  @override
+  String get addContactPhonebook => 'دليل الهاتف';
+
+  @override
+  String get addContactChangePhonebook => 'تغيير';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name (متزامن، محمي ضد الكتابة)';
+  }
+
+  @override
+  String get addContactPickPhonebook =>
+      'يرجى اختيار دفتر الهاتف الذي سيتم إدراج جهة الاتصال فيه.';
+
+  @override
+  String get addContactNotWritable =>
+      'دفتر العناوين هذا متزامن ومحمي ضد الكتابة. يرجى اختيار دفتر عناوين آخر.';
+
+  @override
+  String get addContactPhonebookMoved =>
+      'دفتر العناوين المخزن لم يعد موجودًا. يرجى إعادة الاتصال.';
+
+  @override
+  String get addContactNoWritablePhonebook =>
+      'لا يحتوي جهاز Fritz!Box على دليل هاتف يمكن إدخال جهات الاتصال فيه.';
+
+  @override
+  String get addContactPhonebooksUnreadable =>
+      'تعذر قراءة دفاتر الهاتف الخاصة بـ Fritz!Box. يرجى إعادة المحاولة لاحقًا.';
+
+  @override
+  String addContactError(String error) {
+    return 'تعذر إنشاء جهة الاتصال: $error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return 'تم إدراج $name في دفتر العناوين الخاص بجهاز Fritz!Box.';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      'Fritz!Box غير متاح. لا يمكن إنشاء جهات اتصال لمكالمات Fritz!Box إلا داخل الشبكة المنزلية.';
+
+  @override
+  String get noContactsApp =>
+      'لم يتم العثور على تطبيق \"جهات الاتصال\" الذي يمكن من خلاله إنشاء جهة الاتصال.';
 }

@@ -2329,6 +2329,144 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Anonym'**
   String get hiddenNumberBlocked;
+
+  /// Short button on an unknown call in the call list: save the caller as a contact
+  ///
+  /// In de, this message translates to:
+  /// **'Kontakt anlegen'**
+  String get addContact;
+
+  /// Title of the dialog that adds a caller to a Fritz!Box phonebook
+  ///
+  /// In de, this message translates to:
+  /// **'Kontakt in der Fritz!Box anlegen'**
+  String get addContactTitle;
+
+  /// Label of the contact name field
+  ///
+  /// In de, this message translates to:
+  /// **'Name'**
+  String get addContactName;
+
+  /// Error when saving a contact without a name
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte einen Namen eingeben.'**
+  String get addContactNameRequired;
+
+  /// Label of the number type selection (home, mobile, work, fax)
+  ///
+  /// In de, this message translates to:
+  /// **'Art der Nummer'**
+  String get addContactNumberType;
+
+  /// Phone number type: private landline
+  ///
+  /// In de, this message translates to:
+  /// **'Privat'**
+  String get numberTypeHome;
+
+  /// Phone number type: mobile phone
+  ///
+  /// In de, this message translates to:
+  /// **'Mobil'**
+  String get numberTypeMobile;
+
+  /// Phone number type: business landline
+  ///
+  /// In de, this message translates to:
+  /// **'Geschäftlich'**
+  String get numberTypeWork;
+
+  /// Phone number type: private fax
+  ///
+  /// In de, this message translates to:
+  /// **'Fax privat'**
+  String get numberTypeFaxHome;
+
+  /// Phone number type: business fax
+  ///
+  /// In de, this message translates to:
+  /// **'Fax geschäftlich'**
+  String get numberTypeFaxWork;
+
+  /// Checkbox: mark the new Fritz!Box contact as important person (VIP)
+  ///
+  /// In de, this message translates to:
+  /// **'Wichtige Person (VIP)'**
+  String get addContactVip;
+
+  /// Label of the Fritz!Box phonebook the contact is written to
+  ///
+  /// In de, this message translates to:
+  /// **'Telefonbuch'**
+  String get addContactPhonebook;
+
+  /// Button to choose another Fritz!Box phonebook for new contacts
+  ///
+  /// In de, this message translates to:
+  /// **'Ändern'**
+  String get addContactChangePhonebook;
+
+  /// Entry of a Fritz!Box phonebook that mirrors an online address book and cannot be written to
+  ///
+  /// In de, this message translates to:
+  /// **'{name} (synchronisiert, schreibgeschützt)'**
+  String phonebookReadOnly(String name);
+
+  /// Hint shown with the Fritz!Box phonebook picker
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte das Telefonbuch wählen, in das der Kontakt eingetragen wird.'**
+  String get addContactPickPhonebook;
+
+  /// Error: the Fritz!Box refused to write to the chosen phonebook because it mirrors an online address book
+  ///
+  /// In de, this message translates to:
+  /// **'Dieses Telefonbuch ist synchronisiert und schreibgeschützt. Bitte ein anderes wählen.'**
+  String get addContactNotWritable;
+
+  /// Error: the remembered Fritz!Box phonebook was deleted or renamed
+  ///
+  /// In de, this message translates to:
+  /// **'Das gespeicherte Telefonbuch gibt es nicht mehr. Bitte erneut wählen.'**
+  String get addContactPhonebookMoved;
+
+  /// Error: all Fritz!Box phonebooks are synchronized (read-only)
+  ///
+  /// In de, this message translates to:
+  /// **'Die Fritz!Box hat kein Telefonbuch, in das Kontakte eingetragen werden können.'**
+  String get addContactNoWritablePhonebook;
+
+  /// Error: the list of Fritz!Box phonebooks or online address books could not be read
+  ///
+  /// In de, this message translates to:
+  /// **'Die Telefonbücher der Fritz!Box konnten nicht gelesen werden. Bitte später erneut versuchen.'**
+  String get addContactPhonebooksUnreadable;
+
+  /// Error when writing a contact to the Fritz!Box failed
+  ///
+  /// In de, this message translates to:
+  /// **'Kontakt konnte nicht angelegt werden: {error}'**
+  String addContactError(String error);
+
+  /// Confirmation after a contact was written to the Fritz!Box
+  ///
+  /// In de, this message translates to:
+  /// **'{name} wurde ins Telefonbuch der Fritz!Box eingetragen.'**
+  String contactAdded(String name);
+
+  /// Error when adding a contact for a Fritz!Box call while the Fritz!Box cannot be reached
+  ///
+  /// In de, this message translates to:
+  /// **'Fritz!Box nicht erreichbar. Kontakte für Fritz!Box-Anrufe können nur im Heimnetz angelegt werden.'**
+  String get fritzboxNotReachableForContact;
+
+  /// Error when no app on the phone can create a new contact
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Kontakte-App gefunden, mit der der Kontakt angelegt werden kann.'**
+  String get noContactsApp;
 }
 
 class _AppLocalizationsDelegate

@@ -1345,4 +1345,86 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get hiddenNumberBlocked => 'Anónimo';
+
+  @override
+  String get addContact => 'Crear contacto';
+
+  @override
+  String get addContactTitle => 'Crear un contacto en el Fritz!Box';
+
+  @override
+  String get addContactName => 'Nombre';
+
+  @override
+  String get addContactNameRequired => 'Introduce un nombre, por favor.';
+
+  @override
+  String get addContactNumberType => 'Tipo de número';
+
+  @override
+  String get numberTypeHome => 'Particular';
+
+  @override
+  String get numberTypeMobile => 'Móvil';
+
+  @override
+  String get numberTypeWork => 'De empresa';
+
+  @override
+  String get numberTypeFaxHome => 'Fax privado';
+
+  @override
+  String get numberTypeFaxWork => 'Fax de empresa';
+
+  @override
+  String get addContactVip => 'Persona importante (VIP)';
+
+  @override
+  String get addContactPhonebook => 'Agenda telefónica';
+
+  @override
+  String get addContactChangePhonebook => 'Cambiar';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name (sincronizada, de solo lectura)';
+  }
+
+  @override
+  String get addContactPickPhonebook =>
+      'Selecciona la agenda en la que se va a guardar el contacto.';
+
+  @override
+  String get addContactNotWritable =>
+      'Esta agenda está sincronizada y protegida contra escritura. Por favor, elige otra.';
+
+  @override
+  String get addContactPhonebookMoved =>
+      'La agenda guardada ya no existe. Vuelve a marcar, por favor.';
+
+  @override
+  String get addContactNoWritablePhonebook =>
+      'El Fritz!Box no dispone de una agenda en la que se puedan añadir contactos.';
+
+  @override
+  String get addContactPhonebooksUnreadable =>
+      'No se han podido leer las agendas telefónicas de la Fritz!Box. Inténtalo de nuevo más tarde.';
+
+  @override
+  String addContactError(String error) {
+    return 'No se ha podido crear el contacto: $error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return '$name se ha añadido a la agenda de la Fritz!Box.';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      'No se puede acceder al Fritz!Box. Los contactos para llamadas del Fritz!Box solo se pueden crear en la red doméstica.';
+
+  @override
+  String get noContactsApp =>
+      'No se ha encontrado ninguna aplicación de contactos con la que se pueda crear el contacto.';
 }

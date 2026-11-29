@@ -110,8 +110,12 @@ class FakeFritzBox {
   static String _escape(String s) =>
       s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
-  static String _unescape(String s) =>
-      s.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+  static String _unescape(String s) => s
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&apos;', "'")
+      .replaceAll('&amp;', '&');
 
   static String _challenge(String element, String status) =>
       '<h:$element xmlns:h="http://soap-authentication.org/digest/2001/10/" s:mustUnderstand="1">'

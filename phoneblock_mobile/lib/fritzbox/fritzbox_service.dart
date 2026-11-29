@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:jsontool/jsontool.dart';
 import 'package:phoneblock_mobile/fritzbox/call_list_filter.dart';
 import 'package:phoneblock_mobile/fritzbox/call_list_import.dart';
+import 'package:phoneblock_mobile/fritzbox/fritzbox_contact.dart';
 import 'package:phoneblock_mobile/fritzbox/fritzbox_login.dart';
 import 'package:phoneblock_mobile/fritzbox/fritzbox_models.dart';
 import 'package:phoneblock_mobile/fritzbox/fritzbox_rights.dart';
@@ -36,7 +37,7 @@ Future<String?> normalizePhoneNumber(String phoneNumber, {String? countryCode}) 
 }
 
 /// Service for communicating with Fritz!Box via TR-064 protocol.
-class FritzBoxService {
+class FritzBoxService implements PhonebookContactWriter {
   static final FritzBoxService instance = FritzBoxService._init();
 
   Tr64Client? _client;
@@ -457,6 +458,40 @@ class FritzBoxService {
     final config = await FritzBoxStorage.instance.getConfig();
     if (config?.fritzosVersion == null) return false;
     return supportsCardDavVersion(config!.fritzosVersion!);
+  }
+
+  // -- Contacts (issue #831) --
+
+  OnTelService _onTel() {
+    final onTel = _client?.onTel();
+    if (onTel == null) throw StateError('OnTel service not available');
+    return onTel;
+  }
+
+  @override
+  Future<List<PhonebookChoice>> loadPhonebooks() =>
+      _withReconnect(() => readPhonebookChoices(_onTel()));
+
+  @override
+  Future<ContactWriteStatus> addContact({
+    required int phonebookId,
+    String? expectedName,
+    required String name,
+    required String number,
+    required ContactNumberType type,
+    required bool vip,
+  }) async {
+    final status = await _withReconnect(() => writeContact(
+          _onTel(),
+          phonebookId: phonebookId,
+          expectedName: expectedName,
+          name: name,
+          number: number,
+          type: type,
+          vip: vip,
+        ));
+    AppLogger.instance.info('fritzbox', 'addContact: phonebook $phonebookId: ${status.name}');
+    return status;
   }
 
   /// Gets all configured online phonebooks from Fritz!Box.
@@ -1145,6 +1180,8 @@ class FritzBoxService {
         callListFilter: existing.callListFilter,
         blocklistVersion: existing.blocklistVersion,
         phonebookId: existing.phonebookId,
+        contactPhonebookId: existing.contactPhonebookId,
+        contactPhonebookName: existing.contactPhonebookName,
         sipDeviceId: null,
         sipUsername: null,
         countryCode: existing.countryCode,

@@ -1334,4 +1334,86 @@ class AppLocalizationsSv extends AppLocalizations {
 
   @override
   String get hiddenNumberBlocked => 'Anonym';
+
+  @override
+  String get addContact => 'Skapa kontakt';
+
+  @override
+  String get addContactTitle => 'Skapa kontakt i Fritz!Box';
+
+  @override
+  String get addContactName => 'Namn';
+
+  @override
+  String get addContactNameRequired => 'Ange ett namn.';
+
+  @override
+  String get addContactNumberType => 'Typ av nummer';
+
+  @override
+  String get numberTypeHome => 'Privat';
+
+  @override
+  String get numberTypeMobile => 'Mobil';
+
+  @override
+  String get numberTypeWork => 'Företag';
+
+  @override
+  String get numberTypeFaxHome => 'Privat fax';
+
+  @override
+  String get numberTypeFaxWork => 'Fax för företag';
+
+  @override
+  String get addContactVip => 'Viktig person (VIP)';
+
+  @override
+  String get addContactPhonebook => 'Telefonbok';
+
+  @override
+  String get addContactChangePhonebook => 'Ändra';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name (synkroniserad, skrivskyddad)';
+  }
+
+  @override
+  String get addContactPickPhonebook =>
+      'Välj den telefonbok där kontakten ska läggas in.';
+
+  @override
+  String get addContactNotWritable =>
+      'Denna telefonbok är synkroniserad och skrivskyddad. Välj en annan.';
+
+  @override
+  String get addContactPhonebookMoved =>
+      'Den sparade telefonboken finns inte längre. Vänligen välj på nytt.';
+
+  @override
+  String get addContactNoWritablePhonebook =>
+      'Fritz!Box har ingen telefonbok där kontakter kan läggas in.';
+
+  @override
+  String get addContactPhonebooksUnreadable =>
+      'Telefonböckerna i Fritz!Box kunde inte läsas. Försök igen senare.';
+
+  @override
+  String addContactError(String error) {
+    return 'Det gick inte att skapa kontakten: $error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return '$name har lagts till i Fritz!Box-telefonboken.';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      'Fritz!Box kan inte nås. Kontakter för Fritz!Box-samtal kan endast skapas i hemnätverket.';
+
+  @override
+  String get noContactsApp =>
+      'Ingen kontaktapp hittades som kan användas för att skapa kontakten.';
 }

@@ -1357,4 +1357,86 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get hiddenNumberBlocked => 'Anonimo';
+
+  @override
+  String get addContact => 'Crea contatto';
+
+  @override
+  String get addContactTitle => 'Crea un contatto nel Fritz!Box';
+
+  @override
+  String get addContactName => 'Nome';
+
+  @override
+  String get addContactNameRequired => 'Inserisci un nome.';
+
+  @override
+  String get addContactNumberType => 'Tipo di numero';
+
+  @override
+  String get numberTypeHome => 'Privato';
+
+  @override
+  String get numberTypeMobile => 'Cellulare';
+
+  @override
+  String get numberTypeWork => 'Aziendale';
+
+  @override
+  String get numberTypeFaxHome => 'Fax privato';
+
+  @override
+  String get numberTypeFaxWork => 'Fax aziendale';
+
+  @override
+  String get addContactVip => 'Persona importante (VIP)';
+
+  @override
+  String get addContactPhonebook => 'Rubrica telefonica';
+
+  @override
+  String get addContactChangePhonebook => 'Modifica';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name (sincronizzata, di sola lettura)';
+  }
+
+  @override
+  String get addContactPickPhonebook =>
+      'Selezionare la rubrica in cui inserire il contatto.';
+
+  @override
+  String get addContactNotWritable =>
+      'Questa rubrica è sincronizzata e protetta da scrittura. Selezionarne un\'altra.';
+
+  @override
+  String get addContactPhonebookMoved =>
+      'La rubrica salvata non è più disponibile. Si prega di comporre nuovamente il numero.';
+
+  @override
+  String get addContactNoWritablePhonebook =>
+      'Il Fritz!Box non dispone di una rubrica in cui è possibile inserire i contatti.';
+
+  @override
+  String get addContactPhonebooksUnreadable =>
+      'Non è stato possibile leggere le rubriche del Fritz!Box. Riprovare più tardi.';
+
+  @override
+  String addContactError(String error) {
+    return 'Impossibile creare il contatto: $error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return '$name è stato aggiunto alla rubrica del Fritz!Box.';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      'Fritz!Box non raggiungibile. I contatti per le chiamate Fritz!Box possono essere creati solo nella rete domestica.';
+
+  @override
+  String get noContactsApp =>
+      'Non è stata trovata alcuna app \"Contatti\" con cui creare il contatto.';
 }
