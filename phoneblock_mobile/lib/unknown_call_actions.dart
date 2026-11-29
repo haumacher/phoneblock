@@ -67,12 +67,17 @@ bool isContactName(String? label) {
   return RegExp(r'\p{L}', unicode: true).hasMatch(withoutCountry);
 }
 
+/// Whether [call] came from a contact: its label is a name, from the
+/// Fritz!Box phonebook or entered with "add contact". A contact is known, so
+/// neither "report as SPAM" nor "report as legitimate" applies to it.
+bool isContactCall(ScreenedCall call) => call.hasNumber && isContactName(call.label);
+
 /// The inline buttons for [call] in the call list.
 ///
 /// Only unknown calls get buttons: with a number, not blocked, not meeting
 /// the blocking criteria and not reported as legitimate. A possible SPAM
-/// ("SPAM ?") counts as unknown. A call that already shows a contact name
-/// gets no "add contact". A Fritz!Box call gets a Fritz!Box contact as long
+/// ("SPAM ?") counts as unknown. A call from a contact gets no buttons. A
+/// Fritz!Box call gets a Fritz!Box contact as long
 /// as a Fritz!Box is configured (if it is not reachable, the tap says so);
 /// all other calls get an Android contact.
 UnknownCallActions unknownCallActions(
@@ -89,9 +94,7 @@ UnknownCallActions unknownCallActions(
   }
   if (call.rating == Rating.aLEGITIMATE) return UnknownCallActions.none;
 
-  if (isContactName(call.label)) {
-    return const UnknownCallActions(reportSpam: true);
-  }
+  if (isContactCall(call)) return UnknownCallActions.none;
   final target = call.source == CallSource.fritzbox &&
           fritzboxState != FritzBoxConnectionState.notConfigured
       ? ContactTarget.fritzbox
