@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -480,6 +481,23 @@ void main() {
 
       expect(find.byKey(FritzBoxWizard.hostInputKey), findsOneWidget);
       expect(find.text(l10n.fritzboxNotFoundDescription), findsNothing);
+
+      // The floating label sits on the field's top border. Without room above
+      // the field, the Stepper's step content clips its upper half.
+      await tester.tap(find.byKey(FritzBoxWizard.hostInputKey));
+      await tester.pumpAndSettle();
+      final label = find.descendant(
+          of: find.byKey(FritzBoxWizard.hostInputKey),
+          matching: find.text(l10n.fritzboxHostLabel));
+      final labelBox = tester.renderObject<RenderBox>(label);
+      final labelTop = labelBox.localToGlobal(Offset.zero).dy;
+      for (RenderObject? o = labelBox.parent; o != null; o = o.parent) {
+        if (o is RenderClipRect || o is RenderClipRRect || o is RenderClipPath) {
+          final clipTop = (o as RenderBox).localToGlobal(Offset.zero).dy;
+          expect(labelTop, greaterThanOrEqualTo(clipTop),
+              reason: 'label clipped by ${o.runtimeType}');
+        }
+      }
     });
   });
 }

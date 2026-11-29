@@ -468,8 +468,11 @@ class _FritzBoxWizardState extends State<FritzBoxWizard> {
           l10n.fritzboxNotFoundDescription,
           style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 8),
       ],
+      // Room for the floating label: it sits on the top border, and the
+      // Stepper clips the step content at its top edge.
+      const SizedBox(height: 8),
       TextField(
         key: FritzBoxWizard.hostInputKey,
         controller: _hostController,
