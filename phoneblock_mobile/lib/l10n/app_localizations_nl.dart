@@ -1338,4 +1338,86 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get hiddenNumberBlocked => 'Anoniem';
+
+  @override
+  String get addContact => 'Contact aanmaken';
+
+  @override
+  String get addContactTitle => 'Contact aanmaken in de Fritz!Box';
+
+  @override
+  String get addContactName => 'Naam';
+
+  @override
+  String get addContactNameRequired => 'Voer een naam in.';
+
+  @override
+  String get addContactNumberType => 'Soort nummer';
+
+  @override
+  String get numberTypeHome => 'Privé';
+
+  @override
+  String get numberTypeMobile => 'Mobiel';
+
+  @override
+  String get numberTypeWork => 'Zakelijk';
+
+  @override
+  String get numberTypeFaxHome => 'Privéfax';
+
+  @override
+  String get numberTypeFaxWork => 'Zakelijke fax';
+
+  @override
+  String get addContactVip => 'Belangrijke persoon (VIP)';
+
+  @override
+  String get addContactPhonebook => 'Telefoonboek';
+
+  @override
+  String get addContactChangePhonebook => 'Wijzigen';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name (gesynchroniseerd, alleen-lezen)';
+  }
+
+  @override
+  String get addContactPickPhonebook =>
+      'Kies het telefoonboek waarin de contactpersoon moet worden opgeslagen.';
+
+  @override
+  String get addContactNotWritable =>
+      'Dit telefoonboek is gesynchroniseerd en alleen-lezen. Kies alstublieft een ander telefoonboek.';
+
+  @override
+  String get addContactPhonebookMoved =>
+      'Het opgeslagen telefoonboek bestaat niet meer. Kies alstublieft opnieuw.';
+
+  @override
+  String get addContactNoWritablePhonebook =>
+      'De Fritz!Box heeft geen telefoonboek waarin contacten kunnen worden toegevoegd.';
+
+  @override
+  String get addContactPhonebooksUnreadable =>
+      'De telefoonboeken van de Fritz!Box konden niet worden gelezen. Probeer het later nog eens.';
+
+  @override
+  String addContactError(String error) {
+    return 'Contactpersoon kon niet worden aangemaakt: $error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return '$name is toegevoegd aan het telefoonboek van de Fritz!Box.';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      'Fritz!Box niet bereikbaar. Contacten voor Fritz!Box-gesprekken kunnen alleen in het thuisnetwerk worden aangemaakt.';
+
+  @override
+  String get noContactsApp =>
+      'Er is geen contacten-app gevonden waarmee het contact kan worden aangemaakt.';
 }

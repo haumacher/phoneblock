@@ -1313,4 +1313,86 @@ class AppLocalizationsUk extends AppLocalizations {
 
   @override
   String get hiddenNumberBlocked => 'Анонімний';
+
+  @override
+  String get addContact => 'Створити контакт';
+
+  @override
+  String get addContactTitle => 'Створити контакт у Fritz!Box';
+
+  @override
+  String get addContactName => 'Ім\'я';
+
+  @override
+  String get addContactNameRequired => 'Будь ласка, введіть ім\'я.';
+
+  @override
+  String get addContactNumberType => 'Тип номера';
+
+  @override
+  String get numberTypeHome => 'Приватний';
+
+  @override
+  String get numberTypeMobile => 'Мобільний';
+
+  @override
+  String get numberTypeWork => 'Службовий';
+
+  @override
+  String get numberTypeFaxHome => 'Приватний факс';
+
+  @override
+  String get numberTypeFaxWork => 'Факс для ділових цілей';
+
+  @override
+  String get addContactVip => 'Важлива особа (VIP)';
+
+  @override
+  String get addContactPhonebook => 'Телефонна книга';
+
+  @override
+  String get addContactChangePhonebook => 'Змінити';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name (синхронізовано, захищено від запису)';
+  }
+
+  @override
+  String get addContactPickPhonebook =>
+      'Будь ласка, виберіть телефонну книгу, до якої буде додано контакт.';
+
+  @override
+  String get addContactNotWritable =>
+      'Ця телефонна книга синхронізована та захищена від запису. Будь ласка, виберіть іншу.';
+
+  @override
+  String get addContactPhonebookMoved =>
+      'Збереженої телефонної книги більше немає. Будь ласка, наберіть номер ще раз.';
+
+  @override
+  String get addContactNoWritablePhonebook =>
+      'Fritz!Box не має телефонної книги, до якої можна додавати контакти.';
+
+  @override
+  String get addContactPhonebooksUnreadable =>
+      'Не вдалося прочитати телефонні книги Fritz!Box. Спробуйте ще раз пізніше.';
+
+  @override
+  String addContactError(String error) {
+    return 'Не вдалося створити контакт: $error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return '$name було додано до телефонної книги Fritz!Box.';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      'Fritz!Box недоступний. Контакти для дзвінків через Fritz!Box можна створювати лише в домашній мережі.';
+
+  @override
+  String get noContactsApp =>
+      'Не знайдено додатка «Контакти», за допомогою якого можна створити контакт.';
 }

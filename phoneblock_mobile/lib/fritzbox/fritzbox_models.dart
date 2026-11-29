@@ -102,6 +102,18 @@ class FritzBoxConfig {
   final CallListFilter callListFilter;
   final String? blocklistVersion;
   final String? phonebookId;
+
+  /// ID of the Fritz!Box phonebook new contacts are written to (issue #831),
+  /// null until the user picked one and a write to it succeeded.
+  ///
+  /// Phonebook IDs are reassigned when phonebooks are added or removed, so
+  /// [contactPhonebookName] is stored alongside: a stored ID whose book now
+  /// has another name is treated as gone.
+  final int? contactPhonebookId;
+
+  /// Name of the phonebook [contactPhonebookId] referred to when it was
+  /// picked.
+  final String? contactPhonebookName;
   final String? sipDeviceId;
   final String? sipUsername;
   final String? countryCode;
@@ -125,6 +137,8 @@ class FritzBoxConfig {
     this.callListFilter = CallListFilter.all,
     this.blocklistVersion,
     this.phonebookId,
+    this.contactPhonebookId,
+    this.contactPhonebookName,
     this.sipDeviceId,
     this.sipUsername,
     this.countryCode,
@@ -153,6 +167,8 @@ class FritzBoxConfig {
           CallListFilter.decode(map['call_list_filter'] as String?),
       blocklistVersion: map['blocklist_version'] as String?,
       phonebookId: map['phonebook_id'] as String?,
+      contactPhonebookId: map['contact_phonebook_id'] as int?,
+      contactPhonebookName: map['contact_phonebook_name'] as String?,
       sipDeviceId: map['sip_device_id'] as String?,
       sipUsername: map['sip_username'] as String?,
       countryCode: map['country_code'] as String?,
@@ -180,6 +196,8 @@ class FritzBoxConfig {
       'call_list_filter': callListFilter.encode(),
       'blocklist_version': blocklistVersion,
       'phonebook_id': phonebookId,
+      'contact_phonebook_id': contactPhonebookId,
+      'contact_phonebook_name': contactPhonebookName,
       'sip_device_id': sipDeviceId,
       'sip_username': sipUsername,
       'country_code': countryCode,
@@ -206,6 +224,8 @@ class FritzBoxConfig {
     CallListFilter? callListFilter,
     String? blocklistVersion,
     String? phonebookId,
+    int? contactPhonebookId,
+    String? contactPhonebookName,
     String? sipDeviceId,
     String? sipUsername,
     String? countryCode,
@@ -229,6 +249,8 @@ class FritzBoxConfig {
       callListFilter: callListFilter ?? this.callListFilter,
       blocklistVersion: blocklistVersion ?? this.blocklistVersion,
       phonebookId: phonebookId ?? this.phonebookId,
+      contactPhonebookId: contactPhonebookId ?? this.contactPhonebookId,
+      contactPhonebookName: contactPhonebookName ?? this.contactPhonebookName,
       sipDeviceId: sipDeviceId ?? this.sipDeviceId,
       sipUsername: sipUsername ?? this.sipUsername,
       countryCode: countryCode ?? this.countryCode,

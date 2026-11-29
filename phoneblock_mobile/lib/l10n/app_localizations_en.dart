@@ -1331,4 +1331,86 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hiddenNumberBlocked => 'Anonymous';
+
+  @override
+  String get addContact => 'Create contact';
+
+  @override
+  String get addContactTitle => 'Add a contact to the Fritz!Box';
+
+  @override
+  String get addContactName => 'Name';
+
+  @override
+  String get addContactNameRequired => 'Please enter a name.';
+
+  @override
+  String get addContactNumberType => 'Type of number';
+
+  @override
+  String get numberTypeHome => 'Private';
+
+  @override
+  String get numberTypeMobile => 'Cell phone';
+
+  @override
+  String get numberTypeWork => 'Business';
+
+  @override
+  String get numberTypeFaxHome => 'Private fax';
+
+  @override
+  String get numberTypeFaxWork => 'Business fax';
+
+  @override
+  String get addContactVip => 'Important Person (VIP)';
+
+  @override
+  String get addContactPhonebook => 'Phone Book';
+
+  @override
+  String get addContactChangePhonebook => 'Change';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name (synchronized, read-only)';
+  }
+
+  @override
+  String get addContactPickPhonebook =>
+      'Please select the phonebook where the contact will be added.';
+
+  @override
+  String get addContactNotWritable =>
+      'This phonebook is synchronized and write-protected. Please select another one.';
+
+  @override
+  String get addContactPhonebookMoved =>
+      'The saved phonebook no longer exists. Please dial again.';
+
+  @override
+  String get addContactNoWritablePhonebook =>
+      'The Fritz!Box does not have a phonebook where contacts can be added.';
+
+  @override
+  String get addContactPhonebooksUnreadable =>
+      'The Fritz!Box phonebooks could not be read. Please try again later.';
+
+  @override
+  String addContactError(String error) {
+    return 'Could not create contact: $error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return '$name has been added to the Fritz!Box phone book.';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      'Fritz!Box is unreachable. Contacts for Fritz!Box calls can only be created within the home network.';
+
+  @override
+  String get noContactsApp =>
+      'No Contacts app was found that can be used to create the contact.';
 }

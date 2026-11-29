@@ -1220,4 +1220,80 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hiddenNumberBlocked => '匿名';
+
+  @override
+  String get addContact => '添加联系人';
+
+  @override
+  String get addContactTitle => '在 Fritz!Box 中添加联系人';
+
+  @override
+  String get addContactName => '姓名';
+
+  @override
+  String get addContactNameRequired => '请输入姓名。';
+
+  @override
+  String get addContactNumberType => '号码类型';
+
+  @override
+  String get numberTypeHome => '私人';
+
+  @override
+  String get numberTypeMobile => '手机';
+
+  @override
+  String get numberTypeWork => '商务';
+
+  @override
+  String get numberTypeFaxHome => '私人传真';
+
+  @override
+  String get numberTypeFaxWork => '商务传真';
+
+  @override
+  String get addContactVip => '重要联系人（VIP）';
+
+  @override
+  String get addContactPhonebook => '电话簿';
+
+  @override
+  String get addContactChangePhonebook => '更改';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name（已同步，只读）';
+  }
+
+  @override
+  String get addContactPickPhonebook => '请选择要将该联系人添加到的通讯录。';
+
+  @override
+  String get addContactNotWritable => '该电话簿已同步且处于只读状态。请选择另一个。';
+
+  @override
+  String get addContactPhonebookMoved => '已保存的通讯录已不存在。请重新拨号。';
+
+  @override
+  String get addContactNoWritablePhonebook => 'Fritz!Box 没有可用于添加联系人的通讯录。';
+
+  @override
+  String get addContactPhonebooksUnreadable => '无法读取 Fritz!Box 的电话簿。请稍后再试。';
+
+  @override
+  String addContactError(String error) {
+    return '无法创建联系人：$error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return '$name 已添加到 Fritz!Box 的通讯录中。';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      '无法连接到 Fritz!Box。Fritz!Box 通话的联系人只能在家庭网络中创建。';
+
+  @override
+  String get noContactsApp => '未找到可用于创建该联系人的“联系人”应用。';
 }

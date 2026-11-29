@@ -1354,4 +1354,86 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get hiddenNumberBlocked => 'Anonyme';
+
+  @override
+  String get addContact => 'Créer un contact';
+
+  @override
+  String get addContactTitle => 'Créer un contact dans la Fritz!Box';
+
+  @override
+  String get addContactName => 'Nom';
+
+  @override
+  String get addContactNameRequired => 'Veuillez saisir un nom.';
+
+  @override
+  String get addContactNumberType => 'Type de numéro';
+
+  @override
+  String get numberTypeHome => 'Privé';
+
+  @override
+  String get numberTypeMobile => 'Mobile';
+
+  @override
+  String get numberTypeWork => 'Professionnel';
+
+  @override
+  String get numberTypeFaxHome => 'Fax privé';
+
+  @override
+  String get numberTypeFaxWork => 'Fax professionnel';
+
+  @override
+  String get addContactVip => 'Personne importante (VIP)';
+
+  @override
+  String get addContactPhonebook => 'Répertoire téléphonique';
+
+  @override
+  String get addContactChangePhonebook => 'Modifier';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name (synchronisé, en lecture seule)';
+  }
+
+  @override
+  String get addContactPickPhonebook =>
+      'Veuillez sélectionner le répertoire dans lequel le contact doit être enregistré.';
+
+  @override
+  String get addContactNotWritable =>
+      'Ce répertoire est synchronisé et en lecture seule. Veuillez en choisir un autre.';
+
+  @override
+  String get addContactPhonebookMoved =>
+      'Le répertoire enregistré n\'existe plus. Veuillez composer à nouveau le numéro.';
+
+  @override
+  String get addContactNoWritablePhonebook =>
+      'La Fritz!Box ne dispose pas d\'un répertoire dans lequel il est possible d\'enregistrer des contacts.';
+
+  @override
+  String get addContactPhonebooksUnreadable =>
+      'Les répertoires téléphoniques de la Fritz!Box n\'ont pas pu être lus. Veuillez réessayer plus tard.';
+
+  @override
+  String addContactError(String error) {
+    return 'Impossible de créer le contact : $error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return '$name a été ajouté au répertoire de la Fritz!Box.';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      'La Fritz!Box est inaccessible. Les contacts pour les appels Fritz!Box ne peuvent être créés que dans le réseau domestique.';
+
+  @override
+  String get noContactsApp =>
+      'Aucune application « Contacts » n\'a été trouvée pour créer ce contact.';
 }

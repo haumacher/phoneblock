@@ -31,12 +31,15 @@ import 'package:phoneblock_mobile/logging/log_viewer_screen.dart';
 import 'package:phoneblock_mobile/mailbox_forwarding_screen.dart';
 import 'package:phoneblock_mobile/country_filter.dart';
 import 'package:phoneblock_mobile/number_input.dart';
+import 'package:phoneblock_mobile/unknown_call_actions.dart';
 import 'package:phoneblock_shared/phoneblock_shared.dart';
 import 'package:phoneblock_mobile/fritzbox/call_list_filter.dart';
+import 'package:phoneblock_mobile/fritzbox/fritzbox_contact.dart';
 import 'package:phoneblock_mobile/fritzbox/fritzbox_models.dart';
 import 'package:phoneblock_mobile/fritzbox/fritzbox_service.dart';
 import 'package:phoneblock_mobile/fritzbox/fritzbox_status.dart';
 import 'package:phoneblock_mobile/fritzbox/fritzbox_storage.dart';
+import 'package:phoneblock_mobile/fritzbox/screens/add_contact_dialog.dart';
 import 'package:phoneblock_mobile/fritzbox/screens/call_list_filter_screen.dart';
 import 'package:phoneblock_mobile/fritzbox/screens/fritzbox_settings.dart';
 import 'l10n/app_localizations.dart';
@@ -1578,10 +1581,14 @@ class _MainScreenState extends State<MainScreen> {
     final bool hasApiRating = call.rating != null && call.rating != Rating.uNKNOWN;
     final bool hasSpamIndicators = call.votes > 0 || call.votesWildcard > 0;
     // A number should have been blocked if it meets the user's blocking criteria.
-    final bool shouldBeBlocked = wasBlocked
-        || call.isPersonallyBlocked
-        || call.votes >= _minVotes
-        || (_blockRanges && call.votesWildcard >= _minRangeVotes);
+    final bool shouldBeBlocked = callShouldBeBlocked(call,
+        minVotes: _minVotes, blockRanges: _blockRanges, minRangeVotes: _minRangeVotes);
+    // Inline buttons of an unknown call (#831).
+    final inlineActions = unknownCallActions(call,
+        minVotes: _minVotes,
+        blockRanges: _blockRanges,
+        minRangeVotes: _minRangeVotes,
+        fritzboxState: _fritzboxState);
     // Show "SPAM ?" only for numbers with some spam indicators that don't
     // meet the user's blocking threshold.
     final bool isPotentialSpam = !shouldBeBlocked && hasSpamIndicators;
@@ -1878,6 +1885,18 @@ class _MainScreenState extends State<MainScreen> {
                     ),
                   ],
                 ),
+                if (!inlineActions.isEmpty)
+                  UnknownCallButtons(
+                    actions: inlineActions,
+                    onReportSpam: () {
+                      _markCallAsSeen(call);
+                      _reportAsSpam(context, call);
+                    },
+                    onAddContact: () {
+                      _markCallAsSeen(call);
+                      _addContact(context, call, inlineActions.addContact!);
+                    },
+                  ),
               ],
             ),
             onTap: () {
@@ -2004,6 +2023,87 @@ class _MainScreenState extends State<MainScreen> {
             }
           });
         },
+      ),
+    );
+  }
+
+  /// Adds the caller of [call] as contact to [target] (#831).
+  Future<void> _addContact(BuildContext context, ScreenedCall call, ContactTarget target) async {
+    switch (target) {
+      case ContactTarget.android:
+        await _addAndroidContact(context, call);
+      case ContactTarget.fritzbox:
+        await _addFritzBoxContact(context, call);
+    }
+  }
+
+  void _showError(BuildContext context, String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.red),
+    );
+  }
+
+  /// Opens Android's "new contact" screen with the number of [call]. The
+  /// contacts app writes the contact, so no contacts permission is needed.
+  /// Whether the user saves it cannot be known, so nothing is updated.
+  Future<void> _addAndroidContact(BuildContext context, ScreenedCall call) async {
+    bool opened;
+    try {
+      opened = await platform.invokeMethod<bool>('addContact', {
+            'phoneNumber': call.phoneNumber,
+          }) ??
+          false;
+    } on PlatformException catch (e, s) {
+      AppLogger.instance.error('contacts', 'Opening new contact screen failed', e, s);
+      opened = false;
+    }
+    if (!opened && context.mounted) {
+      _showError(context, context.l10n.noContactsApp);
+    }
+  }
+
+  /// Writes the caller of a Fritz!Box [call] into a Fritz!Box phonebook.
+  Future<void> _addFritzBoxContact(BuildContext context, ScreenedCall call) async {
+    final service = FritzBoxService.instance;
+    if (!service.isConnected) {
+      await service.checkConnection();
+      if (!context.mounted) return;
+      setState(() => _fritzboxState = service.connectionState);
+      if (!service.isConnected) {
+        _showError(
+            context,
+            service.connectionState == FritzBoxConnectionState.noLocalNetworkAccess
+                ? context.l10n.localNetworkDenied
+                : context.l10n.fritzboxNotReachableForContact);
+        return;
+      }
+    }
+
+    final config = await FritzBoxStorage.instance.getConfig();
+    if (!context.mounted) return;
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => AddFritzBoxContactDialog(
+        number: contactNumber(call.phoneNumber, call.label),
+        writer: service,
+        storedBookId: config?.contactPhonebookId,
+        storedBookName: config?.contactPhonebookName,
+        onBookPicked: (book) => FritzBoxStorage.instance.updateConfig(
+          contactPhonebookId: book.id,
+          contactPhonebookName: book.name,
+        ),
+      ),
+    );
+    if (name == null) return;
+
+    // The row shows the name, and "add contact" disappears.
+    await ScreenedCallsDatabase.instance.updateLabelByPhoneNumber(call.phoneNumber, name);
+    await _loadScreenedCalls();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(context.l10n.contactAdded(name)),
+        backgroundColor: Colors.green,
       ),
     );
   }

@@ -1336,4 +1336,86 @@ class AppLocalizationsNb extends AppLocalizations {
 
   @override
   String get hiddenNumberBlocked => 'Anonym';
+
+  @override
+  String get addContact => 'Opprett kontakt';
+
+  @override
+  String get addContactTitle => 'Opprett kontakt i Fritz!Box';
+
+  @override
+  String get addContactName => 'Navn';
+
+  @override
+  String get addContactNameRequired => 'Vennligst oppgi et navn.';
+
+  @override
+  String get addContactNumberType => 'Nummertype';
+
+  @override
+  String get numberTypeHome => 'Privat';
+
+  @override
+  String get numberTypeMobile => 'Mobil';
+
+  @override
+  String get numberTypeWork => 'Forretningsbruk';
+
+  @override
+  String get numberTypeFaxHome => 'Privat faks';
+
+  @override
+  String get numberTypeFaxWork => 'Faks for forretningsbruk';
+
+  @override
+  String get addContactVip => 'Viktig person (VIP)';
+
+  @override
+  String get addContactPhonebook => 'Telefonbok';
+
+  @override
+  String get addContactChangePhonebook => 'Endre';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name (synkronisert, skrivebeskyttet)';
+  }
+
+  @override
+  String get addContactPickPhonebook =>
+      'Vennligst velg telefonboken som kontakten skal legges inn i.';
+
+  @override
+  String get addContactNotWritable =>
+      'Denne telefonboken er synkronisert og skrivebeskyttet. Vennligst velg en annen.';
+
+  @override
+  String get addContactPhonebookMoved =>
+      'Den lagrede telefonboken finnes ikke lenger. Vennligst velg på nytt.';
+
+  @override
+  String get addContactNoWritablePhonebook =>
+      'Fritz!Box har ingen telefonbok der man kan legge inn kontakter.';
+
+  @override
+  String get addContactPhonebooksUnreadable =>
+      'Telefonbøkene til Fritz!Box kunne ikke leses. Prøv igjen senere.';
+
+  @override
+  String addContactError(String error) {
+    return 'Kunne ikke opprette kontakt: $error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return '$name er lagt til i telefonboken til Fritz!Box.';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      'Fritz!Box er ikke tilgjengelig. Kontakter for Fritz!Box-samtaler kan kun opprettes i hjemmenettverket.';
+
+  @override
+  String get noContactsApp =>
+      'Det ble ikke funnet noen kontakt-app som kan brukes til å opprette kontakten.';
 }

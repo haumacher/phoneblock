@@ -296,6 +296,10 @@ public class MainActivity extends FlutterActivity {
                 requestLocalNetworkPermission(result);
                 break;
 
+            case "addContact":
+                result.success(openNewContact(methodCall.argument("phoneNumber")));
+                break;
+
             case "openAppSettings":
                 openAppSettings();
                 result.success(null);
@@ -787,6 +791,27 @@ public class MainActivity extends FlutterActivity {
             Log.d(MainActivity.class.getName(), "Local network access " + (granted ? "granted." : "denied."));
             _localNetworkResult.success(granted);
             _localNetworkResult = null;
+        }
+    }
+
+    /**
+     * Opens the contacts app's "new contact" screen with the given number pre-filled (issue #831).
+     *
+     * <p>The contacts app writes the contact, so this app needs no contacts permission.</p>
+     *
+     * @param phoneNumber the number to pre-fill
+     * @return false if no app handles the request
+     */
+    private boolean openNewContact(String phoneNumber) {
+        Intent intent = new Intent(android.provider.ContactsContract.Intents.Insert.ACTION);
+        intent.setType(android.provider.ContactsContract.RawContacts.CONTENT_TYPE);
+        intent.putExtra(android.provider.ContactsContract.Intents.Insert.PHONE, phoneNumber);
+        try {
+            startActivity(intent);
+            return true;
+        } catch (android.content.ActivityNotFoundException e) {
+            Log.w(MainActivity.class.getName(), "No app to create a contact.", e);
+            return false;
         }
     }
 
