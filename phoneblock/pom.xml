@@ -359,7 +359,7 @@
 									</files>
 									<message>
 The answerbot UI is missing or incomplete. Build it before packaging the WAR:
-    cd phoneblock_answerbot_ui &amp;&amp; flutter build web --base-href /ab/
+    phoneblock/bin/build-answerbot-ui.sh
 (a failed Flutter build leaves a partial build/web behind, which this check rejects).
 									</message>
 								</requireFilesExist>
