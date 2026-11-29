@@ -365,5 +365,7 @@
   "blockHiddenNumbers": "Bloquer les appels dont le numéro est masqué",
   "blockHiddenNumbersDescription": "Les appels dont le numéro n'est pas transmis sont rejetés.",
   "hiddenNumber": "Numéro masqué",
-  "hiddenNumberBlocked": "Anonyme"
+  "hiddenNumberBlocked": "Anonyme",
+  "wildcardAddFailed": "Impossible de bloquer la plage de numéros : PhoneBlock inaccessible. Veuillez réessayer plus tard.",
+  "wildcardRemoveFailed": "Impossible de supprimer la règle générique : PhoneBlock inaccessible. Veuillez réessayer plus tard."
 }

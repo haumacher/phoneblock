@@ -1170,6 +1170,14 @@ class AppLocalizationsDa extends AppLocalizations {
   String get wildcardRemoved => 'Wildcard-regel fjernet';
 
   @override
+  String get wildcardAddFailed =>
+      'Det var ikke muligt at spærre nummerområdet: PhoneBlock er ikke tilgængeligt. Prøv igen senere.';
+
+  @override
+  String get wildcardRemoveFailed =>
+      'Wildcard-reglen kunne ikke fjernes: PhoneBlock er ikke tilgængelig. Prøv igen senere.';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return 'Virkelig fjerne wildcard-regel $prefix*?';
   }

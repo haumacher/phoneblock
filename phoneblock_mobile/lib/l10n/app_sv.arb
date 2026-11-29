@@ -365,5 +365,7 @@
   "blockHiddenNumbers": "Blockera samtal med dold nummer",
   "blockHiddenNumbersDescription": "Samtal utan angivet nummer avvisas.",
   "hiddenNumber": "Dolt nummer",
-  "hiddenNumberBlocked": "Anonym"
+  "hiddenNumberBlocked": "Anonym",
+  "wildcardAddFailed": "Det gick inte att spärra nummerintervallet: PhoneBlock är inte tillgängligt. Försök igen senare.",
+  "wildcardRemoveFailed": "Jokerteckneregeln kunde inte tas bort: PhoneBlock är inte tillgängligt. Försök igen senare."
 }

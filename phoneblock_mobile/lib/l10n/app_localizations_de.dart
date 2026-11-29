@@ -1176,6 +1176,14 @@ class AppLocalizationsDe extends AppLocalizations {
   String get wildcardRemoved => 'Wildcard-Regel entfernt';
 
   @override
+  String get wildcardAddFailed =>
+      'Nummernbereich konnte nicht gesperrt werden: PhoneBlock nicht erreichbar. Bitte später erneut versuchen.';
+
+  @override
+  String get wildcardRemoveFailed =>
+      'Wildcard-Regel konnte nicht entfernt werden: PhoneBlock nicht erreichbar. Bitte später erneut versuchen.';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return 'Wildcard-Regel $prefix* wirklich entfernen?';
   }

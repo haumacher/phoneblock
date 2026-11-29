@@ -1187,6 +1187,14 @@ class AppLocalizationsEl extends AppLocalizations {
   String get wildcardRemoved => 'Ο κανόνας Wildcard καταργήθηκε';
 
   @override
+  String get wildcardAddFailed =>
+      'Δεν ήταν δυνατή η κλείδωση του εύρους αριθμών: Το PhoneBlock δεν είναι προσβάσιμο. Παρακαλώ δοκιμάστε ξανά αργότερα.';
+
+  @override
+  String get wildcardRemoveFailed =>
+      'Δεν ήταν δυνατή η διαγραφή του κανόνα με χαρακτήρες μπαλαντέρ: Το PhoneBlock δεν είναι προσβάσιμο. Παρακαλώ δοκιμάστε ξανά αργότερα.';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return 'Πραγματικά καταργήστε τον κανόνα μπαλαντέρ $prefix*;';
   }

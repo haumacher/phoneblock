@@ -365,5 +365,7 @@
   "blockHiddenNumbers": "拦截隐藏号码的来电",
   "blockHiddenNumbersDescription": "未显示来电号码的电话将被拒接。",
   "hiddenNumber": "隐藏号码",
-  "hiddenNumberBlocked": "匿名"
+  "hiddenNumberBlocked": "匿名",
+  "wildcardAddFailed": "无法锁定号码范围：PhoneBlock 无法连接。请稍后重试。",
+  "wildcardRemoveFailed": "无法删除通配符规则：无法连接到 PhoneBlock。请稍后重试。"
 }

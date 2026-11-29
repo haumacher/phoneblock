@@ -2102,6 +2102,18 @@ abstract class AppLocalizations {
   /// **'Wildcard-Regel entfernt'**
   String get wildcardRemoved;
 
+  /// Error message when the server did not accept a new wildcard rule (offline or server error); the rule was not saved
+  ///
+  /// In de, this message translates to:
+  /// **'Nummernbereich konnte nicht gesperrt werden: PhoneBlock nicht erreichbar. Bitte später erneut versuchen.'**
+  String get wildcardAddFailed;
+
+  /// Error message when the server did not accept deleting a wildcard rule (offline or server error); the rule is kept
+  ///
+  /// In de, this message translates to:
+  /// **'Wildcard-Regel konnte nicht entfernt werden: PhoneBlock nicht erreichbar. Bitte später erneut versuchen.'**
+  String get wildcardRemoveFailed;
+
   /// Confirmation dialog text for removing a wildcard rule
   ///
   /// In de, this message translates to:

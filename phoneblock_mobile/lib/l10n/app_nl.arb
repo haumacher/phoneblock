@@ -365,5 +365,7 @@
   "blockHiddenNumbers": "Oproepen met verborgen nummer blokkeren",
   "blockHiddenNumbersDescription": "Oproepen waarbij het nummer niet wordt weergegeven, worden geweigerd.",
   "hiddenNumber": "Verborgen nummer",
-  "hiddenNumberBlocked": "Anoniem"
+  "hiddenNumberBlocked": "Anoniem",
+  "wildcardAddFailed": "Het nummerbereik kon niet worden geblokkeerd: PhoneBlock is niet bereikbaar. Probeer het later nog eens.",
+  "wildcardRemoveFailed": "De jokerregel kon niet worden verwijderd: PhoneBlock is niet bereikbaar. Probeer het later opnieuw."
 }

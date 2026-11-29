@@ -365,5 +365,7 @@
   "blockHiddenNumbers": "Bloquear llamadas con número oculto",
   "blockHiddenNumbersDescription": "Se rechazan las llamadas sin número de teléfono.",
   "hiddenNumber": "Número oculto",
-  "hiddenNumberBlocked": "Anónimo"
+  "hiddenNumberBlocked": "Anónimo",
+  "wildcardAddFailed": "No se ha podido bloquear el rango de números: PhoneBlock no está disponible. Inténtalo de nuevo más tarde.",
+  "wildcardRemoveFailed": "No se ha podido eliminar la regla comodín: PhoneBlock no está disponible. Inténtalo de nuevo más tarde."
 }

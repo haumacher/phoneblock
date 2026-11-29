@@ -1163,6 +1163,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get wildcardRemoved => 'تمت إزالة قاعدة أحرف البدل';
 
   @override
+  String get wildcardAddFailed =>
+      'تعذر حظر نطاق الأرقام: PhoneBlock غير متاح. يرجى إعادة المحاولة لاحقًا.';
+
+  @override
+  String get wildcardRemoveFailed =>
+      'تعذر إزالة قاعدة البدل: PhoneBlock غير متاح. يرجى إعادة المحاولة لاحقًا.';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return 'حقًا إزالة قاعدة حرف البدل $prefix*؟';
   }

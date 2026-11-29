@@ -365,5 +365,7 @@
   "blockHiddenNumbers": "حظر المكالمات ذات الأرقام المخفية",
   "blockHiddenNumbersDescription": "يتم رفض المكالمات التي لا يتم إرسال رقم المتصل فيها.",
   "hiddenNumber": "رقم محجوب",
-  "hiddenNumberBlocked": "مجهول"
+  "hiddenNumberBlocked": "مجهول",
+  "wildcardAddFailed": "تعذر حظر نطاق الأرقام: PhoneBlock غير متاح. يرجى إعادة المحاولة لاحقًا.",
+  "wildcardRemoveFailed": "تعذر إزالة قاعدة البدل: PhoneBlock غير متاح. يرجى إعادة المحاولة لاحقًا."
 }

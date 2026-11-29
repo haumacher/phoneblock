@@ -1064,6 +1064,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get wildcardRemoved => '删除通配符规则';
 
   @override
+  String get wildcardAddFailed => '无法锁定号码范围：PhoneBlock 无法连接。请稍后重试。';
+
+  @override
+  String get wildcardRemoveFailed => '无法删除通配符规则：无法连接到 PhoneBlock。请稍后重试。';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return '真的要删除通配符规则 $prefix* 吗？';
   }

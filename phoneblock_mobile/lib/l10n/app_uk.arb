@@ -365,5 +365,7 @@
   "blockHiddenNumbers": "Блокувати дзвінки з прихованим номером",
   "blockHiddenNumbersDescription": "Дзвінки без передачі номера відхиляються.",
   "hiddenNumber": "Прихований номер",
-  "hiddenNumberBlocked": "Анонімний"
+  "hiddenNumberBlocked": "Анонімний",
+  "wildcardAddFailed": "Не вдалося заблокувати діапазон номерів: PhoneBlock недоступний. Спробуйте ще раз пізніше.",
+  "wildcardRemoveFailed": "Не вдалося видалити правило з підстановкою: PhoneBlock недоступний. Спробуйте ще раз пізніше."
 }

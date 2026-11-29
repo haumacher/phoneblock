@@ -365,5 +365,7 @@
   "blockHiddenNumbers": "Bloker opkald med skjult nummer",
   "blockHiddenNumbersDescription": "Opkald uden angivet nummer afvises.",
   "hiddenNumber": "Skjult nummer",
-  "hiddenNumberBlocked": "Anonym"
+  "hiddenNumberBlocked": "Anonym",
+  "wildcardAddFailed": "Det var ikke muligt at spærre nummerområdet: PhoneBlock er ikke tilgængeligt. Prøv igen senere.",
+  "wildcardRemoveFailed": "Wildcard-reglen kunne ikke fjernes: PhoneBlock er ikke tilgængelig. Prøv igen senere."
 }
