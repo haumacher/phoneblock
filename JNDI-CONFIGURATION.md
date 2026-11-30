@@ -734,7 +734,7 @@ Names of interest for the dongle hardware sources: `dongle-aliexpress`, `dongle-
 **System Property Prefix:** `coredump.`
 **Source:** `CoredumpServlet.java`
 
-Storage location for ELF core dumps that PhoneBlock dongles upload to `/api/dongle/coredump` after a panic-and-reboot. Dumps are written as `<dir>/<firmware-version>/<user>-<yyyyMMdd-HHmmss>.elf` and are at most 52 KB each (matches the dongle's `coredump` flash partition).
+Storage location for the raw ESP-IDF core dumps that PhoneBlock dongles upload to `/api/dongle/coredump` after a panic-and-reboot. Dumps are written as `<dir>/<firmware-version>/<user>-<yyyyMMdd-HHmmss>.coredump` and are at most 52 KB each (matches the dongle's `coredump` flash partition). The admin API lists them (`GET /api/admin/diag/coredumps`, diagnostics capability) and serves them (`GET /api/admin/diag/coredumps/<fw>/<name>`, admin capability); both answer 503 while the property is unset.
 
 ### Properties
 
@@ -762,8 +762,8 @@ Storage location for ELF core dumps that PhoneBlock dongles upload to `/api/dong
 # 1. Pull the matching firmware ELF from the CDN release directory:
 wget https://cdn.phoneblock.net/dongle/firmware/<version>/phoneblock_dongle.elf
 
-# 2. Resolve the backtrace (espcoredump.py ships with ESP-IDF):
-espcoredump.py info_corefile -c <user>-<timestamp>.elf phoneblock_dongle.elf
+# 2. Resolve the backtrace (esp-coredump ships with ESP-IDF):
+esp-coredump info_corefile -t raw -c <user>-<timestamp>.coredump phoneblock_dongle.elf
 ```
 
 **Notes:**
