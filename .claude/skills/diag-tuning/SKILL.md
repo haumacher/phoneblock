@@ -29,7 +29,9 @@ lives in the repo**. Prefer the prod tools unless you deliberately want test.
 
 Key tools: `ingest_status`, `list_signatures` (returns a volume-ranked, compact
 list), `get_signature`, `audit_scrub`, `list_scrub_rules`, `create_scrub_rule`,
-`set_scrub_state`, `list_rules`, `list_notifications`, `origin_timeline`.
+`set_scrub_state`, `list_rules`, `list_notifications`, `origin_timeline`,
+`list_coredumps` / `download_coredump` (dongle crash dumps; decode them with the
+`dongle-crash-analysis` skill — the download needs an admin-capable token).
 
 **Always use these MCP tools — do not hand-roll `curl` plus token extraction from
 `settings.xml`.** The server exists precisely to hold the token and the endpoints

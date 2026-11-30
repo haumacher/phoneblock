@@ -73,8 +73,8 @@ def load_token():
 # HTTP
 # --------------------------------------------------------------------------- #
 
-def api(method, path, query=None, body=None):
-    """Call ``<base>/admin/diag<path>`` and return parsed JSON (or text)."""
+def fetch(method, path, query=None, body=None, accept="application/json"):
+    """Call ``<base>/admin/diag<path>`` and return the raw response bytes."""
     token = load_token()
     if not token:
         raise RuntimeError(
@@ -86,19 +86,24 @@ def api(method, path, query=None, body=None):
         if clean:
             url += "?" + urllib.parse.urlencode(clean)
     data = None
-    headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+    headers = {"Authorization": "Bearer " + token, "Accept": accept}
     if body is not None:
         data = json.dumps(body).encode("utf-8")
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
-            raw = resp.read().decode("utf-8")
+            return resp.read()
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")
         raise RuntimeError("HTTP %s %s: %s" % (e.code, url, detail.strip()))
     except urllib.error.URLError as e:
         raise RuntimeError("Cannot reach %s: %s" % (url, e.reason))
+
+
+def api(method, path, query=None, body=None):
+    """Call ``<base>/admin/diag<path>`` and return parsed JSON (or text)."""
+    raw = fetch(method, path, query, body).decode("utf-8")
     raw = raw.strip()
     if not raw:
         return {"ok": True}
@@ -187,11 +192,71 @@ def t_update_rule(a):
     return api("POST", "/rules/%d" % int(a["id"]), body=body)
 
 
+def t_list_coredumps(a):
+    return api("GET", "/coredumps", query={
+        "fw": a.get("fw"), "user": a.get("user"), "since": a.get("since"),
+        "limit": a.get("limit", 50)})
+
+
+SAFE_SEGMENT = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def t_download_coredump(a):
+    cid = str(a["id"])
+    fw, _, name = cid.partition("/")
+    # Ids come from list_coredumps; refuse anything that could escape outDir.
+    for seg in (fw, name):
+        if not SAFE_SEGMENT.match(seg) or seg in (".", ".."):
+            raise RuntimeError("Invalid core dump id: %r (expected <fw>/<name>)" % cid)
+    out_dir = os.path.expanduser(a.get("outDir") or "~/phoneblock-crash-reports")
+    data = fetch("GET", "/coredumps/%s/%s" % (urllib.parse.quote(fw), urllib.parse.quote(name)),
+                 accept="application/octet-stream")
+    target_dir = os.path.join(out_dir, fw)
+    os.makedirs(target_dir, exist_ok=True)
+    target = os.path.join(target_dir, name)
+    with open(target, "wb") as f:
+        f.write(data)
+    return {"path": os.path.abspath(target), "size": len(data)}
+
+
 def t_set_rule_state(a):
     return api("POST", "/rules/%d/state" % int(a["id"]), body={"state": a["state"]})
 
 
 TOOLS = [
+    {
+        "name": "list_coredumps",
+        "description": "List the core dumps crashed dongles uploaded (newest "
+                       "first): id (<fw>/<name>), firmware version, uploading "
+                       "user, upload time (Unix ms) and size.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "fw": {"type": "string", "description": "Only this firmware version."},
+                "user": {"type": "string", "description": "Only this uploading user."},
+                "since": {"type": "integer",
+                          "description": "Only dumps uploaded at/after this Unix-ms time."},
+                "limit": {"type": "integer", "default": 50},
+            },
+        },
+        "handler": t_list_coredumps,
+    },
+    {
+        "name": "download_coredump",
+        "description": "Download one raw core dump (needs a token with the admin "
+                       "capability) to <outDir>/<fw>/<name> and return the local "
+                       "path; decode it with the dongle-crash-analysis skill.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string", "description": "The id from list_coredumps."},
+                "outDir": {"type": "string",
+                           "description": "Target directory (default ~/phoneblock-crash-reports)."},
+            },
+            "required": ["id"],
+        },
+        "handler": t_download_coredump,
+    },
     {
         "name": "ingest_status",
         "description": "Log-ingestor health: stream offset, lag, and running "
