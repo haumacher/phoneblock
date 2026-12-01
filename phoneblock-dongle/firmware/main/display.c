@@ -535,7 +535,7 @@ static void compose_call(uint16_t *strip, int y0, const dm_call_screen_t *scr)
         int width = dm_text_width(&lcd_font_small, l->text_scale, s_mem->call_time);
         draw_text(strip, y0, &lcd_font_small, l->text_scale, s_mem->call_time,
                   (W - width) / 2, show_time ? l->time_y : l->band_text_y,
-                  show_time ? C_NUMBER
+                  show_time ? (scr->named ? C_NUMBER : C_WHITE)
                       : scr->cls == DM_CLASS_LEGIT || scr->cls == DM_CLASS_SUSPECT
                           ? C_BLACK : C_WHITE);
     }
