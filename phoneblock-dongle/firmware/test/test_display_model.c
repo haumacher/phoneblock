@@ -765,6 +765,26 @@ static void test_paging(void)
 static void test_button_debounce(void)
 {
     puts("button debounce");
+    CHECK(dm_button_oriented(DM_BUTTON_OLDER, false) == DM_BUTTON_OLDER
+          && dm_button_oriented(DM_BUTTON_NEWER, false) == DM_BUTTON_NEWER,
+          "normal orientation keeps the pin roles");
+    CHECK(dm_button_oriented(DM_BUTTON_OLDER, true) == DM_BUTTON_NEWER
+          && dm_button_oriented(DM_BUTTON_NEWER, true) == DM_BUTTON_OLDER,
+          "flipped orientation exchanges the pin roles");
+    dm_button_state_t gpio0 = {0}, gpio35 = {0};
+    CHECK(!dm_button_sample(&gpio0, true)
+          && dm_button_sample(&gpio0, true)
+          && dm_button_oriented(DM_BUTTON_OLDER, false) == DM_BUTTON_OLDER,
+          "GPIO 0 press pages older in normal orientation");
+    CHECK(!dm_button_sample(&gpio0, true)
+          && !dm_button_sample(&gpio35, false),
+          "flipping with GPIO 0 held creates no press");
+    CHECK(!dm_button_sample(&gpio0, false)
+          && !dm_button_sample(&gpio0, false)
+          && !dm_button_sample(&gpio0, true)
+          && dm_button_sample(&gpio0, true)
+          && dm_button_oriented(DM_BUTTON_OLDER, true) == DM_BUTTON_NEWER,
+          "GPIO 0 pages newer after release and flip");
     dm_button_state_t b = {0};
     CHECK(!dm_button_sample(&b, false), "released: nothing");
     CHECK(!dm_button_sample(&b, true), "the first low sample is not yet a press");

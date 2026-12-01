@@ -251,11 +251,14 @@ int  dm_dim_seconds(const char *value, bool always_ok);
 
 // --- buttons and paging ---------------------------------------------
 
-// The two buttons of the T-Display, by what they do in the call list.
+// Button actions in the call list, independent of physical GPIO.
 typedef enum {
-    DM_BUTTON_NEWER,   // GPIO 0: towards the newest call, then the logo
-    DM_BUTTON_OLDER,   // GPIO 35: towards older calls
+    DM_BUTTON_NEWER,   // Towards the newest call, then the logo.
+    DM_BUTTON_OLDER,   // Towards older calls.
 } dm_button_t;
+
+// dm_button_oriented maps a button's normal-orientation role to its action.
+dm_button_t dm_button_oriented(dm_button_t normal_role, bool flipped);
 
 // A position in the call list as the screen shows it: DM_PAGE_NONE for the
 // logo (or a call that is not listed), else the index of the call among the

@@ -124,7 +124,8 @@ WLAN, Anmeldung an der Fritz!Box oder PhoneBlock-Token länger als 30 s
 gestört sind, zeigt es ein Warnsymbol (#775). Die Beleuchtung dimmt nach
 30 s bis 5 min (System ▸ Board;
 auf dem ESP32 auch „nie“); die Tasten des T-Displays (GPIO 0/35) schalten sie
-ein und blättern durch die letzten Anrufe; der Web-UI-Knopf „Display
+ein und blättern durch die letzten Anrufe (unten ältere, oben neuere,
+auch bei gedrehtem Display); der Web-UI-Knopf „Display
 einschalten“ zeigt den neuesten Anruf (#773) (`main/display.c`,
 `main/display_model.c`, im S3- und ESP32-Build; auf dem ESP32 ist das
 Display standardmäßig aus und kann für das LilyGO T-Display V1.1 unter

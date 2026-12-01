@@ -535,6 +535,13 @@ int dm_dim_seconds(const char *value, bool always_ok)
 
 // --- buttons and paging ---------------------------------------------
 
+dm_button_t dm_button_oriented(dm_button_t normal_role, bool flipped)
+{
+    return flipped ? (normal_role == DM_BUTTON_OLDER ? DM_BUTTON_NEWER
+                                                     : DM_BUTTON_OLDER)
+                   : normal_role;
+}
+
 int dm_page_press(int index, dm_button_t button, bool lit, bool calling,
                   int count)
 {

@@ -41,7 +41,7 @@ typedef struct {
     bool backlight_active_low;
     // The buttons (#773), -1 where the board has none: active-low, pulled
     // up on the board. They belong to the board, like the display pins, so a
-    // new board entry brings its own.
+    // new board entry brings its own. Roles are for normal orientation.
     int button_newer, button_older;
     int width, height;
     // Offset of the visible window in the controller's RAM, in the swapped
@@ -186,6 +186,8 @@ static esp_timer_handle_t s_redraw_timer;
 // Switched off in the settings (display_set_enabled): panel off, backlight
 // dark, no drawing. Written under s_lock.
 static volatile bool s_off;
+// The last successfully applied orientation, under s_lock.
+static bool s_flipped;
 static esp_timer_handle_t s_dim_timer;
 static esp_timer_handle_t s_call_timer;
 static esp_timer_handle_t s_connection_timer;
@@ -401,6 +403,7 @@ static bool on_trans_done(esp_lcd_panel_io_handle_t io,
 }
 
 // Sets the landscape orientation, normal or rotated by 180°.
+// Caller holds s_lock.
 static esp_err_t set_orientation(bool flipped)
 {
     esp_err_t err = flipped
@@ -409,6 +412,7 @@ static esp_err_t set_orientation(bool flipped)
     bool mx = k_board.mirror_x != flipped;
     if (err == ESP_OK) err = esp_lcd_panel_swap_xy(s_panel, true);
     if (err == ESP_OK) err = esp_lcd_panel_mirror(s_panel, mx, !mx);
+    if (err == ESP_OK) s_flipped = flipped;
     return err;
 }
 
@@ -779,9 +783,9 @@ static void show_page(int index)
     }
 }
 
-// A button press, or the web UI's wake (`button` NULL). From a dark or
-// dimmed display both show the newest listed call (the logo if there is
-// none); on a lit one a button pages (dm_page_press()); during a call
+// A button's normal-orientation role, or the web UI's wake (`button` NULL).
+// From a dark or dimmed display both show the newest listed call (the logo
+// if there is none); on a lit one a button pages (dm_page_press()); during a call
 // neither changes the screen. Always lights the backlight and restarts the
 // dim timeout. Runs in the esp_timer task or the web server's task, never
 // from an interrupt; s_lock serialises the whole wake with display switching.
@@ -797,7 +801,8 @@ static bool wake(const dm_button_t *button)
     xSemaphoreTake(s_state, portMAX_DELAY);
     bool calling = s_call_active;
     if (!calling) {
-        show_page(dm_page_press(s_page, button ? *button : DM_BUTTON_NEWER,
+        show_page(dm_page_press(s_page, button ? dm_button_oriented(*button, s_flipped)
+                                               : DM_BUTTON_NEWER,
                                 button && s_bl_full, false, s_mem->recent_n));
     }
     // Keep an old dim callback from interfering with the redraw.
@@ -821,6 +826,7 @@ static bool wake(const dm_button_t *button)
 static void poll_buttons(void *arg)
 {
     (void)arg;
+    // Debounce stays attached to each GPIO when the orientation changes.
     static dm_button_state_t newer, older;
     bool press_newer = dm_button_sample(&newer, gpio_get_level(k_board.button_newer) == 0);
     bool press_older = dm_button_sample(&older, gpio_get_level(k_board.button_older) == 0);

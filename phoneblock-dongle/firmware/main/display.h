@@ -30,7 +30,8 @@
 // "display_dim" setting, 60 s by default) after boot or a call, dimmed
 // otherwise (off on the T-Display, which switches it by GPIO). The
 // T-Display's two buttons (#773) bring it back and page through the recent
-// calls; the web UI can wake it and show the newest call. Button drawing
+// calls (lower: older, upper: newer, relative to the image); the web UI can
+// wake it and show the newest call. Button drawing
 // runs in the esp_timer task; the web wake handler draws synchronously.
 // Other notifications schedule drawing. Failures are
 // logged once and leave the display as it is — the dongle works without it
@@ -63,13 +64,13 @@
 #define PIN_DC        16    // the flash on chips with embedded flash (board.c)
 #define PIN_RST       23
 #define PIN_BACKLIGHT 4     // active-high
-// The two buttons, active-low with a pull-up on the board. GPIO 35 is
-// input-only and has no internal pull, so none is used.
-#define PIN_BUTTON_NEWER 0
-#define PIN_BUTTON_OLDER 35
+// Normal orientation (assumed USB right): GPIO 0 lower, GPIO 35 upper.
+// Both are active-low with a board pull-up; GPIO 35 has no internal pull.
+#define PIN_BUTTON_NEWER 35
+#define PIN_BUTTON_OLDER 0
 // GPIO 35 is input-only (and forbidden for the LED anyway): counting it
 // would make board_display_fits() refuse the board.
-#define DISPLAY_BUTTON_MASK (1ULL << PIN_BUTTON_NEWER)
+#define DISPLAY_BUTTON_MASK (1ULL << PIN_BUTTON_OLDER)
 // Dimmed is dark here, so keeping it lit all the time is a plain choice.
 #define DISPLAY_DIM_ALWAYS_OK 1
 #endif
