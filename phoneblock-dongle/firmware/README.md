@@ -126,7 +126,8 @@ gestört sind, zeigt es ein Warnsymbol (#775). Die Beleuchtung dimmt nach
 auf dem ESP32 auch „nie“); die Tasten des T-Displays (GPIO 0/35) schalten sie
 ein und blättern durch die letzten Anrufe (unten ältere, oben neuere,
 auch bei gedrehtem Display); der Web-UI-Knopf „Display
-einschalten“ zeigt den neuesten Anruf (#773) (`main/display.c`,
+einschalten“ zeigt außerhalb eines Anrufs den neuesten Anruf der Liste
+(#773) (`main/display.c`,
 `main/display_model.c`, im S3- und ESP32-Build; auf dem ESP32 ist das
 Display standardmäßig aus und kann für das LilyGO T-Display V1.1 unter
 System ▸ Board eingeschaltet werden; Logo neu erzeugen mit

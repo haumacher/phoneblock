@@ -269,7 +269,7 @@ dm_button_t dm_button_oriented(dm_button_t normal_role, bool flipped);
 // `index` shown so far.
 //   - dark or dimmed (!lit): any button wakes the display on the newest
 //     call (the logo if the list is empty), whatever the position was;
-//   - a call on (`calling`): the position stays, only the backlight wakes;
+//   - lit and a call on (`calling`): the position stays;
 //   - OLDER goes one call back and stops at the last one (no wrap), from the
 //     logo it goes to the newest; NEWER goes one call forward, from the
 //     newest to the logo, and stays on the logo.

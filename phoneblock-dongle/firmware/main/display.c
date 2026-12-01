@@ -932,6 +932,10 @@ void display_calls_changed(void)
         memcpy(s_mem->recent, stage, sizeof(stats_call_t) * (size_t)n);
     }
     s_mem->recent_n = n;
+    // A cleared list takes a held or paged caller off the screen as well.
+    if (stage && n == 0 && !s_call_active && s_page != DM_PAGE_NONE) {
+        show_page(DM_PAGE_NONE);
+    }
     xSemaphoreGive(s_state);
     free(stage);
     xSemaphoreGive(s_cache_lock);
