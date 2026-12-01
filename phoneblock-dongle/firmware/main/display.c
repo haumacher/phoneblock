@@ -509,7 +509,8 @@ static uint16_t band_colour(dm_class_t cls)
 static void compose_call(uint16_t *strip, int y0, const dm_call_screen_t *scr)
 {
     const dm_layout_t *l = &s_mem->layout;
-    bool show_time = l->time_y >= 0 && !scr->name2.font && s_mem->call_time[0];
+    dm_time_placement_t time = dm_time_placement(l, scr, s_mem->call_time);
+    bool show_time = time == DM_TIME_ABOVE;
     uint16_t band = band_colour(scr->cls);
     for (int r = 0; r < STRIP_ROWS; r++) {
         uint16_t c = y0 + r < l->band_y ? C_BACKGROUND : band;
@@ -530,10 +531,13 @@ static void compose_call(uint16_t *strip, int y0, const dm_call_screen_t *scr)
             : (show_time ? l->number_small_time_y : l->number_small_y);
         draw_line(strip, y0, &scr->main, y, C_WHITE);
     }
-    if (show_time) {
+    if (time != DM_TIME_NONE) {
         int width = dm_text_width(&lcd_font_small, l->text_scale, s_mem->call_time);
         draw_text(strip, y0, &lcd_font_small, l->text_scale, s_mem->call_time,
-                  (W - width) / 2, l->time_y, C_NUMBER);
+                  (W - width) / 2, show_time ? l->time_y : l->band_text_y,
+                  show_time ? C_NUMBER
+                      : scr->cls == DM_CLASS_LEGIT || scr->cls == DM_CLASS_SUSPECT
+                          ? C_BLACK : C_WHITE);
     }
     draw_line(strip, y0, &scr->band, l->band_text_y,
               scr->cls == DM_CLASS_SUSPECT ? C_BLACK : C_WHITE);

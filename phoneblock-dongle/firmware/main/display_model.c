@@ -348,6 +348,15 @@ int64_t dm_call_epoch(int64_t epoch_s, int64_t at_us,
     return 0;
 }
 
+dm_time_placement_t dm_time_placement(const dm_layout_t *layout,
+                                      const dm_call_screen_t *screen,
+                                      const char *time)
+{
+    if (layout->time_y < 0 || !time[0]) return DM_TIME_NONE;
+    if (!screen->name2.font) return DM_TIME_ABOVE;
+    return screen->band.font ? DM_TIME_NONE : DM_TIME_BAND;
+}
+
 void dm_format_call_time(int64_t epoch, const struct tm *call_local,
                          const struct tm *now_local,
                          char out[DM_CALL_TIME_CAP])

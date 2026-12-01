@@ -98,7 +98,7 @@ typedef struct {
     int number_large_y, number_small_y;
     // Scaled small-font time line, or -1 if the panel has no room.
     // A one-line name uses these alternate positions when time is shown;
-    // a two-line name takes the time's space and keeps its wrap positions.
+    // a two-line name keeps its wrap positions and may use the band.
     int time_y, name_time_y, name_number_time_y;
     int number_large_time_y, number_small_time_y;
     // The fonts are drawn with every pixel as a text_scale x text_scale
@@ -201,6 +201,18 @@ typedef struct {
     dm_line_t  band;          // rating band text: "SPAM 12×", "SPAM? 2×", ...
     char       votes[12];     // vote count shown in the band, "" if none
 } dm_call_screen_t;
+
+// dm_time_placement_t identifies where a known call time can be drawn.
+typedef enum {
+    DM_TIME_NONE,
+    DM_TIME_ABOVE,
+    DM_TIME_BAND,
+} dm_time_placement_t;
+
+// dm_time_placement selects the time line without displacing band text.
+dm_time_placement_t dm_time_placement(const dm_layout_t *layout,
+                                      const dm_call_screen_t *screen,
+                                      const char *time);
 
 // What to show for an incoming call on the panel described by `l`. With a
 // Fritz!Box display name (one that is not just digits, and that the fonts

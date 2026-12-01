@@ -443,7 +443,7 @@ static void test_layout(void)
     CHECK(l.number_large_time_y == 47 && l.number_small_time_y == 52,
           "240x135: numbers centred between time and band");
     CHECK(l.time_y + lcd_font_small.h * l.text_scale > l.wrap_y1,
-          "240x135: wrapped name has no room for time");
+          "240x135: wrapped name overlaps the time line");
 
     // Everything inside the panel, for both sizes.
     int sizes[][2] = { { DM_TDONGLE_W, DM_TDONGLE_H }, { DM_TDISPLAY_W, DM_TDISPLAY_H } };
@@ -463,6 +463,31 @@ static void test_layout(void)
 static void test_call_time(void)
 {
     printf("call time:\n");
+    dm_layout_t layout;
+    dm_call_screen_t screen = {0};
+    dm_layout(DM_TDISPLAY_W, DM_TDISPLAY_H, &layout);
+    CHECK(dm_time_placement(&layout, &screen, "16:30") == DM_TIME_ABOVE,
+          "number only: time above");
+    screen.named = true;
+    CHECK(dm_time_placement(&layout, &screen, "16:30") == DM_TIME_ABOVE,
+          "one-line name: time above");
+    screen.name2.font = &lcd_font_large;
+    CHECK(dm_time_placement(&layout, &screen, "26.11. 16:30") == DM_TIME_BAND,
+          "two-line name and empty band: time in band");
+    CHECK(dm_text_width(&lcd_font_small, layout.text_scale, "26.11. 16:30")
+          <= DM_TEXT_MAX_PX(layout.width)
+          && layout.band_text_y >= layout.band_y
+          && layout.band_text_y + lcd_font_small.h * layout.text_scale <= layout.height,
+          "longest time fits the band");
+    screen.band.font = &lcd_font_small;
+    CHECK(dm_time_placement(&layout, &screen, "16:30") == DM_TIME_NONE,
+          "two-line name and occupied band: no time");
+    screen.band.font = NULL;
+    CHECK(dm_time_placement(&layout, &screen, "") == DM_TIME_NONE,
+          "unknown time: no time");
+    dm_layout(DM_TDONGLE_W, DM_TDONGLE_H, &layout);
+    CHECK(dm_time_placement(&layout, &screen, "16:30") == DM_TIME_NONE,
+          "T-Dongle-S3: no time");
     CHECK(dm_call_epoch(123, 0, 0, 0) == 123, "recorded epoch takes precedence");
     CHECK(dm_call_epoch(0, 1500000, 1000, 4100000) == 998,
           "epoch derived from monotonic age");
