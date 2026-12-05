@@ -2204,6 +2204,9 @@ async function refreshAll(){
   authSec.style.display = '';
   if (s.mail_reporting === false) mailSec.style.display = 'none';
   if (s.firmware_update === false) fwSec.style.display = 'none';
+  // Behind Home Assistant ingress the redirect sign-in cannot complete
+  // (#619, #621) and Home Assistant's own login already protects the page.
+  if (!tokenSignin) authSec.style.display = 'none';
   if (s.factory_reset === false) resetSec.style.display = 'none';
 
   // Local blocklist-cache section: status line + wildcards toggle +
@@ -2385,7 +2388,7 @@ async function refreshAll(){
       body.append('webhook_url', url);
       let ok = false;
       try {
-        const r = await fetch('/api/config', {
+        const r = await fetch('api/config', {
           method: 'POST',
           headers: {'Content-Type': 'application/x-www-form-urlencoded'},
           body: body.toString(),
