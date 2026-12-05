@@ -420,6 +420,9 @@ test: $(BINS)
 	@# The Fritz!Box wizard polls the 2FA state after the box asks for it (#722, needs node).
 	@if command -v node >/dev/null; then echo "→ fritzbox_2fa_js_check.js"; node fritzbox_2fa_js_check.js; \
 	 else echo "→ fritzbox_2fa_js_check.js skipped (no node)"; fi
+	@# The access protection section is hidden behind Home Assistant ingress (#619, needs node).
+	@if command -v node >/dev/null; then echo "→ ingress_auth_hidden_js_check.js"; node ingress_auth_hidden_js_check.js; \
+	 else echo "→ ingress_auth_hidden_js_check.js skipped (no node)"; fi
 	@# English text instead of raw keys when the served pack lacks a key (#721, needs node).
 	@if command -v node >/dev/null; then echo "→ i18n_fallback_js_check.js"; node i18n_fallback_js_check.js; \
 	 else echo "→ i18n_fallback_js_check.js skipped (no node)"; fi
