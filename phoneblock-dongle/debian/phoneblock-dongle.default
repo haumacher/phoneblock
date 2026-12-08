@@ -6,3 +6,7 @@
 #
 # Address the web UI listens on (default: all addresses), IPv4 or IPv6.
 #PHONEBLOCK_WEB_BIND=192.168.178.10
+#
+# Log level: error, warn (default), info or debug. info also logs
+# every SIP message in full (with caller numbers), for troubleshooting.
+#PHONEBLOCK_LOG_LEVEL=warn
