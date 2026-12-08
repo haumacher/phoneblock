@@ -417,6 +417,11 @@
     "description": "Dongle web UI: status.system.title",
     "x-translated": "cee114bd"
   },
+  "status.system.device_id": "Geräte-ID: {id}",
+  "@status.system.device_id": {
+    "description": "Dongle web UI: the device's stable ID, which API clients such as Home Assistant use to recognize it",
+    "x-translated": "00000000"
+  },
   "status.system.heap": "Freier Speicher: {free} (Minimum: {min}, größter Block: {largest})",
   "@status.system.heap": {
     "description": "Dongle web UI: status.system.heap",

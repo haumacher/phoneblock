@@ -266,6 +266,17 @@ int main(void)
     REQUIRE(cJSON_IsFalse(cJSON_GetObjectItem(pb, "last_api_failed")));
     REQUIRE(cJSON_GetObjectItem(pb, "last_api_error") == NULL);
     REQUIRE(cJSON_IsNumber(cJSON_GetObjectItem(pb, "last_api_ms")));
+    // The stable device id (#850): the UUID config_load() minted, the same
+    // on every poll.
+    cJSON *dev = cJSON_GetObjectItem(st, "device_id");
+    REQUIRE(cJSON_IsString(dev));
+    REQUIRE(strlen(dev->valuestring) == 36);
+    REQUIRE(dev->valuestring[8] == '-' && dev->valuestring[14] == '4');
+    REQUIRE(strcmp(dev->valuestring, config_device_id()) == 0);
+    cJSON *again = status_json(web_port);
+    REQUIRE(strcmp(cJSON_GetObjectItem(again, "device_id")->valuestring,
+                   dev->valuestring) == 0);
+    cJSON_Delete(again);
     cJSON_Delete(st);
     save_field(web_port, "mail_spam_only=1");
     REQUIRE(config_mail_spam_only());
