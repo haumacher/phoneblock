@@ -1437,6 +1437,7 @@ function renderStatus(){
     + '</details>'
     + '<details id="systemSection" class="adminsec" style="display:none">'
     + '<summary>' + esc(t('status.system.title')) + '</summary>'
+    + '<p id="systemDeviceId" class="muted info-line" style="display:none"></p>'
     + '<p id="systemHeap" class="muted info-line"></p>'
     + '<p id="systemFs" class="muted info-line"></p>'
     + '<p id="systemTemp" class="muted info-line" style="display:none"></p>'
@@ -1460,16 +1461,18 @@ function renderStatus(){
     +   '<span id="tzCurrent"></span>'
     +   '<button id="tzApply" class="btn-ghost btn-xs after" style="display:none"></button>'
     + '</p>'
-    + '<table class="tasks"><thead><tr>'
+    + '<table id="systemTasksTable" class="tasks"><thead><tr>'
     + '<th>'   + esc(t('status.system.col.task'))  + '</th>'
     + '<th class="num">'  + esc(t('status.system.col.cpu'))   + '</th>'
     + '<th class="num">'  + esc(t('status.system.col.stack')) + '</th>'
     + '</tr></thead><tbody id="systemTasks"></tbody></table>'
+    + '<div id="ledQuietRow">'
     + '<label class="check">'
     +   '<input type="checkbox" id="ledQuietChk">'
     +   '<span>' + esc(t('status.system.led_quiet')) + '</span></label>'
     + '<p class="hint">'
     +   esc(t('status.system.led_quiet.hint')) + '</p>'
+    + '</div>'
     + '<div id="lcdFlipRow" style="display:none">'
     + '<label class="check">'
     +   '<input type="checkbox" id="lcdFlipChk">'
@@ -2741,6 +2744,24 @@ async function refreshAll(){
   } else {
     apiErr.style.display = 'none';
   }
+
+  // Device id (#850): the stable id API clients such as Home Assistant
+  // identify the device by. Both the stick and the Linux service have one,
+  // so it alone makes the section visible on Linux, together with the
+  // clock and time zone below; older firmware sends none.
+  const devId = $('systemDeviceId');
+  if (s.device_id) {
+    devId.textContent = t('status.system.device_id', {id: s.device_id});
+    devId.style.display = '';
+    $('systemSection').style.display = '';
+  } else {
+    devId.style.display = 'none';
+  }
+  // The rest is the stick's: the Linux service sends no system object and
+  // has no status LED, so heap, task table and LED switch stay hidden there.
+  $('systemHeap').style.display = s.system ? '' : 'none';
+  $('systemTasksTable').style.display = s.system ? '' : 'none';
+  $('ledQuietRow').style.display = s.system ? '' : 'none';
 
   // System load / memory — diagnostic card. Surfaces a runaway task as a
   // high CPU% so "the dongle is hot/unstable" can be pinned, not guessed.

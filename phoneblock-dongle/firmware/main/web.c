@@ -712,6 +712,10 @@ static web_http_error_t handle_status(web_http_request_t *req)
     // activation adopts the account's value or the user picks one.
     cJSON_AddStringToObject(root, "dial_prefix", config_dial_prefix());
     cJSON_AddBoolToObject(root, "dial_prefix_set", config_dial_prefix_is_set());
+    // The stable device id (#850): minted once and kept across restarts,
+    // IP and host name changes. API clients (Home Assistant) use it to
+    // recognize the same device; the System section shows it.
+    cJSON_AddStringToObject(root, "device_id", config_device_id());
 #ifdef ESP_PLATFORM
     // The host name on the LAN (#714, DHCP + mDNS). Only the stick has one
     // of its own: its absence tells the UI to hide the setting (the Linux
