@@ -29,9 +29,12 @@ static void print_usage(const char *program)
 {
     fprintf(stderr,
             "Usage: %s [--config PATH] [--check-config | --probe-sip] "
-            "[--web PORT] [--web-bind ADDRESS] [--web-port-file PATH]\n"
-            "The environment variables PHONEBLOCK_WEB_PORT and "
-            "PHONEBLOCK_WEB_BIND set the defaults of --web and --web-bind.\n"
+            "[--web PORT] [--web-bind ADDRESS] [--web-port-file PATH] "
+            "[--log-level error|warn|info|debug]\n"
+            "The environment variables PHONEBLOCK_WEB_PORT, "
+            "PHONEBLOCK_WEB_BIND and PHONEBLOCK_LOG_LEVEL set the defaults "
+            "of --web, --web-bind and --log-level. The service logs warnings and "
+            "errors only (warn); info adds the complete SIP messages.\n"
             "PHONEBLOCK_PLATFORM replaces \"Linux\" in the User-Agent, "
             "e.g. \"Linux; HA\" (set by the packaging, not by users).\n",
             program);
@@ -101,6 +104,21 @@ int main(int argc, char **argv)
     // Defaults from the environment, so the service's port is one line in
     // /etc/default/phoneblock-dongle (debian/README.md); the options win.
     uint16_t web_port = 8080;
+    // The service logs only warnings and errors unless told otherwise: the
+    // INFO lines include every SIP message in full, one journal line per
+    // header (#851). The SIP code keeps them at INFO for the ESP32, whose
+    // live log stream (/api/log/stream) is the field diagnosis tool.
+    pb_log_level_t log_level = PB_LOG_WARN;
+    bool level_given = false;
+    const char *env_level = getenv("PHONEBLOCK_LOG_LEVEL");
+    if (env_level && env_level[0]) {
+        level_given = true;
+    }
+    if (level_given && !pb_log_parse_level(env_level, &log_level)) {
+        fprintf(stderr, "invalid PHONEBLOCK_LOG_LEVEL: %s "
+                "(error, warn, info or debug)\n", env_level);
+        return EXIT_FAILURE;
+    }
     const char *env_port = getenv("PHONEBLOCK_WEB_PORT");
     if (env_port && env_port[0] && !parse_port(env_port, &web_port)) {
         fprintf(stderr, "invalid PHONEBLOCK_WEB_PORT: %s\n", env_port);
@@ -115,12 +133,13 @@ int main(int argc, char **argv)
         { "web", required_argument, NULL, 'w' },
         { "web-bind", required_argument, NULL, 'b' },
         { "web-port-file", required_argument, NULL, 'f' },
+        { "log-level", required_argument, NULL, 'l' },
         { "help", no_argument, NULL, 'h' },
         { NULL, 0, NULL, 0 },
     };
 
     int option;
-    while ((option = getopt_long(argc, argv, "c:tpw:b:f:h", options, NULL)) != -1) {
+    while ((option = getopt_long(argc, argv, "c:tpw:b:f:l:h", options, NULL)) != -1) {
         switch (option) {
         case 'c': config_path = optarg; break;
         case 't': check = true; break;
@@ -133,6 +152,14 @@ int main(int argc, char **argv)
             break;
         case 'b': web_bind = optarg; break;
         case 'f': web_port_file = optarg; break;
+        case 'l':
+            level_given = true;
+            if (!pb_log_parse_level(optarg, &log_level)) {
+                fprintf(stderr, "invalid --log-level: %s "
+                        "(error, warn, info or debug)\n", optarg);
+                return EXIT_FAILURE;
+            }
+            break;
         case 'h': print_usage(argv[0]); return EXIT_SUCCESS;
         default: print_usage(argv[0]); return EXIT_FAILURE;
         }
@@ -141,6 +168,9 @@ int main(int argc, char **argv)
         print_usage(argv[0]);
         return EXIT_FAILURE;
     }
+    // --check-config and --probe-sip report their success at INFO.
+    if (!level_given && (check || probe)) log_level = PB_LOG_INFO;
+    pb_log_set_level(log_level);
     if (config_path && setenv("PHONEBLOCK_CONFIG_FILE", config_path, 1) != 0) {
         perror("setenv PHONEBLOCK_CONFIG_FILE");
         return EXIT_FAILURE;

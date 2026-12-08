@@ -62,21 +62,42 @@
 // the ring directly (stats_record_error() + log_capture_suppressed()). The
 // text parser only exists because ESP-IDF's own libraries deliver nothing but
 // formatted lines through the vprintf hook.
+//
+// When stderr is the systemd journal (JOURNAL_STREAM), every output line
+// starts with its syslog priority ("<6>"), so journalctl -p, LogLevelMax=
+// and rsyslog filters work; the layout is unchanged everywhere else. A CR
+// before a line break is dropped (SIP lines end in CRLF).
 void pb_log_info(const char *tag, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
 void pb_log_warn(const char *tag, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
 void pb_log_err(const char *tag, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
-// Compiled out, like ESP_LOGD at the firmware's default INFO log level; the
-// dead call keeps the format string checked.
-#define pb_log_debug(tag, ...) do { if (0) pb_log_info(tag, __VA_ARGS__); } while (0)
+void pb_log_debug(const char *tag, const char *fmt, ...)
+    __attribute__((format(printf, 2, 3)));
+
+// Console verbosity of the Linux service (PHONEBLOCK_LOG_LEVEL / --log-level
+// in main_linux.c), ordered from least to most output. Until it is set the
+// level is INFO; the service sets WARN unless configured otherwise. The
+// ESP32 has no such switch, there ESP_LOGD is compiled out at the
+// firmware's default INFO level. The sink below still sees every INFO,
+// WARN and ERROR line whatever the console level is, and never a DEBUG one.
+typedef enum {
+    PB_LOG_ERROR,
+    PB_LOG_WARN,
+    PB_LOG_INFO,
+    PB_LOG_DEBUG,
+} pb_log_level_t;
+void pb_log_set_level(pb_log_level_t level);
+// Accepts "error", "warn", "warning", "info" and "debug", in any case.
+bool pb_log_parse_level(const char *name, pb_log_level_t *level);
 
 // The direct feed described above: once set, every pb_log_* line is also
-// handed to `sink` after it was printed, with its level letter ('I', 'W' or
-// 'E'), tag and printf arguments. The sink decides what to keep and formats
-// only that. log_capture_start() (main/log_capture_linux.c) installs it; set
-// it once at startup, before other tasks log. The sink must not log itself.
+// handed to `sink` after it was printed (or filtered by the console level),
+// with its level letter ('I', 'W' or 'E'), tag and printf arguments. The
+// sink decides what to keep and formats only that. log_capture_start()
+// (main/log_capture_linux.c) installs it; set it once at startup, before
+// other tasks log. The sink must not log itself.
 typedef void (*pb_log_sink_t)(char level, const char *tag, const char *fmt,
                               va_list args);
 void pb_log_set_sink(pb_log_sink_t sink);

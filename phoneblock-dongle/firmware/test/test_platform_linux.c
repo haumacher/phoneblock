@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "log_capture.h"
@@ -493,6 +494,179 @@ static void test_log_format(void)
     REQUIRE(pb_task_stack_free() == -1);
 }
 
+// Runs one logging step with stderr redirected to a temp file and returns
+// what was written (NUL-terminated, in `out`).
+static void capture_stderr(void (*step)(void), char *out, size_t cap)
+{
+    const char *dir = getenv("TMPDIR");
+    char templ[256];
+    snprintf(templ, sizeof(templ), "%s/pb-log-XXXXXX", dir && dir[0] ? dir : "/tmp");
+    int fd = mkstemp(templ);
+    REQUIRE(fd >= 0);
+    unlink(templ);
+    fflush(stderr);
+    int saved = dup(STDERR_FILENO);
+    REQUIRE(dup2(fd, STDERR_FILENO) >= 0);
+    step();
+    fflush(stderr);
+    REQUIRE(dup2(saved, STDERR_FILENO) >= 0);
+    close(saved);
+    ssize_t n = pread(fd, out, cap - 1, 0);
+    REQUIRE(n >= 0);
+    out[n] = '\0';
+    close(fd);
+}
+
+// Makes JOURNAL_STREAM name the current stderr, as systemd does.
+static void claim_journal(void)
+{
+    struct stat info;
+    REQUIRE(fstat(STDERR_FILENO, &info) == 0);
+    char value[64];
+    snprintf(value, sizeof(value), "%llu:%llu",
+             (unsigned long long)info.st_dev, (unsigned long long)info.st_ino);
+    REQUIRE(setenv("JOURNAL_STREAM", value, 1) == 0);
+}
+
+static char s_sink_levels[16];
+static size_t s_sink_count;
+
+static void record_sink(char level, const char *tag, const char *fmt,
+                        va_list args)
+{
+    (void)tag; (void)fmt; (void)args;
+    if (s_sink_count < sizeof(s_sink_levels) - 1) {
+        s_sink_levels[s_sink_count++] = level;
+        s_sink_levels[s_sink_count] = '\0';
+    }
+}
+
+static void log_all_levels(void)
+{
+    pb_log_debug("t", "d");
+    pb_log_info("t", "i");
+    pb_log_warn("t", "w");
+    pb_log_err("t", "e");
+}
+
+static void log_multiline(void)
+{
+    pb_log_info("sip", "REGISTER (%d bytes):\r\nVia: x\r\nCall-ID: y\r\n", 3);
+}
+
+static void test_log_level_parse(void)
+{
+    pb_log_level_t level = PB_LOG_INFO;
+    REQUIRE(pb_log_parse_level("error", &level) && level == PB_LOG_ERROR);
+    REQUIRE(pb_log_parse_level("warn", &level) && level == PB_LOG_WARN);
+    REQUIRE(pb_log_parse_level("Warning", &level) && level == PB_LOG_WARN);
+    REQUIRE(pb_log_parse_level("INFO", &level) && level == PB_LOG_INFO);
+    REQUIRE(pb_log_parse_level("debug", &level) && level == PB_LOG_DEBUG);
+    level = PB_LOG_ERROR;
+    REQUIRE(!pb_log_parse_level("verbose", &level));
+    REQUIRE(!pb_log_parse_level("", &level));
+    REQUIRE(!pb_log_parse_level("info ", &level));
+    REQUIRE(!pb_log_parse_level(NULL, &level));
+    REQUIRE(level == PB_LOG_ERROR);
+}
+
+// The console shows what the level allows; the sink gets every I/W/E line
+// whatever the level, and never a debug line.
+static void test_log_level_filter(void)
+{
+    char out[512];
+    unsetenv("JOURNAL_STREAM");
+    pb_log_set_sink(record_sink);
+
+    pb_log_set_level(PB_LOG_INFO);
+    s_sink_count = 0;
+    capture_stderr(log_all_levels, out, sizeof(out));
+    REQUIRE(!strstr(out, "D ("));
+    REQUIRE(strstr(out, "I (") && strstr(out, "W (") && strstr(out, "E ("));
+    REQUIRE(strcmp(s_sink_levels, "IWE") == 0);
+
+    pb_log_set_level(PB_LOG_DEBUG);
+    s_sink_count = 0;
+    capture_stderr(log_all_levels, out, sizeof(out));
+    REQUIRE(strstr(out, "D (") && strstr(out, "I ("));
+    REQUIRE(strcmp(s_sink_levels, "IWE") == 0);
+
+    pb_log_set_level(PB_LOG_WARN);
+    s_sink_count = 0;
+    capture_stderr(log_all_levels, out, sizeof(out));
+    REQUIRE(!strstr(out, "D (") && !strstr(out, "I ("));
+    REQUIRE(strstr(out, "W (") && strstr(out, "E ("));
+    REQUIRE(strcmp(s_sink_levels, "IWE") == 0);
+
+    pb_log_set_level(PB_LOG_ERROR);
+    capture_stderr(log_all_levels, out, sizeof(out));
+    REQUIRE(!strstr(out, "W (") && strstr(out, "E ("));
+
+    pb_log_set_sink(NULL);
+    pb_log_set_level(PB_LOG_INFO);
+}
+
+// Outside the journal the layout stays as before, minus the CRs; inside it
+// every line, continuation lines included, starts with its priority.
+static void test_log_journal(void)
+{
+    char out[512];
+    unsetenv("JOURNAL_STREAM");
+    pb_log_set_level(PB_LOG_DEBUG);
+    capture_stderr(log_multiline, out, sizeof(out));
+    REQUIRE(strchr(out, '\r') == NULL);
+    REQUIRE(out[0] == 'I');
+    REQUIRE(strstr(out, "sip: REGISTER (3 bytes):\nVia: x\nCall-ID: y\n"));
+    REQUIRE(!strstr(out, "\n\n"));
+
+    // A JOURNAL_STREAM that is not our stderr does not count.
+    REQUIRE(setenv("JOURNAL_STREAM", "1:2", 1) == 0);
+    pb_log_set_level(PB_LOG_DEBUG);
+    capture_stderr(log_multiline, out, sizeof(out));
+    REQUIRE(out[0] == 'I');
+    REQUIRE(setenv("JOURNAL_STREAM", "garbage", 1) == 0);
+    pb_log_set_level(PB_LOG_DEBUG);
+    capture_stderr(log_multiline, out, sizeof(out));
+    REQUIRE(out[0] == 'I');
+
+    // The journal connection is only known once stderr is redirected, so
+    // claim the capture file's identity from inside the step.
+    char path[256];
+    const char *dir = getenv("TMPDIR");
+    snprintf(path, sizeof(path), "%s/pb-log-XXXXXX", dir && dir[0] ? dir : "/tmp");
+    int fd = mkstemp(path);
+    REQUIRE(fd >= 0);
+    unlink(path);
+    fflush(stderr);
+    int saved = dup(STDERR_FILENO);
+    REQUIRE(dup2(fd, STDERR_FILENO) >= 0);
+    claim_journal();
+    pb_log_set_level(PB_LOG_DEBUG);
+    log_all_levels();
+    log_multiline();
+    fflush(stderr);
+    REQUIRE(dup2(saved, STDERR_FILENO) >= 0);
+    close(saved);
+    ssize_t n = pread(fd, out, sizeof(out) - 1, 0);
+    REQUIRE(n > 0);
+    out[n] = '\0';
+    close(fd);
+    unsetenv("JOURNAL_STREAM");
+
+    REQUIRE(strstr(out, "<7>D (") && strstr(out, "<6>I (")
+            && strstr(out, "<4>W (") && strstr(out, "<3>E ("));
+    REQUIRE(strstr(out, "sip: REGISTER (3 bytes):\n<6>Via: x\n<6>Call-ID: y\n"));
+    REQUIRE(!strstr(out, "<6>\n"));
+    REQUIRE(strchr(out, '\r') == NULL);
+    for (const char *line = out; *line; ) {
+        REQUIRE(line[0] == '<' && line[2] == '>');
+        const char *end = strchr(line, '\n');
+        REQUIRE(end);
+        line = end + 1;
+    }
+    pb_log_set_level(PB_LOG_INFO);
+}
+
 // A commit writes back the other namespaces verbatim, values keep their
 // leading/trailing spaces, and the settings file is locked while open.
 static void test_kv_namespaces_and_whitespace(void)
@@ -622,6 +796,9 @@ int main(void)
     test_mutex();
     test_mac();
     test_log_format();
+    test_log_level_parse();
+    test_log_level_filter();
+    test_log_journal();
     test_platform_tag();
     pb_log_info("test", "%s", "log ok");
     puts("test_platform_linux: all tests passed");
