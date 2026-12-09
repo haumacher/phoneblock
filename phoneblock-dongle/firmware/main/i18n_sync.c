@@ -95,6 +95,14 @@ static void set_dialog_state(i18n_dialog_state_t state, uint32_t bytes, const ch
     pb_mutex_unlock(s_lock);
 }
 
+static void set_anon_state(i18n_dialog_state_t state)
+{
+    if (!s_lock) return;
+    pb_mutex_lock(s_lock);
+    s_status.anon_state = state;
+    pb_mutex_unlock(s_lock);
+}
+
 static void set_status(bool ok, const char *lang, const char *err)
 {
     if (!s_lock) return;
@@ -825,6 +833,7 @@ static void run_once(void)
     // On large storage the anonymous slot can serve calls in dialog mode.
     // On small storage dialog mode takes precedence, so its localized file
     // is not kept or downloaded while that mode is active.
+    if (!anon_announcement_on || custom_anon) set_anon_state(I18N_DIALOG_IDLE);
     if ((!anon_announcement_on || custom_anon) &&
         unlink(ann_anon_path) == 0) {
         pb_log_info(TAG, "%s — localized anonymous announcement removed",
@@ -915,6 +924,7 @@ static void run_once(void)
             pb_log_warn(TAG, "%s", err3);
         }
         if (ok) { ok = false; snprintf(err, sizeof(err), "%s", err3); }
+        if (anon_announcement_on && !custom_anon) set_anon_state(I18N_DIALOG_FAILED);
         if (dialog_mode) {
             // err3 alone: the 64-byte reason has no room for a prefix, and
             // the UI already says it is the dialog set that failed.
@@ -931,12 +941,19 @@ static void run_once(void)
             pb_log_warn(TAG, "announcement sync: %s", err3);
             if (ok) { ok = false; snprintf(err, sizeof(err), "%s", err3); }
         }
-        if (anon_announcement_on && !custom_anon &&
-            !sync_announcement(aassets, "announcement_anon", abase,
-                               ann_anon_path, ann_chain, acn,
-                               err3, sizeof(err3))) {
-            pb_log_warn(TAG, "anonymous announcement sync: %s", err3);
-            if (ok) { ok = false; snprintf(err, sizeof(err), "%s", err3); }
+        if (anon_announcement_on && !custom_anon) {
+            if (!sync_announcement(aassets, "announcement_anon", abase,
+                                   ann_anon_path, ann_chain, acn,
+                                   err3, sizeof(err3))) {
+                pb_log_warn(TAG, "anonymous announcement sync: %s", err3);
+                if (ok) { ok = false; snprintf(err, sizeof(err), "%s", err3); }
+                set_anon_state(I18N_DIALOG_FAILED);
+            } else {
+                // sync_announcement() succeeds without a file when no locale
+                // of the chain has one (it removes the stale file then).
+                set_anon_state(access(ann_anon_path, F_OK) == 0
+                               ? I18N_DIALOG_OK : I18N_DIALOG_UNAVAILABLE);
+            }
         }
         // The dialog clips last: only needed on a call, and only in dialog
         // mode (otherwise this removes them). Same [ui_lang, en, de] chain
@@ -985,6 +1002,8 @@ bool i18n_sync_run(void)
 bool i18n_sync_trigger_now(void)
 {
     if (!s_lock) return false;
+    // Outside the lock: it looks at the file system.
+    bool anon_due = config_anon_announce() && !announcement_anon_is_custom();
     pb_mutex_lock(s_lock);
     bool running = s_status.running;
     if (running) s_rerun = true;
@@ -994,6 +1013,9 @@ bool i18n_sync_trigger_now(void)
         s_status.dialog_state = I18N_DIALOG_PENDING;
         s_status.dialog_error[0] = '\0';
     }
+    // Same for the suppressed-number announcement (#847): turning the option
+    // on or switching the language makes a download due.
+    if (anon_due) s_status.anon_state = I18N_DIALOG_PENDING;
     pb_mutex_unlock(s_lock);
     if (running) return false;
     return scheduler_request_i18n_sync();

@@ -1705,35 +1705,6 @@ function renderStatus(){
     + '  </label>'
     + '</p>'
     + '<p class="help">' + esc(t('status.dialog.help')) + '</p>'
-    + '<p class="opt">'
-    + '  <label class="check">'
-    + '    <input id="anonAnnounce" type="checkbox">'
-    + '    <span>' + esc(t('status.ann.anon.toggle')) + '</span>'
-    + '  </label>'
-    + '</p>'
-    + '<p class="help">' + esc(t('status.ann.anon.help')) + '</p>'
-    + '<p id="anonAnnExclusiveHint" class="help txt-caution" style="display:none"></p>'
-    + '<div id="annAnonymous">'
-    + '<p class="list-title">' + esc(t('status.ann.anon.title')) + '</p>'
-    + '<p id="anonAnnCurrent" class="muted"></p>'
-    + '<p class="actions">'
-    + '  <button id="anonAnnPlay" class="btn-ghost btn-sm">'
-    +   esc(t('status.ann.anon.play')) + '</button>'
-    + '  <button id="anonAnnStop" class="btn-ghost btn-sm" style="display:none">'
-    +   esc(t('status.ann.stop')) + '</button>'
-    + '  <button id="anonAnnReset" class="btn-ghost btn-sm" style="display:none">'
-    +   esc(t('status.ann.anon.reset.button')) + '</button>'
-    + '</p>'
-    + '<label>'
-    +   esc(t('status.ann.anon.upload.label', {s: ANON_ANN_MAX_SECONDS}))
-    +   '<input id="anonAnnFile" type="file" accept="audio/*">'
-    + '</label>'
-    + '<p class="actions">'
-    + '  <button id="anonAnnUpload" class="btn-primary btn-sm" disabled>'
-    +   esc(t('status.ann.anon.upload.submit')) + '</button>'
-    + '  <span id="anonAnnMsg" class="muted after"></span>'
-    + '</p>'
-    + '</div>'
     // The announcement itself: only in announcement mode (dialog mode keeps
     // no announcement, #429).
     + '<div id="annAnnouncement">'
@@ -1811,6 +1782,37 @@ function renderStatus(){
     + '    <span>' + esc(t('status.ann.accept_test')) + '</span>'
     + '  </label>'
     + '</p></details>'
+    + '<details id="anonSection" class="adminsec" style="display:none">'
+    + '<summary>' + esc(t('status.ann.anon.title')) + '</summary>'
+    + '<p class="opt">'
+    + '  <label class="check">'
+    + '    <input id="anonAnnounce" type="checkbox">'
+    + '    <span>' + esc(t('status.ann.anon.toggle')) + '</span>'
+    + '  </label>'
+    + '</p>'
+    + '<p class="help">' + esc(t('status.ann.anon.help')) + '</p>'
+    + '<p id="anonAnnExclusiveHint" class="help txt-caution" style="display:none"></p>'
+    + '<div id="annAnonymous">'
+    + '<p id="anonAnnCurrent" class="muted"></p>'
+    + '<p class="actions">'
+    + '  <button id="anonAnnPlay" class="btn-ghost btn-sm">'
+    +   esc(t('status.ann.anon.play')) + '</button>'
+    + '  <button id="anonAnnStop" class="btn-ghost btn-sm" style="display:none">'
+    +   esc(t('status.ann.stop')) + '</button>'
+    + '  <button id="anonAnnReset" class="btn-ghost btn-sm" style="display:none">'
+    +   esc(t('status.ann.anon.reset.button')) + '</button>'
+    + '</p>'
+    + '<label>'
+    +   esc(t('status.ann.anon.upload.label', {s: ANON_ANN_MAX_SECONDS}))
+    +   '<input id="anonAnnFile" type="file" accept="audio/*">'
+    + '</label>'
+    + '<p class="actions">'
+    + '  <button id="anonAnnUpload" class="btn-primary btn-sm" disabled>'
+    +   esc(t('status.ann.anon.upload.submit')) + '</button>'
+    + '  <span id="anonAnnMsg" class="muted after"></span>'
+    + '</p>'
+    + '</div>'
+    + '</details>'
     + '<details id="fwSection" class="adminsec" style="display:none">'
     + '<summary>' + esc(t('status.fw.title')) + '</summary>'
     + '<p class="muted">' + esc(t('status.fw.intro')) + '</p>'
@@ -1946,7 +1948,7 @@ let dialogPrefilled = false;
 // useful before SIP and the token are configured.
 const DASHBOARD_SECTIONS = ['heroSlot', 'statusSection', 'callsSection',
   'regionSection', 'thresholdsSection', 'errorsSection', 'resetSection',
-  'annSection', 'localCacheSection', 'nameFilterSection', 'syncSection',
+  'annSection', 'anonSection', 'localCacheSection', 'nameFilterSection', 'syncSection',
   'pbSection',
   'fwSection', 'mailSection', 'webhookSection', 'authSection'];
 
@@ -2070,7 +2072,9 @@ function renderDialog(d, ownAnnouncement, announcement){
         refreshAll();
       } else {
         mode.value = previousMode;
-        setAnonAnnMsg(t('status.dialog.failed'), 'var(--err)');
+        // Shown where the user acted: the suppressed-number section may be
+        // collapsed.
+        alert(t('status.dialog.failed'));
       }
     };
   }
@@ -2209,6 +2213,7 @@ async function refreshAll(){
   const errorsSec     = $('errorsSection');
   const resetSec      = $('resetSection');
   const annSec        = $('annSection');
+  const anonSec       = $('anonSection');
   const syncSec       = $('syncSection');
   const pbSec         = $('pbSection');
   const localCacheSec = $('localCacheSection');
@@ -2228,6 +2233,7 @@ async function refreshAll(){
     thresholdsSec.style.display = 'none';
     errorsSec.style.display = 'none';
     annSec.style.display = 'none';
+    anonSec.style.display = 'none';
     syncSec.style.display = 'none';
     pbSec.style.display = 'none';
     localCacheSec.style.display = 'none';
@@ -2245,6 +2251,7 @@ async function refreshAll(){
   thresholdsSec.style.display = '';
   errorsSec.style.display = '';
   annSec.style.display = '';
+  anonSec.style.display = '';
   syncSec.style.display = '';
   pbSec.style.display = '';
   localCacheSec.style.display = '';
@@ -2595,12 +2602,40 @@ async function refreshAll(){
   $('annReset').style.display = ann.custom ? '' : 'none';
   if (!$('annPlay').onclick)  wireAnnouncement();
 
-  $('anonAnnCurrent').textContent = ann.anon_custom
-    ? t('status.ann.anon.current.custom', {kb: Math.round(ann.anon_bytes / 1024)})
-    : ann.anon_source === 'localized'
-      ? t('status.ann.anon.current.localized', {kb: Math.round(ann.anon_bytes / 1024)})
-      : t('status.ann.anon.current.none');
+  // What the suppressed-number announcement (#847) would play right now. With
+  // no file, the download state (anon_sync) says why: due/running, none
+  // published for this language, or failed. In every such case the calls go
+  // through as before, which the text says.
+  const anonKb = Math.round(ann.anon_bytes / 1024);
+  const anonCur = $('anonAnnCurrent');
+  anonCur.classList.remove('txt-caution');
+  // Whether the option is in effect comes first: a recording on the device
+  // says nothing while the option is off or dialog mode overrides it.
+  if (!ann.anon_announce){
+    anonCur.textContent = ann.anon_custom
+      ? t('status.ann.anon.current.off_custom', {kb: anonKb})
+      : t('status.ann.anon.current.off');
+  } else if (ann.anon_dialog_exclusive === true && s.dialog
+             && s.dialog.mode === 'dialog'){
+    // Dialog mode wins on small storage; the hint below says so.
+    anonCur.textContent = '';
+  } else if (ann.anon_custom){
+    anonCur.textContent = t('status.ann.anon.current.custom', {kb: anonKb});
+  } else if (ann.anon_source === 'localized'){
+    anonCur.textContent = t('status.ann.anon.current.localized', {kb: anonKb});
+  } else if (ann.anon_sync === 'unavailable'){
+    anonCur.textContent = t('status.ann.anon.current.unavailable');
+    anonCur.classList.add('txt-caution');
+  } else if (ann.anon_sync === 'failed'){
+    anonCur.textContent = t('status.ann.anon.current.failed');
+    anonCur.classList.add('txt-caution');
+  } else {
+    // pending, or no sync pass yet since boot
+    anonCur.textContent = t('status.ann.anon.current.pending');
+  }
   $('anonAnnReset').style.display = ann.anon_custom ? '' : 'none';
+  // Nothing to play without a file: the play button would only fail.
+  $('anonAnnPlay').style.display = ann.anon_bytes > 0 ? '' : 'none';
   const anonAnnounce = $('anonAnnounce');
   anonAnnounce.checked = ann.anon_announce === true;
   anonAnnounce.dataset.current = ann.anon_announce === true ? '1' : '0';
@@ -3046,8 +3081,14 @@ async function refreshAll(){
     return '<a href="auth/login-link?next=' + encodeURIComponent(next)
          + '" target="_blank" rel="noopener">' + text + '</a>';
   };
+  // A caller who withheld the number (#847): stored as "" since the
+  // suppressed-number option, as the SIP user ("anonymous", ...) before it —
+  // the same privacy words sip_is_anonymous_caller() knows. Shown as a grey
+  // word, not left empty, and never linked.
+  const SUPPRESSED = /^(anonymous|withheld|restricted|private|unavailable|unknown)$/i;
   const numCell = (num, display, assessment) => {
-    if (!num)                          return '';
+    if (!num || SUPPRESSED.test(num))
+      return '<span class="v-UNKNOWN">' + esc(t('status.calls.number.suppressed')) + '</span>';
     if (!looksDialable(num))           return esc(num);
     // A name-pattern hit has a non-numeric display name too, but it is the
     // opposite of "a contact you know" — link it so the user can look the
@@ -3089,7 +3130,7 @@ async function refreshAll(){
   const verdictClass = (a) => {
     switch (a) {
       case 'spam': case 'spam_list': case 'blacklist':
-      case 'name_pattern': case 'anonymous': return 'SPAM';
+      case 'name_pattern': return 'SPAM';
       case 'suspect':    return 'SUSPECT';
       case 'legitimate': return 'LEGITIMATE';
       case 'error':      return 'ERROR';
@@ -3110,7 +3151,7 @@ async function refreshAll(){
   //   SPAM by name pattern: the name comes from a phonebook, so the rescue is
   //     the whitelist (a personal whitelist entry beats the pattern).
   //   legitimate / test: nothing to do.
-  const SPAM_STATES = ['spam', 'spam_list', 'blacklist', 'name_pattern', 'anonymous'];
+  const SPAM_STATES = ['spam', 'spam_list', 'blacklist', 'name_pattern'];
   const OPEN_STATES = ['unknown', 'suspect', 'error'];
   const rowActions = (c) => {
     if (!PLAIN_NUMBER.test(c.number || '')) return {};

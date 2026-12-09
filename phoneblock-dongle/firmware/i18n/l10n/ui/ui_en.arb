@@ -64,9 +64,13 @@
   "status.calls.verdict.name_pattern": "SPAM (Name Pattern)",
   "status.calls.verdict.legitimate": "legitimate",
   "status.calls.verdict.unknown": "unknown",
-  "status.calls.verdict.anonymous": "Suppressed number",
+  "status.calls.verdict.anonymous": "rejected",
   "@status.calls.verdict.anonymous": {
     "description": "Dongle web UI: status.calls.verdict.anonymous"
+  },
+  "status.calls.number.suppressed": "no caller ID",
+  "@status.calls.number.suppressed": {
+    "description": "Dongle web UI: status.calls.number.suppressed (number column of the call list for a caller who withheld the number)"
   },
   "status.calls.verdict.test": "Test",
   "status.calls.verdict.error": "Error",
@@ -291,7 +295,7 @@
   "status.ann.reset.confirm": "Really discard the custom announcement?",
   "status.ann.accept_test": "Accept local test calls",
   "status.ann.accept_test.help": "When enabled, the dongle treats calls to internal Fritz!Box codes (**622, *21#, …) as spam—that is, it plays a message and hangs up. This allows you to test the call process from an internal phone without registering a real number with PhoneBlock.",
-  "status.ann.anon.toggle": "Answer calls with a suppressed number with an announcement",
+  "status.ann.anon.toggle": "Reject calls without caller ID with an announcement",
   "@status.ann.anon.toggle": {
     "description": "Dongle web UI: status.ann.anon.toggle"
   },
@@ -299,19 +303,19 @@
   "@status.ann.anon.help": {
     "description": "Dongle web UI: status.ann.anon.help"
   },
-  "status.ann.anon.exclusive_hint": "The suppressed-number announcement is off because \"Talking to the caller (dialogue)\" is active.",
+  "status.ann.anon.exclusive_hint": "The announcement for calls without caller ID is off because \"Talking to the caller (dialogue)\" is active.",
   "@status.ann.anon.exclusive_hint": {
     "description": "Dongle web UI: Explain why the anonymous announcement is inactive when dialog mode wins on small storage."
   },
-  "status.ann.anon.switch_to_dialog.confirm": "This device cannot store both Talking to the caller (dialogue) and the suppressed-number announcement. Turn off the suppressed-number announcement and turn on Talking to the caller (dialogue)?",
+  "status.ann.anon.switch_to_dialog.confirm": "This device cannot store both Talking to the caller (dialogue) and the announcement for calls without caller ID. Turn off the announcement for calls without caller ID and turn on Talking to the caller (dialogue)?",
   "@status.ann.anon.switch_to_dialog.confirm": {
     "description": "Dongle web UI: Confirm switching to dialog mode while disabling the anonymous announcement on small storage."
   },
-  "status.ann.anon.switch_to_announcement.confirm": "This device cannot store both Talking to the caller (dialogue) and the suppressed-number announcement. Turn off Talking to the caller (dialogue) and turn on the suppressed-number announcement?",
+  "status.ann.anon.switch_to_announcement.confirm": "This device cannot store both Talking to the caller (dialogue) and the announcement for calls without caller ID. Turn off Talking to the caller (dialogue) and turn on the announcement for calls without caller ID?",
   "@status.ann.anon.switch_to_announcement.confirm": {
     "description": "Dongle web UI: Confirm enabling the anonymous announcement while switching off dialog mode on small storage."
   },
-  "status.ann.anon.title": "Suppressed-number announcement",
+  "status.ann.anon.title": "Calls without caller ID",
   "@status.ann.anon.title": {
     "description": "Dongle web UI: status.ann.anon.title"
   },
@@ -319,11 +323,11 @@
   "@status.ann.anon.play": {
     "description": "Dongle web UI: status.ann.anon.play"
   },
-  "status.ann.anon.reset.button": "Reset to localized announcement",
+  "status.ann.anon.reset.button": "Reset to default",
   "@status.ann.anon.reset.button": {
     "description": "Dongle web UI: status.ann.anon.reset.button"
   },
-  "status.ann.anon.reset.confirm": "Really discard the custom suppressed-number announcement?",
+  "status.ann.anon.reset.confirm": "Really discard your own announcement for calls without caller ID?",
   "@status.ann.anon.reset.confirm": {
     "description": "Dongle web UI: status.ann.anon.reset.confirm"
   },
@@ -345,16 +349,35 @@
       "kb": {}
     }
   },
-  "status.ann.anon.current.localized": "Localized announcement ({kb} KB).",
+  "status.ann.anon.current.localized": "Default announcement ({kb} KB).",
   "@status.ann.anon.current.localized": {
     "description": "Dongle web UI: status.ann.anon.current.localized",
     "placeholders": {
       "kb": {}
     }
   },
-  "status.ann.anon.current.none": "No announcement is available.",
-  "@status.ann.anon.current.none": {
-    "description": "Dongle web UI: status.ann.anon.current.none"
+  "status.ann.anon.current.off": "Off. The default announcement is downloaded once the option is on.",
+  "@status.ann.anon.current.off": {
+    "description": "Dongle web UI: status.ann.anon.current.off"
+  },
+  "status.ann.anon.current.off_custom": "Off. Your own announcement is on the device ({kb} KB) and is played once the option is on.",
+  "@status.ann.anon.current.off_custom": {
+    "description": "Dongle web UI: status.ann.anon.current.off_custom",
+    "placeholders": {
+      "kb": {}
+    }
+  },
+  "status.ann.anon.current.pending": "The announcement is being downloaded … Until then, calls without caller ID go through as before.",
+  "@status.ann.anon.current.pending": {
+    "description": "Dongle web UI: status.ann.anon.current.pending"
+  },
+  "status.ann.anon.current.unavailable": "No announcement is available for this language, so calls without caller ID go through as before. Upload your own announcement.",
+  "@status.ann.anon.current.unavailable": {
+    "description": "Dongle web UI: status.ann.anon.current.unavailable"
+  },
+  "status.ann.anon.current.failed": "The announcement could not be downloaded; the dongle will try again later. Until then, calls without caller ID go through as before. You can also upload your own announcement.",
+  "@status.ann.anon.current.failed": {
+    "description": "Dongle web UI: status.ann.anon.current.failed"
   },
   "status.dialog.mode": "When You Receive Spam Calls",
   "status.dialog.mode.announcement": "Play the announcement and hang up",

@@ -107,7 +107,7 @@ typedef enum {
     // path (config_accept_test_calls). Labelled "Test", never counted as spam.
     PB_ASSESS_TEST,          // → "Test"
     // Anonymous/withheld caller answered with the dedicated announcement.
-    PB_ASSESS_ANONYMOUS,     // → "Unterdrückte Nummer"
+    PB_ASSESS_ANONYMOUS,     // → "Unterdrückte Rufnummer"
 } pb_assessment_t;
 
 // `assessment` drives the log label (see pb_assessment_t). It is derived

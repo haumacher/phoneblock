@@ -659,6 +659,14 @@ static web_http_error_t handle_status(web_http_request_t *req)
                             (double)ANNOUNCEMENT_ANON_MAX_BYTES);
     cJSON_AddBoolToObject  (ann,  "anon_dialog_exclusive",
                             storage_anon_dialog_exclusive());
+    // Where the localized anonymous announcement's download stands
+    // (i18n_sync.h), so the UI can say "being downloaded" or "none for this
+    // language" instead of just "none".
+    {
+        i18n_sync_status_t sync;
+        i18n_sync_snapshot(&sync);
+        cJSON_AddStringToObject(ann, "anon_sync", i18n_dialog_state_name(sync.anon_state));
+    }
 
     // Answer-bot mode and the interactive dialog (#429): its tuning, and
     // whether a complete clip set is on the device and from which locale

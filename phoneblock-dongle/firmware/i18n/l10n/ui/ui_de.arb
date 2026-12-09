@@ -327,9 +327,13 @@
     "description": "Dongle web UI: status.calls.verdict.unknown",
     "x-translated": "5e6b2084"
   },
-  "status.calls.verdict.anonymous": "Unterdrückte Nummer",
+  "status.calls.verdict.anonymous": "abgewiesen",
   "@status.calls.verdict.anonymous": {
     "description": "Dongle web UI: status.calls.verdict.anonymous"
+  },
+  "status.calls.number.suppressed": "unterdrückt",
+  "@status.calls.number.suppressed": {
+    "description": "Dongle web UI: status.calls.number.suppressed (number column of the call list for a caller who withheld the number)"
   },
   "status.calls.verdict.test": "Test",
   "@status.calls.verdict.test": {
@@ -1495,7 +1499,7 @@
     "description": "Dongle web UI: status.ann.accept_test.help",
     "x-translated": "c63b291"
   },
-  "status.ann.anon.toggle": "Anrufe mit unterdrückter Nummer mit einer Ansage beantworten",
+  "status.ann.anon.toggle": "Anrufe mit unterdrückter Rufnummer mit einer Ansage abweisen",
   "@status.ann.anon.toggle": {
     "description": "Dongle web UI: status.ann.anon.toggle"
   },
@@ -1503,7 +1507,7 @@
   "@status.ann.anon.help": {
     "description": "Dongle web UI: status.ann.anon.help"
   },
-  "status.ann.anon.exclusive_hint": "Die Ansage bei unterdrückter Nummer ist aus, weil „Mit dem Anrufer sprechen (Dialog)“ aktiv ist.",
+  "status.ann.anon.exclusive_hint": "Die Ansage bei unterdrückter Rufnummer ist aus, weil „Mit dem Anrufer sprechen (Dialog)“ aktiv ist.",
   "@status.ann.anon.exclusive_hint": {
     "description": "Dongle web UI: Explain why the anonymous announcement is inactive when dialog mode wins on small storage."
   },
@@ -1515,19 +1519,19 @@
   "@status.ann.anon.switch_to_announcement.confirm": {
     "description": "Dongle web UI: Confirm enabling the anonymous announcement while switching off dialog mode on small storage."
   },
-  "status.ann.anon.title": "Ansage für unterdrückte Rufnummern",
+  "status.ann.anon.title": "Unterdrückte Rufnummern",
   "@status.ann.anon.title": {
     "description": "Dongle web UI: status.ann.anon.title"
   },
-  "status.ann.anon.play": "Aktuelle Ansage abspielen",
+  "status.ann.anon.play": "Aktuelle Ansage anhören",
   "@status.ann.anon.play": {
     "description": "Dongle web UI: status.ann.anon.play"
   },
-  "status.ann.anon.reset.button": "Auf lokalisierte Ansage zurücksetzen",
+  "status.ann.anon.reset.button": "Auf Standard zurücksetzen",
   "@status.ann.anon.reset.button": {
     "description": "Dongle web UI: status.ann.anon.reset.button"
   },
-  "status.ann.anon.reset.confirm": "Eigene Ansage für unterdrückte Rufnummern wirklich verwerfen?",
+  "status.ann.anon.reset.confirm": "Eigene Ansage bei unterdrückter Rufnummer wirklich verwerfen?",
   "@status.ann.anon.reset.confirm": {
     "description": "Dongle web UI: status.ann.anon.reset.confirm"
   },
@@ -1549,16 +1553,35 @@
       "kb": {}
     }
   },
-  "status.ann.anon.current.localized": "Lokalisierte Ansage ({kb} KB).",
+  "status.ann.anon.current.localized": "Standard-Ansage ({kb} KB).",
   "@status.ann.anon.current.localized": {
     "description": "Dongle web UI: status.ann.anon.current.localized",
     "placeholders": {
       "kb": {}
     }
   },
-  "status.ann.anon.current.none": "Keine Ansage verfügbar.",
-  "@status.ann.anon.current.none": {
-    "description": "Dongle web UI: status.ann.anon.current.none"
+  "status.ann.anon.current.off": "Aus. Die Standard-Ansage wird heruntergeladen, sobald die Funktion eingeschaltet ist.",
+  "@status.ann.anon.current.off": {
+    "description": "Dongle web UI: status.ann.anon.current.off"
+  },
+  "status.ann.anon.current.off_custom": "Aus. Eigene Ansage vorhanden ({kb} KB); sie wird abgespielt, sobald die Funktion eingeschaltet ist.",
+  "@status.ann.anon.current.off_custom": {
+    "description": "Dongle web UI: status.ann.anon.current.off_custom",
+    "placeholders": {
+      "kb": {}
+    }
+  },
+  "status.ann.anon.current.pending": "Die Ansage wird heruntergeladen … Bis dahin werden Anrufe mit unterdrückter Rufnummer wie bisher durchgelassen.",
+  "@status.ann.anon.current.pending": {
+    "description": "Dongle web UI: status.ann.anon.current.pending"
+  },
+  "status.ann.anon.current.unavailable": "Keine Ansage für diese Sprache verfügbar. Anrufe mit unterdrückter Rufnummer werden deshalb wie bisher durchgelassen. Laden Sie eine eigene Ansage hoch.",
+  "@status.ann.anon.current.unavailable": {
+    "description": "Dongle web UI: status.ann.anon.current.unavailable"
+  },
+  "status.ann.anon.current.failed": "Die Ansage konnte nicht heruntergeladen werden, der Dongle versucht es später erneut. Bis dahin werden Anrufe mit unterdrückter Rufnummer wie bisher durchgelassen. Sie können auch eine eigene Ansage hochladen.",
+  "@status.ann.anon.current.failed": {
+    "description": "Dongle web UI: status.ann.anon.current.failed"
   },
   "status.dialog.mode": "Bei Spam-Anrufen",
   "@status.dialog.mode": {
