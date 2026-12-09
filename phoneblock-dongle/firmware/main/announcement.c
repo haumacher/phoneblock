@@ -234,7 +234,8 @@ void announcement_close(announcement_src_t *src)
 
 // The user's recording is gone (failed upload, reset): the localized
 // announcement, which i18n_sync does not keep alongside a recording, has to
-// be fetched again — until then calls are answered silently.
+// be fetched again. Until then spam calls are answered silently, while
+// calls with a suppressed number go through as before.
 static void lost_custom(bool anon)
 {
     (void)anon;
@@ -447,6 +448,10 @@ size_t announcement_anon_length(void)
 
 bool announcement_anon_available(void)
 {
+    // An upload writes the recording in place (see write_begin): while it
+    // runs, the file is incomplete, so a call meanwhile goes through as if
+    // there were no announcement rather than playing half of it.
+    if (s_write_file && s_write_anon) return false;
     return announcement_anon_length() > 0;
 }
 

@@ -1371,6 +1371,7 @@ static void send_bye(sip_ctx_t *c)
 // user's personal whitelist beats a pattern: a decision about one number is
 // more specific than a rule about names.
 static verdict_t check_invite_caller(const char *req, int req_len,
+                                     bool media_ok,
                                      bool *anonymous_announcement,
                                      announcement_src_t *anonymous_source,
                                      bool *anonymous_source_open)
@@ -1462,7 +1463,10 @@ static verdict_t check_invite_caller(const char *req, int req_len,
     if (anonymous) {
         bool anon_effective = config_anon_announce()
             && !(config_ab_dialog() && storage_anon_dialog_exclusive());
-        if (anon_effective && announcement_anon_available()) {
+        // Without a parsed RTP endpoint (media_ok) the announcement could not
+        // be heard: answering would only be a silent pickup, so the caller
+        // goes through as before.
+        if (anon_effective && media_ok && announcement_anon_available()) {
             int open_err = announcement_anon_open(anonymous_source);
             if (open_err == PB_OK && anonymous_source->len > 0) {
                 pb_log_info(TAG, "anonymous caller → answer with suppressed-number announcement");
@@ -1663,7 +1667,8 @@ static void handle_invite(sip_ctx_t *c, const char *req, int req_len,
     // Synchronous API check. Budget is ~500 ms–1 s; Fritz!Box waits longer
     // than that. Later this can move to a worker task if needed.
     uint32_t seq_before = stats_last_call_seq();
-    d->verdict = check_invite_caller(req, req_len, &d->anonymous_announcement,
+    d->verdict = check_invite_caller(req, req_len, d->rtp_dest_valid,
+                                     &d->anonymous_announcement,
                                      &d->anonymous_source,
                                      &d->anonymous_source_open);
     uint32_t seq = stats_last_call_seq();

@@ -380,8 +380,15 @@ static void prune_stale(const char *keep_lang)
     while ((e = readdir(d)) != NULL) {
         // readdir yields the basename; match against the localized
         // announcement / mail-pack naming. The user-uploaded custom file
-        // "announcement.alaw" has no "-<lang>" and never matches.
-        bool stale =
+        // "announcement.alaw" has no "-<lang>" and never matches. The
+        // suppressed-number slot (#847) needs care: its localized files are
+        // "announcement-anon-<lang>.alaw", but the user's own recording
+        // "announcement-anon.alaw" would look like the spam announcement of a
+        // language "anon" — it is never pruned.
+        bool anon_custom =
+            strncmp(e->d_name, "announcement-anon.",
+                    sizeof("announcement-anon.") - 1) == 0;
+        bool stale = !anon_custom && (
             (strncmp(e->d_name, "announcement-anon-",
                      sizeof("announcement-anon-") - 1) != 0 &&
              is_stale_localized(e->d_name, "announcement-", ".alaw", keep_lang)) ||
@@ -396,7 +403,7 @@ static void prune_stale(const char *keep_lang)
             is_stale_localized(e->d_name, "mail-", ".json.tmp", "") ||
             is_stale_localized(e->d_name, "ui-", ".json.tmp", "") ||
             is_stale_localized(e->d_name, "dialog-", ".alaw.tmp", "") ||
-            is_stale_localized(e->d_name, "dialog-", ".json.tmp", "");
+            is_stale_localized(e->d_name, "dialog-", ".json.tmp", ""));
         if (stale) {
             // Sized for SPIFFS_DIR + '/' + a full dirent name so the
             // formatted path can never be truncated (-Wformat-truncation).

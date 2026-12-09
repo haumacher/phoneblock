@@ -2933,6 +2933,7 @@ static void factory_reset_task(void *arg)
         pb_log_warn(TAG, "esp_wifi_restore: %s", esp_err_to_name(wifi_err));
     }
     announcement_reset();
+    announcement_anon_reset();
 #if PB_CALL_RECORDING
     // The recorded conversations go with the configuration.
     call_rec_delete_all();
