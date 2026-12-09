@@ -245,6 +245,7 @@ static const char *assessment_string(pb_assessment_t a)
         case PB_ASSESS_BLACKLIST:  return "blacklist";
         case PB_ASSESS_NAME_PATTERN: return "name_pattern";
         case PB_ASSESS_TEST:       return "test";
+        case PB_ASSESS_ANONYMOUS: return "anonymous";
         case PB_ASSESS_ERROR:      return "error";
         case PB_ASSESS_UNKNOWN:
         default:                   return "unknown";
@@ -255,7 +256,8 @@ static const char *assessment_string(pb_assessment_t a)
 static bool assessment_is_spam(pb_assessment_t a)
 {
     return a == PB_ASSESS_SPAM || a == PB_ASSESS_SPAM_LIST
-        || a == PB_ASSESS_BLACKLIST || a == PB_ASSESS_NAME_PATTERN;
+        || a == PB_ASSESS_BLACKLIST || a == PB_ASSESS_NAME_PATTERN
+        || a == PB_ASSESS_ANONYMOUS;
 }
 
 static void local_ip_str(char *out, size_t cap)
@@ -649,6 +651,22 @@ static web_http_error_t handle_status(web_http_request_t *req)
     cJSON_AddNumberToObject(ann,  "bytes",   (double)announcement_length());
     cJSON_AddNumberToObject(ann,  "max_bytes", (double)ANNOUNCEMENT_MAX_BYTES);
     cJSON_AddBoolToObject  (ann,  "accept_test_calls", config_accept_test_calls());
+    cJSON_AddBoolToObject  (ann,  "anon_announce", config_anon_announce());
+    cJSON_AddBoolToObject  (ann,  "anon_custom", announcement_anon_is_custom());
+    cJSON_AddStringToObject(ann,  "anon_source", announcement_anon_source());
+    cJSON_AddNumberToObject(ann,  "anon_bytes", (double)announcement_anon_length());
+    cJSON_AddNumberToObject(ann,  "anon_max_bytes",
+                            (double)ANNOUNCEMENT_ANON_MAX_BYTES);
+    cJSON_AddBoolToObject  (ann,  "anon_dialog_exclusive",
+                            storage_anon_dialog_exclusive());
+    // Where the localized anonymous announcement's download stands
+    // (i18n_sync.h), so the UI can say "being downloaded" or "none for this
+    // language" instead of just "none".
+    {
+        i18n_sync_status_t sync;
+        i18n_sync_snapshot(&sync);
+        cJSON_AddStringToObject(ann, "anon_sync", i18n_dialog_state_name(sync.anon_state));
+    }
 
     // Answer-bot mode and the interactive dialog (#429): its tuning, and
     // whether a complete clip set is on the device and from which locale
@@ -1079,6 +1097,7 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
     char sip_anon_s[4]    = "";
     char sync_en_s[4]     = "";
     char log_known_s[4]   = "";
+    char anon_announce_s[4] = "";
     char log_info_s[4]    = "";
     char led_quiet_s[4]   = "";
     char lcd_flip_s[4]    = "";
@@ -1145,6 +1164,8 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
     bool have_sip_anon  = form_get(body, "sip_anon",      sip_anon_s,   sizeof(sip_anon_s));
     bool have_sync_en   = form_get(body, "sync_enabled",  sync_en_s,    sizeof(sync_en_s));
     bool have_log_known = form_get(body, "log_known_calls", log_known_s, sizeof(log_known_s));
+    bool have_anon_announce = form_get(body, "anon_announce", anon_announce_s,
+                                       sizeof(anon_announce_s));
     bool have_log_info  = form_get(body, "log_info", log_info_s, sizeof(log_info_s));
     bool have_led_quiet = form_get(body, "led_quiet", led_quiet_s, sizeof(led_quiet_s));
     bool have_lcd_flip  = form_get(body, "lcd_flip",  lcd_flip_s,  sizeof(lcd_flip_s));
@@ -1392,6 +1413,19 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
         return WEB_HTTP_OK;
     }
 
+    bool new_dialog_mode = ab_mode ? strcmp(ab_mode, "dialog") == 0
+                                   : config_ab_dialog();
+    bool new_anon_announce = have_anon_announce
+                           ? anon_announce_s[0] == '1'
+                           : config_anon_announce();
+    if (storage_anon_dialog_exclusive() && new_dialog_mode && new_anon_announce) {
+        free(webhook_url);
+        send_fail_code(req, "409 Conflict", "storage_conflict",
+                       "Dialog mode and the suppressed-number announcement "
+                       "cannot both be enabled with this device's storage.");
+        return WEB_HTTP_OK;
+    }
+
     config_update_t u = {
         .sip_host   = new_host,
         // Port present in the form writes through; absent (a partial
@@ -1433,6 +1467,7 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
         .sip_stun      = have_sip_stun  ? sip_stun     : NULL,
         .sync_enabled    = have_sync_en   ? sync_en_s    : NULL,
         .log_known_calls = have_log_known ? log_known_s  : NULL,
+        .anon_announce   = have_anon_announce ? anon_announce_s : NULL,
         .log_info        = have_log_info  ? log_info_s   : NULL,
         .led_quiet       = have_led_quiet ? led_quiet_s  : NULL,
         .lcd_flip        = have_lcd_flip  ? lcd_flip_s   : NULL,
@@ -1505,6 +1540,7 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
 
     uint64_t old_sip = sip_config_digest();
     bool old_dialog = config_ab_dialog();
+    bool old_anon_announce = config_anon_announce();
     char old_speaker[DIALOG_SPEAKER_CAP];
     snprintf(old_speaker, sizeof(old_speaker), "%s", config_dialog_speaker());
 
@@ -1579,6 +1615,11 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
     if (!old_dialog && config_ab_dialog() && announcement_is_custom()) {
         pb_log_info(TAG, "dialog mode on — own announcement deleted");
         announcement_reset();
+    }
+
+    if (old_anon_announce != config_anon_announce()) {
+        if (!config_anon_announce()) announcement_anon_remove_localized();
+        i18n_sync_trigger_now();
     }
 
     // Choosing a CDN speaker (#429) replaces an own dialog set: only one set
@@ -2363,11 +2404,13 @@ static esp_err_t handle_log_stream(web_http_request_t *req)
 // Content-Type: audio/basic (the IANA-registered type for G.711
 // µ-law, close enough to A-law for a "audio payload" hint; browsers
 // don't decode either natively, the UI wraps it in a WAV header).
-static web_http_error_t handle_announcement_get(web_http_request_t *req)
+static web_http_error_t handle_announcement_get_for(web_http_request_t *req,
+                                                    bool anonymous)
 {
     REQUIRE_AUTH_API(req);
     announcement_src_t src;
-    announcement_open(&src);
+    if (anonymous) announcement_anon_open(&src);
+    else announcement_open(&src);
     if (src.len == 0) {
         announcement_close(&src);
         web_http_send_error(req, WEB_HTTP_STATUS_NOT_FOUND, "no announcement");
@@ -2376,9 +2419,8 @@ static web_http_error_t handle_announcement_get(web_http_request_t *req)
     web_http_set_type(req, "audio/basic");
     web_http_set_header(req, "Cache-Control", "no-store");
 
-    // Stream the announcement in chunks straight from its source (flash
-    // RODATA for the default, the storage partition for a custom one) so we never hold
-    // the whole ~240 KB blob in a heap buffer.
+    // Stream the announcement in chunks straight from its file so we never hold
+    // the whole audio file in a heap buffer.
     uint8_t buf[1024];
     size_t n;
     while ((n = announcement_read(&src, buf, sizeof(buf))) > 0) {
@@ -2390,6 +2432,16 @@ static web_http_error_t handle_announcement_get(web_http_request_t *req)
     announcement_close(&src);
     web_http_send_chunk(req, NULL, 0);   // terminate the chunked response
     return WEB_HTTP_OK;
+}
+
+static web_http_error_t handle_announcement_get(web_http_request_t *req)
+{
+    return handle_announcement_get_for(req, false);
+}
+
+static web_http_error_t handle_announcement_anon_get(web_http_request_t *req)
+{
+    return handle_announcement_get_for(req, true);
 }
 
 // The ENGLISH web-UI strings, baked into the image from i18n/l10n/ui/ui_en.arb
@@ -2480,23 +2532,35 @@ static int upload_recv(web_http_request_t *req, char *buf, int want,
 // request body. Body is raw A-law bytes (8 kHz mono, no header); the
 // UI does the WAV/MP3/OGG → A-law conversion via the browser's Web
 // Audio API before uploading. Streamed straight into the storage partition via the
-// announcement_write_* API so we don't hold the full 240 KB on heap.
-static web_http_error_t handle_announcement_post(web_http_request_t *req)
+// announcement_write_* API so we don't hold the full upload on heap.
+static web_http_error_t handle_announcement_post_for(web_http_request_t *req,
+                                                     bool anonymous)
 {
     REQUIRE_AUTH_API(req);
+    if (anonymous && config_ab_dialog() && storage_anon_dialog_exclusive()) {
+        pb_log_warn(TAG, "anonymous announcement upload refused: dialog mode "
+                         "is active on this storage size");
+        send_fail_code(req, "409 Conflict", "storage_conflict",
+                       "A suppressed-number announcement cannot be uploaded "
+                       "while dialog mode is active on this device's storage.");
+        return WEB_HTTP_OK;
+    }
+
     int total = web_http_body_length(req);
-    if (total <= 0 || total > (int)ANNOUNCEMENT_MAX_BYTES) {
+    size_t max_bytes = anonymous ? ANNOUNCEMENT_ANON_MAX_BYTES
+                                 : ANNOUNCEMENT_MAX_BYTES;
+    if (total <= 0 || (size_t)total > max_bytes) {
         char msg[64];
         snprintf(msg, sizeof(msg),
             "Audio missing or over %u bytes cap.",
-            (unsigned)ANNOUNCEMENT_MAX_BYTES);
+            (unsigned)max_bytes);
         send_fail(req, msg);
         return WEB_HTTP_OK;
     }
 
     // Dialog mode (#429) and an own recording do not coexist: the switch to
     // dialog deletes it, and a new one is only taken in announcement mode.
-    if (config_ab_dialog()) {
+    if (!anonymous && config_ab_dialog()) {
         pb_log_warn(TAG, "announcement upload refused: dialog mode is on "
                          "(switch back to the announcement first)");
         send_fail(req, "Dialog mode is on: an own announcement can only be "
@@ -2505,7 +2569,8 @@ static web_http_error_t handle_announcement_post(web_http_request_t *req)
     }
 
     int64_t t0 = pb_monotonic_us();
-    int err = announcement_write_begin((size_t)total);
+    int err = anonymous ? announcement_anon_write_begin((size_t)total)
+                        : announcement_write_begin((size_t)total);
     if (err != PB_OK) {
         send_fail(req, "Could not open upload target.");
         return WEB_HTTP_OK;
@@ -2516,7 +2581,8 @@ static web_http_error_t handle_announcement_post(web_http_request_t *req)
     const int CHUNK = 8192;
     char *chunk = malloc(CHUNK);
     if (!chunk) {
-        announcement_write_abort();
+        if (anonymous) announcement_anon_write_abort();
+        else announcement_write_abort();
         send_fail(req, "Out of memory.");
         return WEB_HTTP_OK;
     }
@@ -2527,24 +2593,31 @@ static web_http_error_t handle_announcement_post(web_http_request_t *req)
         int want = total - got;
         if (want > CHUNK) want = CHUNK;
         int64_t rs = pb_monotonic_us();
-        int n = upload_recv(req, chunk, want, "announcement", got, total);
+        int n = upload_recv(req, chunk, want,
+                            anonymous ? "anonymous announcement" : "announcement",
+                            got, total);
         recv_us += pb_monotonic_us() - rs;
         if (n <= 0) {
             free(chunk);
-            announcement_write_abort();
+            if (anonymous) announcement_anon_write_abort();
+            else announcement_write_abort();
             send_fail(req, "Upload interrupted.");
             return WEB_HTTP_OK;
         }
         int64_t ws = pb_monotonic_us();
-        if (announcement_write_append((const uint8_t *)chunk, n) != PB_OK) {
+        int write_err = anonymous
+            ? announcement_anon_write_append((const uint8_t *)chunk, n)
+            : announcement_write_append((const uint8_t *)chunk, n);
+        if (write_err != PB_OK) {
             free(chunk);
-            announcement_write_abort();
+            if (anonymous) announcement_anon_write_abort();
+            else announcement_write_abort();
             send_fail(req, "Storage write failed.");
             return WEB_HTTP_OK;
         }
         write_us += pb_monotonic_us() - ws;
         got += n;
-        // Up to 240 KB audio blob; flash write latency plus the
+        // A maximum-size audio blob; flash write latency plus the
         // browser upload can push this past CONFIG_ESP_TASK_WDT_TIMEOUT_S
         // on a slow link. Same rationale as the firmware upload handler.
         pb_watchdog_reset();
@@ -2554,16 +2627,18 @@ static web_http_error_t handle_announcement_post(web_http_request_t *req)
     int64_t cs = pb_monotonic_us();
     // Commit measured separately from the per-chunk write time.
 
-    if (announcement_write_commit() != PB_OK) {
+    int commit_err = anonymous ? announcement_anon_write_commit()
+                               : announcement_write_commit();
+    if (commit_err != PB_OK) {
         send_fail(req, "Commit failed.");
         return WEB_HTTP_OK;
     }
     int64_t commit_us = pb_monotonic_us() - cs;
     int64_t total_us  = pb_monotonic_us() - t0;
     pb_log_info(TAG,
-        "announcement upload: %d bytes in %lld ms "
+        "%s announcement upload: %d bytes in %lld ms "
         "(recv %lld ms, write %lld ms, commit %lld ms)",
-        got,
+        anonymous ? "anonymous" : "spam", got,
         (long long)(total_us / 1000),
         (long long)(recv_us  / 1000),
         (long long)(write_us / 1000),
@@ -2572,22 +2647,51 @@ static web_http_error_t handle_announcement_post(web_http_request_t *req)
     cJSON *root = cJSON_CreateObject();
     cJSON_AddBoolToObject  (root, "ok", true);
     cJSON_AddNumberToObject(root, "bytes", got);
-    cJSON_AddStringToObject(root, "message", "Announcement saved.");
+    cJSON_AddStringToObject(root, "message",
+                            anonymous ? "Anonymous announcement saved."
+                                      : "Announcement saved.");
     send_json(req, root);
     return WEB_HTTP_OK;
 }
 
-// POST /api/announcement/reset — drop the custom announcement, fall
-// back to the embedded default.
-static web_http_error_t handle_announcement_reset(web_http_request_t *req)
+static web_http_error_t handle_announcement_post(web_http_request_t *req)
+{
+    return handle_announcement_post_for(req, false);
+}
+
+static web_http_error_t handle_announcement_anon_post(web_http_request_t *req)
+{
+    return handle_announcement_post_for(req, true);
+}
+
+// POST /api/announcement/reset — drop the custom announcement, falling
+// back to the localized download or silence.
+static web_http_error_t handle_announcement_reset_for(web_http_request_t *req,
+                                                      bool anonymous)
 {
     REQUIRE_AUTH_API(req);
-    announcement_reset();
+    int err = anonymous ? announcement_anon_reset() : announcement_reset();
+    if (err != PB_OK) {
+        send_fail(req, "Could not reset the announcement.");
+        return WEB_HTTP_OK;
+    }
     cJSON *root = cJSON_CreateObject();
     cJSON_AddBoolToObject  (root, "ok", true);
-    cJSON_AddStringToObject(root, "message", "Announcement reset to default.");
+    cJSON_AddStringToObject(root, "message",
+                            anonymous ? "Anonymous announcement reset."
+                                      : "Announcement reset to default.");
     send_json(req, root);
     return WEB_HTTP_OK;
+}
+
+static web_http_error_t handle_announcement_reset(web_http_request_t *req)
+{
+    return handle_announcement_reset_for(req, false);
+}
+
+static web_http_error_t handle_announcement_anon_reset(web_http_request_t *req)
+{
+    return handle_announcement_reset_for(req, true);
 }
 
 #ifdef ESP_PLATFORM
@@ -2837,6 +2941,7 @@ static void factory_reset_task(void *arg)
         pb_log_warn(TAG, "esp_wifi_restore: %s", esp_err_to_name(wifi_err));
     }
     announcement_reset();
+    announcement_anon_reset();
 #if PB_CALL_RECORDING
     // The recorded conversations go with the configuration.
     call_rec_delete_all();
@@ -4231,6 +4336,12 @@ static const web_http_route_t URIS[] = {
     { .uri = "/api/announcement",       .method = WEB_HTTP_GET,  .handler = handle_announcement_get },
     { .uri = "/api/announcement",       .method = WEB_HTTP_POST, .handler = handle_announcement_post },
     { .uri = "/api/announcement/reset", .method = WEB_HTTP_POST, .handler = handle_announcement_reset },
+    { .uri = "/api/announcement-anon", .method = WEB_HTTP_GET,
+      .handler = handle_announcement_anon_get },
+    { .uri = "/api/announcement-anon", .method = WEB_HTTP_POST,
+      .handler = handle_announcement_anon_post },
+    { .uri = "/api/announcement-anon/reset", .method = WEB_HTTP_POST,
+      .handler = handle_announcement_anon_reset },
     { .uri = "/api/dialog",             .method = WEB_HTTP_GET,  .handler = handle_dialog_get },
     // The routes taking a whole dialog set (Linux: buffered up to max_body;
     // the handlers hold it to dialog_set_cap(), the ESP32 streams).

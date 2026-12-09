@@ -72,15 +72,16 @@ static bool parse_asset(const cJSON *a, audio_asset_t *out)
     return true;
 }
 
-bool audio_manifest_announcement(const cJSON *assets, const char *const *chain,
-                                 int chain_n, audio_asset_t *out)
+static bool audio_manifest_kind(const cJSON *assets, const char *kind,
+                                const char *const *chain, int chain_n,
+                                audio_asset_t *out)
 {
     memset(out, 0, sizeof(*out));
     if (!cJSON_IsObject(assets)) return false;
     for (int i = 0; i < chain_n; i++) {
         const cJSON *lo = cJSON_GetObjectItemCaseSensitive(assets, chain[i]);
         const cJSON *a = cJSON_IsObject(lo)
-            ? cJSON_GetObjectItemCaseSensitive(lo, "announcement") : NULL;
+            ? cJSON_GetObjectItemCaseSensitive(lo, kind) : NULL;
         if (parse_asset(a, out)) {
             out->lang = chain[i];
             return true;
@@ -88,4 +89,17 @@ bool audio_manifest_announcement(const cJSON *assets, const char *const *chain,
         memset(out, 0, sizeof(*out));
     }
     return false;
+}
+
+bool audio_manifest_announcement(const cJSON *assets, const char *const *chain,
+                                 int chain_n, audio_asset_t *out)
+{
+    return audio_manifest_kind(assets, "announcement", chain, chain_n, out);
+}
+
+bool audio_manifest_announcement_anon(const cJSON *assets,
+                                      const char *const *chain,
+                                      int chain_n, audio_asset_t *out)
+{
+    return audio_manifest_kind(assets, "announcement_anon", chain, chain_n, out);
 }

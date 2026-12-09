@@ -344,7 +344,8 @@ dm_class_t dm_class_of(pb_assessment_t assessment)
 
 bool dm_is_listed_spam(const stats_call_t *call)
 {
-    return dm_class_of(call->assessment) == DM_CLASS_SPAM;
+    return call->assessment == PB_ASSESS_ANONYMOUS
+        || dm_class_of(call->assessment) == DM_CLASS_SPAM;
 }
 
 int dm_count_listed_spam(const stats_call_t *calls, int n)

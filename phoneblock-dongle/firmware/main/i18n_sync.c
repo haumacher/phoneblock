@@ -95,6 +95,14 @@ static void set_dialog_state(i18n_dialog_state_t state, uint32_t bytes, const ch
     pb_mutex_unlock(s_lock);
 }
 
+static void set_anon_state(i18n_dialog_state_t state)
+{
+    if (!s_lock) return;
+    pb_mutex_lock(s_lock);
+    s_status.anon_state = state;
+    pb_mutex_unlock(s_lock);
+}
+
 static void set_status(bool ok, const char *lang, const char *err)
 {
     if (!s_lock) return;
@@ -380,19 +388,30 @@ static void prune_stale(const char *keep_lang)
     while ((e = readdir(d)) != NULL) {
         // readdir yields the basename; match against the localized
         // announcement / mail-pack naming. The user-uploaded custom file
-        // "announcement.alaw" has no "-<lang>" and never matches.
-        bool stale =
-            is_stale_localized(e->d_name, "announcement-", ".alaw", keep_lang) ||
+        // "announcement.alaw" has no "-<lang>" and never matches. The
+        // suppressed-number slot (#847) needs care: its localized files are
+        // "announcement-anon-<lang>.alaw", but the user's own recording
+        // "announcement-anon.alaw" would look like the spam announcement of a
+        // language "anon" — it is never pruned.
+        bool anon_custom =
+            strncmp(e->d_name, "announcement-anon.",
+                    sizeof("announcement-anon.") - 1) == 0;
+        bool stale = !anon_custom && (
+            (strncmp(e->d_name, "announcement-anon-",
+                     sizeof("announcement-anon-") - 1) != 0 &&
+             is_stale_localized(e->d_name, "announcement-", ".alaw", keep_lang)) ||
+            is_stale_localized(e->d_name, "announcement-anon-", ".alaw", keep_lang) ||
             is_stale_localized(e->d_name, "mail-", ".json", keep_lang) ||
             is_stale_localized(e->d_name, "ui-", ".json", keep_lang) ||
             // Temp files a download interrupted by a reboot left behind, of
             // any locale (an empty keep_lang matches every one): nothing else
             // ever removes them, and they hold space for good.
             is_stale_localized(e->d_name, "announcement-", ".alaw.tmp", "") ||
+            is_stale_localized(e->d_name, "announcement-anon-", ".alaw.tmp", "") ||
             is_stale_localized(e->d_name, "mail-", ".json.tmp", "") ||
             is_stale_localized(e->d_name, "ui-", ".json.tmp", "") ||
             is_stale_localized(e->d_name, "dialog-", ".alaw.tmp", "") ||
-            is_stale_localized(e->d_name, "dialog-", ".json.tmp", "");
+            is_stale_localized(e->d_name, "dialog-", ".json.tmp", ""));
         if (stale) {
             // Sized for SPIFFS_DIR + '/' + a full dirent name so the
             // formatted path can never be truncated (-Wformat-truncation).
@@ -440,28 +459,34 @@ static bool download_asset(cJSON *asset, const char *kind, const char *base_url,
 
 // The localized announcement from the audio channel: the first locale of
 // `chain` that has one (audio_manifest_announcement()), stored under
-// final_path whichever locale it came from. Without any, the stale file goes
-// (silent pickup until one is published).
-static bool sync_announcement(const cJSON *assets, const char *base_url,
-                              const char *final_path, const char **chain,
-                              int chain_n, char *err, size_t err_cap)
+// final_path whichever locale it came from. Without any, the stale file goes;
+// the SIP call path decides how an empty source is handled.
+static bool sync_announcement(const cJSON *assets, const char *kind,
+                              const char *base_url, const char *final_path,
+                              const char **chain, int chain_n,
+                              char *err, size_t err_cap)
 {
     audio_asset_t a;
-    if (!audio_manifest_announcement(assets, chain, chain_n, &a)) {
+    bool found = strcmp(kind, "announcement_anon") == 0
+        ? audio_manifest_announcement_anon(assets, chain, chain_n, &a)
+        : audio_manifest_announcement(assets, chain, chain_n, &a);
+    if (!found) {
         unlink(final_path);
         return true;
     }
     if (a.lang != chain[0]) {
-        pb_log_info(TAG, "announcement: no '%s', falling back to '%s'", chain[0], a.lang);
+        pb_log_info(TAG, "%s: no '%s', falling back to '%s'", kind, chain[0], a.lang);
     }
     char on_disk[65];
     if (sha256_file_hex(final_path, on_disk) && strcasecmp(on_disk, a.sha256) == 0) {
-        pb_log_info(TAG, "announcement up to date");
+        pb_log_info(TAG, "%s up to date", kind);
         return true;
     }
     char url[256];
     snprintf(url, sizeof(url), "%s/%s", base_url, a.path);
-    return download_verify_rename(url, final_path, a.sha256, ASSET_MAX_BYTES,
+    uint32_t max_bytes = strcmp(kind, "announcement_anon") == 0
+                       ? ANNOUNCEMENT_ANON_MAX_BYTES : ASSET_MAX_BYTES;
+    return download_verify_rename(url, final_path, a.sha256, max_bytes,
                                   err, err_cap);
 }
 
@@ -760,9 +785,12 @@ static void run_once(void)
     // Sized for the platform's data directory; a path that does not fit
     // (a Linux PHONEBLOCK_DATA_DIR too long) is an error, never a truncated
     // name that would write somewhere else.
-    char ann_path[PB_DATA_PATH_CAP], mail_path[PB_DATA_PATH_CAP];
+    char ann_path[PB_DATA_PATH_CAP], ann_anon_path[PB_DATA_PATH_CAP];
+    char mail_path[PB_DATA_PATH_CAP];
     char ui_path[PB_DATA_PATH_CAP];
     if (!announcement_localized_path(ann_path, sizeof(ann_path), lang)
+            || !announcement_anon_localized_path(ann_anon_path,
+                                                  sizeof(ann_anon_path), lang)
             || !i18n_sync_mail_path(mail_path, sizeof(mail_path), lang)
             || !i18n_sync_ui_path(ui_path, sizeof(ui_path), lang)) {
         pb_log_warn(TAG, "data directory path too long for the language files "
@@ -794,10 +822,24 @@ static void run_once(void)
     // back to announcement mode brings it back on the sync the switch
     // triggers.
     bool custom_ann = announcement_is_custom();
+    bool custom_anon = announcement_anon_is_custom();
     bool dialog_mode = config_ab_dialog();
+    bool anon_blocked_by_dialog = dialog_mode && storage_anon_dialog_exclusive();
+    bool anon_announcement_on = config_anon_announce() && !anon_blocked_by_dialog;
     if ((custom_ann || dialog_mode) && unlink(ann_path) == 0) {
         pb_log_info(TAG, "%s — localized announcement removed",
                     custom_ann ? "own announcement active" : "dialog mode");
+    }
+    // On large storage the anonymous slot can serve calls in dialog mode.
+    // On small storage dialog mode takes precedence, so its localized file
+    // is not kept or downloaded while that mode is active.
+    if (!anon_announcement_on || custom_anon) set_anon_state(I18N_DIALOG_IDLE);
+    if ((!anon_announcement_on || custom_anon) &&
+        unlink(ann_anon_path) == 0) {
+        pb_log_info(TAG, "%s — localized anonymous announcement removed",
+                    custom_anon ? "own anonymous announcement active"
+                    : anon_blocked_by_dialog ? "dialog mode takes precedence"
+                    : "option off");
     }
 
     // Download order is chosen for perceived responsiveness: the UI pack FIRST
@@ -882,6 +924,7 @@ static void run_once(void)
             pb_log_warn(TAG, "%s", err3);
         }
         if (ok) { ok = false; snprintf(err, sizeof(err), "%s", err3); }
+        if (anon_announcement_on && !custom_anon) set_anon_state(I18N_DIALOG_FAILED);
         if (dialog_mode) {
             // err3 alone: the 64-byte reason has no room for a prefix, and
             // the UI already says it is the dialog set that failed.
@@ -893,10 +936,24 @@ static void run_once(void)
         // the [ui_lang, en, de] chain built above; downloaded after the
         // packs (bigger, least time-critical).
         if (!custom_ann && !dialog_mode &&
-            !sync_announcement(aassets, abase, ann_path, ann_chain, acn,
+            !sync_announcement(aassets, "announcement", abase, ann_path, ann_chain, acn,
                                err3, sizeof(err3))) {
             pb_log_warn(TAG, "announcement sync: %s", err3);
             if (ok) { ok = false; snprintf(err, sizeof(err), "%s", err3); }
+        }
+        if (anon_announcement_on && !custom_anon) {
+            if (!sync_announcement(aassets, "announcement_anon", abase,
+                                   ann_anon_path, ann_chain, acn,
+                                   err3, sizeof(err3))) {
+                pb_log_warn(TAG, "anonymous announcement sync: %s", err3);
+                if (ok) { ok = false; snprintf(err, sizeof(err), "%s", err3); }
+                set_anon_state(I18N_DIALOG_FAILED);
+            } else {
+                // sync_announcement() succeeds without a file when no locale
+                // of the chain has one (it removes the stale file then).
+                set_anon_state(access(ann_anon_path, F_OK) == 0
+                               ? I18N_DIALOG_OK : I18N_DIALOG_UNAVAILABLE);
+            }
         }
         // The dialog clips last: only needed on a call, and only in dialog
         // mode (otherwise this removes them). Same [ui_lang, en, de] chain
@@ -945,6 +1002,8 @@ bool i18n_sync_run(void)
 bool i18n_sync_trigger_now(void)
 {
     if (!s_lock) return false;
+    // Outside the lock: it looks at the file system.
+    bool anon_due = config_anon_announce() && !announcement_anon_is_custom();
     pb_mutex_lock(s_lock);
     bool running = s_status.running;
     if (running) s_rerun = true;
@@ -954,6 +1013,9 @@ bool i18n_sync_trigger_now(void)
         s_status.dialog_state = I18N_DIALOG_PENDING;
         s_status.dialog_error[0] = '\0';
     }
+    // Same for the suppressed-number announcement (#847): turning the option
+    // on or switching the language makes a download due.
+    if (anon_due) s_status.anon_state = I18N_DIALOG_PENDING;
     pb_mutex_unlock(s_lock);
     if (running) return false;
     return scheduler_request_i18n_sync();

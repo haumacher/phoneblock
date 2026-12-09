@@ -37,6 +37,7 @@
 #include "rtp.h"
 #include "stats.h"
 #include "platform.h"
+#include "storage.h"
 
 // Must be last: bans unsafe string APIs for the rest of this file.
 #include "banned_apis.h"
@@ -133,6 +134,9 @@ typedef struct {
                                   // the caller's audio for the dialog (#429)
     bool     interactive;         // STREAMING is the dialog, not the
                                   // announcement: BYE when its task ends
+    bool     anonymous_announcement; // use the separate suppressed-caller slot
+    bool     anonymous_source_open;
+    announcement_src_t anonymous_source;
     char     media_ip[48];        // SDP c=/o= address to advertise (public,
                                   // STUN-mapped if available, else signalling IP)
     int      media_port;          // SDP m= port to advertise (public, post-NAT;
@@ -151,6 +155,20 @@ typedef struct {
     char     invite_msg[SIP_INVITE_STORE_CAP];  // stored INVITE so the main
     int      invite_len;          // loop can send the delayed decline (#380)
 } dialog_t;
+
+static void dialog_close_anonymous_source(dialog_t *d)
+{
+    if (d->anonymous_source_open) {
+        announcement_close(&d->anonymous_source);
+        d->anonymous_source_open = false;
+    }
+}
+
+static void dialog_clear(dialog_t *d)
+{
+    dialog_close_anonymous_source(d);
+    memset(d, 0, sizeof(*d));
+}
 
 typedef struct {
     char     call_id[40];       // Call-ID we use for REGISTER
@@ -1307,6 +1325,7 @@ static void end_answered_call(dialog_t *d)
 static void send_bye(sip_ctx_t *c)
 {
     dialog_t *d = &c->dialog;
+    dialog_close_anonymous_source(d);
     end_answered_call(d);
     d->out_cseq++;
 
@@ -1351,8 +1370,14 @@ static void send_bye(sip_ctx_t *c)
 // this the calls those lists identify would sail straight through. Only the
 // user's personal whitelist beats a pattern: a decision about one number is
 // more specific than a rule about names.
-static verdict_t check_invite_caller(const char *req, int req_len)
+static verdict_t check_invite_caller(const char *req, int req_len,
+                                     bool media_ok,
+                                     bool *anonymous_announcement,
+                                     announcement_src_t *anonymous_source,
+                                     bool *anonymous_source_open)
 {
+    *anonymous_announcement = false;
+    *anonymous_source_open = false;
     const char *hdr = find_header(req, req_len, "From");
     if (!hdr) {
         pb_log_warn(TAG, "INVITE without From header");
@@ -1368,7 +1393,9 @@ static verdict_t check_invite_caller(const char *req, int req_len)
     parse_uri(hdr, val_len, uri, sizeof(uri));
 
     char raw_user[64];
-    if (user_from_uri(uri, raw_user, sizeof(raw_user)) == 0) {
+    int user_len = user_from_uri(uri, raw_user, sizeof(raw_user));
+    bool anonymous = sip_is_anonymous_caller(uri, raw_user);
+    if (user_len == 0 && !anonymous) {
         pb_log_warn(TAG, "could not extract user from From URI '%s'", uri);
         stats_record_call(uri, "", VERDICT_ERROR);
         return VERDICT_ERROR;
@@ -1428,6 +1455,40 @@ static verdict_t check_invite_caller(const char *req, int req_len)
             if (dialable) report_queue_enqueue(number);
             return VERDICT_SPAM;
         }
+    }
+
+    // A caller whose SIP identity explicitly withholds its number cannot
+    // match a phonebook entry or whitelist. Keep the name rule above first,
+    // but do not let an "Anonymous" display name turn this into a contact.
+    if (anonymous) {
+        bool anon_effective = config_anon_announce()
+            && !(config_ab_dialog() && storage_anon_dialog_exclusive());
+        // Without a parsed RTP endpoint (media_ok) the announcement could not
+        // be heard: answering would only be a silent pickup, so the caller
+        // goes through as before.
+        if (anon_effective && media_ok && announcement_anon_available()) {
+            int open_err = announcement_anon_open(anonymous_source);
+            if (open_err == PB_OK && anonymous_source->len > 0) {
+                pb_log_info(TAG, "anonymous caller → answer with suppressed-number announcement");
+                stats_record_call_assessed("", display, VERDICT_SPAM,
+                                           PB_ASSESS_ANONYMOUS);
+                *anonymous_announcement = true;
+                *anonymous_source_open = true;
+                return VERDICT_SPAM;
+            }
+            announcement_close(anonymous_source);
+            pb_log_warn(TAG, "anonymous announcement unavailable before answer; "
+                             "treating caller as unknown");
+        }
+        pb_log_info(TAG, "anonymous caller without an available announcement → skip API");
+        if (config_log_known_calls()) {
+            stats_record_call_assessed("", display, VERDICT_LEGITIMATE,
+                                       PB_ASSESS_UNKNOWN);
+        } else {
+            stats_record_call_counters_only("", display, VERDICT_LEGITIMATE,
+                                            PB_ASSESS_UNKNOWN);
+        }
+        return VERDICT_LEGITIMATE;
     }
 
     if (is_known_contact(display)) {
@@ -1587,7 +1648,7 @@ static void handle_invite(sip_ctx_t *c, const char *req, int req_len,
         }
         pb_log_info(TAG, "second INVITE during state %d → preempt, screen new caller",
                  d->state);
-        memset(d, 0, sizeof(*d));
+        dialog_clear(d);
     }
 
     capture_dialog(c, req, req_len, from);
@@ -1606,7 +1667,10 @@ static void handle_invite(sip_ctx_t *c, const char *req, int req_len,
     // Synchronous API check. Budget is ~500 ms–1 s; Fritz!Box waits longer
     // than that. Later this can move to a worker task if needed.
     uint32_t seq_before = stats_last_call_seq();
-    d->verdict = check_invite_caller(req, req_len);
+    d->verdict = check_invite_caller(req, req_len, d->rtp_dest_valid,
+                                     &d->anonymous_announcement,
+                                     &d->anonymous_source,
+                                     &d->anonymous_source_open);
     uint32_t seq = stats_last_call_seq();
 
     if (d->verdict == VERDICT_SPAM) {
@@ -1661,7 +1725,7 @@ static void handle_ack(sip_ctx_t *c, const char *req, int req_len,
         // complete on the device. Dialog mode keeps no announcement at all
         // (neither the localized one nor an own recording), so without the
         // set the call is hung up without audio — and the log says why.
-        if (config_ab_dialog() && d->rtp_dest_valid) {
+        if (!d->anonymous_announcement && config_ab_dialog() && d->rtp_dest_valid) {
             // ~1.3 KB of clip table: on the heap, not the SIP task's stack.
             dialog_set_t *set = malloc(sizeof(*set));
             if (set && dialog_store_load(set)) {
@@ -1695,7 +1759,13 @@ static void handle_ack(sip_ctx_t *c, const char *req, int req_len,
             return;
         }
         announcement_src_t src;
-        announcement_open(&src);
+        if (d->anonymous_announcement) {
+            src = d->anonymous_source;
+            memset(&d->anonymous_source, 0, sizeof(d->anonymous_source));
+            d->anonymous_source_open = false;
+        } else {
+            announcement_open(&src);
+        }
         if (src.len > 0 && d->rtp_dest_valid) {
             // PCMA at 8 kHz → 8000 bytes == 1 s, so duration_us = bytes * 125.
             // Add a short tail margin so the last frame is delivered before BYE.
@@ -1723,6 +1793,7 @@ static void handle_ack(sip_ctx_t *c, const char *req, int req_len,
             send_bye(c);
         }
 #else
+        dialog_close_anonymous_source(d);
         pb_log_info(TAG, "ACK received → announcement disabled → BYE");
         send_bye(c);
 #endif
@@ -1733,7 +1804,7 @@ static void handle_ack(sip_ctx_t *c, const char *req, int req_len,
         // dongle nothing more about this call — its screen ends on the
         // display's own fallback timeout, or when the next call replaces it.
         pb_log_info(TAG, "ACK received after 480 → dialog closed");
-        memset(d, 0, sizeof(*d));
+        dialog_clear(d);
     } else {
         pb_log_warn(TAG, "ACK in unexpected state %d", d->state);
     }
@@ -1756,7 +1827,7 @@ static void handle_bye(sip_ctx_t *c, const char *req, int req_len,
         // the remote is gone, every further RTP packet is wasted.
         rtp_request_abort();
         end_answered_call(d);
-        memset(d, 0, sizeof(*d));
+        dialog_clear(d);
         display_call_ended();
     }
 }
@@ -1784,7 +1855,7 @@ static void handle_cancel(sip_ctx_t *c, const char *req, int req_len,
         // for a cancelled INVITE; if not, this needs refinement.
         send_response(c, from, req, req_len, 487, "Request Terminated",
                       d->our_tag, NULL);
-        memset(d, 0, sizeof(*d));
+        dialog_clear(d);
         // The call was answered elsewhere or the caller hung up while our
         // branch was still ringing: the caller screen goes.
         display_call_ended();
@@ -1842,7 +1913,7 @@ static void handle_incoming(sip_ctx_t *c, const char *pkt, int len,
                      (unsigned long)parse_cseq(pkt, len));
         } else if (c->dialog.state == DIALOG_BYE_SENT) {
             pb_log_info(TAG, "← %d on BYE → dialog closed", status);
-            memset(&c->dialog, 0, sizeof(c->dialog));
+            dialog_clear(&c->dialog);
             display_call_ended();
         } else {
             pb_log_warn(TAG, "ignoring stray response %d", status);
@@ -2285,11 +2356,11 @@ static void sip_task(void *arg)
                     // ACK to our 480 never arrived — return to rest. The
                     // caller screen stays (see handle_ack).
                     pb_log_info(TAG, "ACK timeout after 480 → dialog reset to idle");
-                    memset(&ctx.dialog, 0, sizeof(ctx.dialog));
+                    dialog_clear(&ctx.dialog);
                 } else if (ctx.dialog.state == DIALOG_BYE_SENT) {
                     // 200 to our BYE never arrived — return to rest.
                     pb_log_info(TAG, "200 timeout after BYE → dialog reset to idle");
-                    memset(&ctx.dialog, 0, sizeof(ctx.dialog));
+                    dialog_clear(&ctx.dialog);
                     display_call_ended();
                 }
                 continue;

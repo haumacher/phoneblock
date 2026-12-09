@@ -324,6 +324,26 @@ int user_from_uri(const char *uri, char *out, int cap)
     return n;
 }
 
+bool sip_is_anonymous_caller(const char *uri, const char *user)
+{
+    static const char *const privacy_users[] = {
+        "anonymous", "withheld", "restricted", "private", "unavailable", "unknown"
+    };
+    if (user && user[0]) {
+        for (size_t i = 0; i < sizeof(privacy_users) / sizeof(privacy_users[0]); i++) {
+            if (strcasecmp(user, privacy_users[i]) == 0) return true;
+        }
+        return false;
+    }
+
+    if (!uri) return false;
+    const char *host = NULL;
+    if (strncasecmp(uri, "sip:", 4) == 0) host = uri + 4;
+    else if (strncasecmp(uri, "sips:", 5) == 0) host = uri + 5;
+    if (!host || *host != '@' || host[1] == '\0') return false;
+    return true;
+}
+
 int parse_display_name(const char *hdr_val, int val_len, char *out, int cap)
 {
     const char *end = hdr_val + val_len;

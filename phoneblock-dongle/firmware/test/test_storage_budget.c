@@ -6,6 +6,7 @@
 // littlefs core.
 #include <stdio.h>
 
+#include "announcement.h"
 #include "stats.h"            // the call list's size (#589)
 #include "storage_budget.h"
 
@@ -139,6 +140,31 @@ static void test_partitions(void)
              "classic ESP32: M");
     CHECK_EQ(storage_budget_lfs_dialog(&L, PART_S3), STORAGE_DIALOG_PLAIN_FS_MAX,
              "S3: the L ceiling");
+    CHECK(!storage_budget_anon_coexists_with_dialog(&L, PART_CLASSIC),
+          "classic ESP32: maximum anonymous announcement excludes dialog mode");
+    CHECK(!storage_budget_anon_coexists_with_dialog(&L, PART_C3),
+          "C3: maximum anonymous announcement excludes dialog mode");
+    CHECK(storage_budget_anon_coexists_with_dialog(&L, PART_S3),
+          "S3: maximum anonymous announcement fits with dialog mode");
+    CHECK(storage_budget_anon_coexists_with_dialog(NULL, 0),
+          "plain filesystem: no fixed partition limit");
+
+    uint64_t large_tier_blocks = storage_budget_lfs_file_blocks(
+        &L, STORAGE_DIALOG_PLAIN_FS_MAX)
+        + storage_budget_lfs_file_blocks(&L, ANNOUNCEMENT_ANON_MAX_BYTES);
+    bool checked_large_tier_boundary = false;
+    for (uint64_t total = PART_CLASSIC; total < PART_S3; total += 4096) {
+        uint64_t room = storage_budget_lfs_dialog_room(&L, total);
+        if (room >= STORAGE_DIALOG_PLAIN_FS_MAX
+                && storage_budget_lfs_file_blocks(&L, room) < large_tier_blocks) {
+            CHECK(!storage_budget_anon_coexists_with_dialog(&L, total),
+                  "an L dialog budget that leaves no room for anonymous audio is exclusive");
+            checked_large_tier_boundary = true;
+            break;
+        }
+    }
+    CHECK(checked_large_tier_boundary,
+          "test an intermediate partition where L plus anonymous audio does not fit");
 }
 
 // The dialog tiers by the partition's size; the M derivation for the 640 KB

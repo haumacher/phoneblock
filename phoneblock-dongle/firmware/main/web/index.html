@@ -1782,6 +1782,37 @@ function renderStatus(){
     + '    <span>' + esc(t('status.ann.accept_test')) + '</span>'
     + '  </label>'
     + '</p></details>'
+    + '<details id="anonSection" class="adminsec" style="display:none">'
+    + '<summary>' + esc(t('status.ann.anon.title')) + '</summary>'
+    + '<p class="opt">'
+    + '  <label class="check">'
+    + '    <input id="anonAnnounce" type="checkbox">'
+    + '    <span>' + esc(t('status.ann.anon.toggle')) + '</span>'
+    + '  </label>'
+    + '</p>'
+    + '<p class="help">' + esc(t('status.ann.anon.help')) + '</p>'
+    + '<p id="anonAnnExclusiveHint" class="help txt-caution" style="display:none"></p>'
+    + '<div id="annAnonymous">'
+    + '<p id="anonAnnCurrent" class="muted"></p>'
+    + '<p class="actions">'
+    + '  <button id="anonAnnPlay" class="btn-ghost btn-sm">'
+    +   esc(t('status.ann.anon.play')) + '</button>'
+    + '  <button id="anonAnnStop" class="btn-ghost btn-sm" style="display:none">'
+    +   esc(t('status.ann.stop')) + '</button>'
+    + '  <button id="anonAnnReset" class="btn-ghost btn-sm" style="display:none">'
+    +   esc(t('status.ann.anon.reset.button')) + '</button>'
+    + '</p>'
+    + '<label>'
+    +   esc(t('status.ann.anon.upload.label', {s: ANON_ANN_MAX_SECONDS}))
+    +   '<input id="anonAnnFile" type="file" accept="audio/*">'
+    + '</label>'
+    + '<p class="actions">'
+    + '  <button id="anonAnnUpload" class="btn-primary btn-sm" disabled>'
+    +   esc(t('status.ann.anon.upload.submit')) + '</button>'
+    + '  <span id="anonAnnMsg" class="muted after"></span>'
+    + '</p>'
+    + '</div>'
+    + '</details>'
     + '<details id="fwSection" class="adminsec" style="display:none">'
     + '<summary>' + esc(t('status.fw.title')) + '</summary>'
     + '<p class="muted">' + esc(t('status.fw.intro')) + '</p>'
@@ -1917,7 +1948,7 @@ let dialogPrefilled = false;
 // useful before SIP and the token are configured.
 const DASHBOARD_SECTIONS = ['heroSlot', 'statusSection', 'callsSection',
   'regionSection', 'thresholdsSection', 'errorsSection', 'resetSection',
-  'annSection', 'localCacheSection', 'nameFilterSection', 'syncSection',
+  'annSection', 'anonSection', 'localCacheSection', 'nameFilterSection', 'syncSection',
   'pbSection',
   'fwSection', 'mailSection', 'webhookSection', 'authSection'];
 
@@ -1969,7 +2000,7 @@ async function postConfig(params){
 
 // `ownAnnouncement`: an own recording is on the device — switching to dialog
 // mode deletes it, so the switch asks first.
-function renderDialog(d, ownAnnouncement){
+function renderDialog(d, ownAnnouncement, announcement){
   const mode = $('annMode');
   if (!mode) return;
   const modeRow = mode.closest('p');
@@ -1983,6 +2014,10 @@ function renderDialog(d, ownAnnouncement){
   $('annAnnouncement').style.display = dialogOn ? 'none' : '';
   mode.dataset.own = ownAnnouncement ? '1' : '';
   mode.dataset.ownSet = d.own ? '1' : '';
+  mode.dataset.currentMode = dialogOn ? 'dialog' : 'announcement';
+  mode.dataset.anonEnabled = announcement && announcement.anon_announce ? '1' : '';
+  mode.dataset.anonDialogExclusive =
+    announcement && announcement.anon_dialog_exclusive ? '1' : '';
   $('annDialogClips').textContent = !d.clips_present ? dlgSyncText(d)
     : d.own ? t('status.dialog.clips.own')
     : t('status.dialog.clips.present', {lang: langName(d.clips_lang)});
@@ -2002,9 +2037,20 @@ function renderDialog(d, ownAnnouncement){
   }
   if (!mode.onchange){
     mode.onchange = async () => {
+      const previousMode = mode.dataset.currentMode || 'announcement';
+      const switchingToDialog = mode.value === 'dialog'
+        && previousMode !== 'dialog';
+      const turningOffAnonymous = switchingToDialog
+        && mode.dataset.anonDialogExclusive === '1'
+        && mode.dataset.anonEnabled === '1';
+      if (turningOffAnonymous
+          && !confirm(t('status.ann.anon.switch_to_dialog.confirm'))){
+        mode.value = previousMode;
+        return;
+      }
       if (mode.value === 'dialog' && mode.dataset.own
           && !confirm(t('status.dialog.confirm_delete_own'))){
-        mode.value = 'announcement';
+        mode.value = previousMode;
         return;
       }
       // Leaving dialog mode deletes the set, an own one included: say so
@@ -2017,9 +2063,19 @@ function renderDialog(d, ownAnnouncement){
         if (confirm(t('status.dialog.own.leave_download'))) await dlgDownloadDevice();
       }
       mode.disabled = true;
-      try { await postConfig({ab_mode: mode.value}); } catch (_){ /* next poll reconciles */ }
+      const params = {ab_mode: mode.value};
+      if (turningOffAnonymous) params.anon_announce = '0';
+      let ok = false;
+      try { ok = await postConfig(params); } catch (_){}
       mode.disabled = false;
-      refreshAll();
+      if (ok) {
+        refreshAll();
+      } else {
+        mode.value = previousMode;
+        // Shown where the user acted: the suppressed-number section may be
+        // collapsed.
+        alert(t('status.dialog.failed'));
+      }
     };
   }
   // The tuning fields save themselves on change: no button in the middle of
@@ -2157,6 +2213,7 @@ async function refreshAll(){
   const errorsSec     = $('errorsSection');
   const resetSec      = $('resetSection');
   const annSec        = $('annSection');
+  const anonSec       = $('anonSection');
   const syncSec       = $('syncSection');
   const pbSec         = $('pbSection');
   const localCacheSec = $('localCacheSection');
@@ -2176,6 +2233,7 @@ async function refreshAll(){
     thresholdsSec.style.display = 'none';
     errorsSec.style.display = 'none';
     annSec.style.display = 'none';
+    anonSec.style.display = 'none';
     syncSec.style.display = 'none';
     pbSec.style.display = 'none';
     localCacheSec.style.display = 'none';
@@ -2193,6 +2251,7 @@ async function refreshAll(){
   thresholdsSec.style.display = '';
   errorsSec.style.display = '';
   annSec.style.display = '';
+  anonSec.style.display = '';
   syncSec.style.display = '';
   pbSec.style.display = '';
   localCacheSec.style.display = '';
@@ -2543,6 +2602,88 @@ async function refreshAll(){
   $('annReset').style.display = ann.custom ? '' : 'none';
   if (!$('annPlay').onclick)  wireAnnouncement();
 
+  // What the suppressed-number announcement (#847) would play right now. With
+  // no file, the download state (anon_sync) says why: due/running, none
+  // published for this language, or failed. In every such case the calls go
+  // through as before, which the text says.
+  const anonKb = Math.round(ann.anon_bytes / 1024);
+  const anonCur = $('anonAnnCurrent');
+  anonCur.classList.remove('txt-caution');
+  // Whether the option is in effect comes first: a recording on the device
+  // says nothing while the option is off or dialog mode overrides it.
+  if (!ann.anon_announce){
+    anonCur.textContent = ann.anon_custom
+      ? t('status.ann.anon.current.off_custom', {kb: anonKb})
+      : t('status.ann.anon.current.off');
+  } else if (ann.anon_dialog_exclusive === true && s.dialog
+             && s.dialog.mode === 'dialog'){
+    // Dialog mode wins on small storage; the hint below says so.
+    anonCur.textContent = '';
+  } else if (ann.anon_custom){
+    anonCur.textContent = t('status.ann.anon.current.custom', {kb: anonKb});
+  } else if (ann.anon_source === 'localized'){
+    anonCur.textContent = t('status.ann.anon.current.localized', {kb: anonKb});
+  } else if (ann.anon_sync === 'unavailable'){
+    anonCur.textContent = t('status.ann.anon.current.unavailable');
+    anonCur.classList.add('txt-caution');
+  } else if (ann.anon_sync === 'failed'){
+    anonCur.textContent = t('status.ann.anon.current.failed');
+    anonCur.classList.add('txt-caution');
+  } else {
+    // pending, or no sync pass yet since boot
+    anonCur.textContent = t('status.ann.anon.current.pending');
+  }
+  $('anonAnnReset').style.display = ann.anon_custom ? '' : 'none';
+  // Nothing to play without a file: the play button would only fail.
+  $('anonAnnPlay').style.display = ann.anon_bytes > 0 ? '' : 'none';
+  const anonAnnounce = $('anonAnnounce');
+  anonAnnounce.checked = ann.anon_announce === true;
+  anonAnnounce.dataset.current = ann.anon_announce === true ? '1' : '0';
+  anonAnnounce.dataset.exclusive = ann.anon_dialog_exclusive === true ? '1' : '0';
+  anonAnnounce.dataset.dialogMode =
+    s.dialog && s.dialog.mode === 'dialog' ? '1' : '0';
+  const anonExclusiveHint = $('anonAnnExclusiveHint');
+  const anonDisabledByDialog = ann.anon_dialog_exclusive === true
+    && ann.anon_announce === true && s.dialog && s.dialog.mode === 'dialog';
+  anonExclusiveHint.textContent = anonDisabledByDialog
+    ? t('status.ann.anon.exclusive_hint') : '';
+  anonExclusiveHint.style.display = anonDisabledByDialog ? '' : 'none';
+  if (!anonAnnounce.onchange){
+    anonAnnounce.onchange = async () => {
+      const want = anonAnnounce.checked;
+      const previous = anonAnnounce.dataset.current === '1';
+      const switchingToAnnouncement = want
+        && anonAnnounce.dataset.exclusive === '1'
+        && anonAnnounce.dataset.dialogMode === '1';
+      if (switchingToAnnouncement
+          && !confirm(t('status.ann.anon.switch_to_announcement.confirm'))){
+        anonAnnounce.checked = previous;
+        return;
+      }
+      anonAnnounce.disabled = true;
+      const params = {anon_announce: want ? '1' : '0'};
+      if (switchingToAnnouncement) params.ab_mode = 'announcement';
+      const body = new URLSearchParams(params);
+      let ok = false;
+      try {
+        const r = await fetch('api/config', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+          body: body.toString(),
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        ok = true;
+      } catch (e){
+        anonAnnounce.checked = previous;
+        setAnonAnnMsg(t('status.ann.upload.error', {msg: e.message || 'network'}), 'var(--err)');
+        anonAnnMsgTimer = setTimeout(() => setAnonAnnMsg(''), 4000);
+      }
+      anonAnnounce.disabled = false;
+      if (ok) refreshAll();
+    };
+  }
+  if (!$('anonAnnPlay').onclick) wireAnonymousAnnouncement();
+
   // Accept-test-calls toggle: wired here rather than in
   // wireAnnouncement() because the persisted device flag flows
   // through the polled /api/status payload, not the announcement
@@ -2569,7 +2710,8 @@ async function refreshAll(){
 
   // Answer-bot mode and dialog settings (#429). Older firmware has no
   // `dialog` object: the controls stay hidden there.
-  renderDialog(s.dialog, (s.announcement || {}).custom);
+  renderDialog(s.dialog, (s.announcement || {}).custom,
+               s.announcement || {});
   recStatus(s.recording);
 
   // SIP pill + detail
@@ -2939,8 +3081,14 @@ async function refreshAll(){
     return '<a href="auth/login-link?next=' + encodeURIComponent(next)
          + '" target="_blank" rel="noopener">' + text + '</a>';
   };
+  // A caller who withheld the number (#847): stored as "" since the
+  // suppressed-number option, as the SIP user ("anonymous", ...) before it —
+  // the same privacy words sip_is_anonymous_caller() knows. Shown as a grey
+  // word, not left empty, and never linked.
+  const SUPPRESSED = /^(anonymous|withheld|restricted|private|unavailable|unknown)$/i;
   const numCell = (num, display, assessment) => {
-    if (!num)                          return '';
+    if (!num || SUPPRESSED.test(num))
+      return '<span class="v-UNKNOWN">' + esc(t('status.calls.number.suppressed')) + '</span>';
     if (!looksDialable(num))           return esc(num);
     // A name-pattern hit has a non-numeric display name too, but it is the
     // opposite of "a contact you know" — link it so the user can look the
@@ -2964,6 +3112,7 @@ async function refreshAll(){
       case 'spam_list': return t('status.calls.verdict.spam_list', {scope});
       case 'name_pattern': return t('status.calls.verdict.name_pattern');
       case 'test':       return t('status.calls.verdict.test');
+      case 'anonymous':  return t('status.calls.verdict.anonymous');
       case 'spam':
         // A verdict without counts — show plain "SPAM".
         return (c.direct_votes || c.range_votes)
@@ -4500,6 +4649,7 @@ function linkEnded(btn, panel, state, message){
 // --- announcement (G.711 A-law, 8 kHz mono) ------------------------
 
 const ANN_MAX_SECONDS = 30;
+const ANON_ANN_MAX_SECONDS = 15;
 
 // ITU-T G.711 A-law encode: 16-bit PCM → 8-bit A-law.
 function pcm16ToAlaw(sample){
@@ -4996,6 +5146,92 @@ function wireAnnouncement(){
       refreshAll();
     } catch (e){
       setAnnMsg(t('status.ann.upload.error', {msg: e.message || 'network'}), 'var(--err)');
+    }
+    resetBtn.disabled = false;
+  };
+}
+
+let anonAnnAudio = null;
+let anonAnnMsgTimer = null;
+function setAnonAnnMsg(text, color){
+  const el = $('anonAnnMsg');
+  if (anonAnnMsgTimer){ clearTimeout(anonAnnMsgTimer); anonAnnMsgTimer = null; }
+  el.textContent = text || '';
+  el.style.color = color || 'var(--muted)';
+}
+
+function wireAnonymousAnnouncement(){
+  const playBtn = $('anonAnnPlay');
+  const stopBtn = $('anonAnnStop');
+  const resetBtn = $('anonAnnReset');
+  const fileIn = $('anonAnnFile');
+  const uploadBtn = $('anonAnnUpload');
+
+  playBtn.onclick = async () => {
+    setAnonAnnMsg('');
+    try {
+      const r = await fetch('api/announcement-anon');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const alaw = new Uint8Array(await r.arrayBuffer());
+      if (anonAnnAudio) anonAnnAudio.pause();
+      anonAnnAudio = playAlaw(alaw);
+      anonAnnAudio.onended = () => {
+        stopBtn.style.display = 'none';
+        playBtn.style.display = '';
+      };
+      playBtn.style.display = 'none';
+      stopBtn.style.display = '';
+    } catch (e){
+      setAnonAnnMsg(t('status.ann.upload.error', {msg: e.message || 'network'}), 'var(--err)');
+    }
+  };
+  stopBtn.onclick = () => {
+    if (anonAnnAudio){ anonAnnAudio.pause(); anonAnnAudio.currentTime = 0; }
+    stopBtn.style.display = 'none';
+    playBtn.style.display = '';
+  };
+  fileIn.onchange = () => { uploadBtn.disabled = !fileIn.files.length; };
+  uploadBtn.onclick = async () => {
+    if (!fileIn.files.length) return;
+    const file = fileIn.files[0];
+    uploadBtn.disabled = true;
+    setAnonAnnMsg(t('status.ann.upload.converting'), 'var(--muted)');
+    let alaw;
+    try {
+      alaw = await convertToAlaw(file, ANON_ANN_MAX_SECONDS);
+    } catch (e){
+      setAnonAnnMsg(t('status.ann.upload.error', {msg: e.message}), 'var(--err)');
+      uploadBtn.disabled = false;
+      return;
+    }
+    setAnonAnnMsg(t('status.ann.upload.uploading'), 'var(--muted)');
+    try {
+      const r = await fetch('api/announcement-anon', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/octet-stream'},
+        body: alaw,
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.message || ('HTTP ' + r.status));
+      setAnonAnnMsg(t('status.ann.upload.done', {kb: Math.round(alaw.length / 1024)}), 'var(--ok)');
+      fileIn.value = '';
+      anonAnnMsgTimer = setTimeout(() => setAnonAnnMsg(''), 4000);
+      refreshAll();
+    } catch (e){
+      setAnonAnnMsg(t('status.ann.upload.error', {msg: e.message || 'network'}), 'var(--err)');
+    }
+    uploadBtn.disabled = !fileIn.files.length;
+  };
+  resetBtn.onclick = async () => {
+    if (!confirm(t('status.ann.anon.reset.confirm'))) return;
+    resetBtn.disabled = true;
+    setAnonAnnMsg('');
+    try {
+      const r = await fetch('api/announcement-anon/reset', {method: 'POST'});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      refreshAll();
+    } catch (e){
+      setAnonAnnMsg(t('status.ann.upload.error', {msg: e.message || 'network'}), 'var(--err)');
     }
     resetBtn.disabled = false;
   };
