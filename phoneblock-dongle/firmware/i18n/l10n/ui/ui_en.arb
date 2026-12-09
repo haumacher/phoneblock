@@ -64,6 +64,10 @@
   "status.calls.verdict.name_pattern": "SPAM (Name Pattern)",
   "status.calls.verdict.legitimate": "legitimate",
   "status.calls.verdict.unknown": "unknown",
+  "status.calls.verdict.anonymous": "Suppressed number",
+  "@status.calls.verdict.anonymous": {
+    "description": "Dongle web UI: status.calls.verdict.anonymous"
+  },
   "status.calls.verdict.test": "Test",
   "status.calls.verdict.error": "Error",
   "status.calls.verdict.scope.number": "number",
@@ -287,6 +291,59 @@
   "status.ann.reset.confirm": "Really discard the custom announcement?",
   "status.ann.accept_test": "Accept local test calls",
   "status.ann.accept_test.help": "When enabled, the dongle treats calls to internal Fritz!Box codes (**622, *21#, …) as spam—that is, it plays a message and hangs up. This allows you to test the call process from an internal phone without registering a real number with PhoneBlock.",
+  "status.ann.anon.toggle": "Answer calls with a suppressed number with an announcement",
+  "@status.ann.anon.toggle": {
+    "description": "Dongle web UI: status.ann.anon.toggle"
+  },
+  "status.ann.anon.help": "The dongle answers the call, plays the announcement and hangs up. The call is not reported to the community.",
+  "@status.ann.anon.help": {
+    "description": "Dongle web UI: status.ann.anon.help"
+  },
+  "status.ann.anon.title": "Suppressed-number announcement",
+  "@status.ann.anon.title": {
+    "description": "Dongle web UI: status.ann.anon.title"
+  },
+  "status.ann.anon.play": "Play current announcement",
+  "@status.ann.anon.play": {
+    "description": "Dongle web UI: status.ann.anon.play"
+  },
+  "status.ann.anon.reset.button": "Reset to localized announcement",
+  "@status.ann.anon.reset.button": {
+    "description": "Dongle web UI: status.ann.anon.reset.button"
+  },
+  "status.ann.anon.reset.confirm": "Really discard the custom suppressed-number announcement?",
+  "@status.ann.anon.reset.confirm": {
+    "description": "Dongle web UI: status.ann.anon.reset.confirm"
+  },
+  "status.ann.anon.upload.label": "Upload your own (WAV/MP3/OGG, max. {s} s)",
+  "@status.ann.anon.upload.label": {
+    "description": "Dongle web UI: status.ann.anon.upload.label",
+    "placeholders": {
+      "s": {}
+    }
+  },
+  "status.ann.anon.upload.submit": "Upload",
+  "@status.ann.anon.upload.submit": {
+    "description": "Dongle web UI: status.ann.anon.upload.submit"
+  },
+  "status.ann.anon.current.custom": "Custom announcement ({kb} KB).",
+  "@status.ann.anon.current.custom": {
+    "description": "Dongle web UI: status.ann.anon.current.custom",
+    "placeholders": {
+      "kb": {}
+    }
+  },
+  "status.ann.anon.current.localized": "Localized announcement ({kb} KB).",
+  "@status.ann.anon.current.localized": {
+    "description": "Dongle web UI: status.ann.anon.current.localized",
+    "placeholders": {
+      "kb": {}
+    }
+  },
+  "status.ann.anon.current.none": "No announcement is available.",
+  "@status.ann.anon.current.none": {
+    "description": "Dongle web UI: status.ann.anon.current.none"
+  },
   "status.dialog.mode": "When You Receive Spam Calls",
   "status.dialog.mode.announcement": "Play the announcement and hang up",
   "status.dialog.mode.dialog": "Talking to the caller (dialogue)",

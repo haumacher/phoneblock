@@ -327,6 +327,10 @@
     "description": "Dongle web UI: status.calls.verdict.unknown",
     "x-translated": "5e6b2084"
   },
+  "status.calls.verdict.anonymous": "Unterdrückte Nummer",
+  "@status.calls.verdict.anonymous": {
+    "description": "Dongle web UI: status.calls.verdict.anonymous"
+  },
   "status.calls.verdict.test": "Test",
   "@status.calls.verdict.test": {
     "description": "Urteil eines Testanrufs von einem internen Telefon an den Dongle (z. B. **622).",
@@ -1490,6 +1494,59 @@
   "@status.ann.accept_test.help": {
     "description": "Dongle web UI: status.ann.accept_test.help",
     "x-translated": "c63b291"
+  },
+  "status.ann.anon.toggle": "Anrufe mit unterdrückter Nummer mit einer Ansage beantworten",
+  "@status.ann.anon.toggle": {
+    "description": "Dongle web UI: status.ann.anon.toggle"
+  },
+  "status.ann.anon.help": "Der Dongle nimmt den Anruf an, spielt die Ansage ab und legt auf. Der Anruf wird nicht an die Community gemeldet.",
+  "@status.ann.anon.help": {
+    "description": "Dongle web UI: status.ann.anon.help"
+  },
+  "status.ann.anon.title": "Ansage für unterdrückte Rufnummern",
+  "@status.ann.anon.title": {
+    "description": "Dongle web UI: status.ann.anon.title"
+  },
+  "status.ann.anon.play": "Aktuelle Ansage abspielen",
+  "@status.ann.anon.play": {
+    "description": "Dongle web UI: status.ann.anon.play"
+  },
+  "status.ann.anon.reset.button": "Auf lokalisierte Ansage zurücksetzen",
+  "@status.ann.anon.reset.button": {
+    "description": "Dongle web UI: status.ann.anon.reset.button"
+  },
+  "status.ann.anon.reset.confirm": "Eigene Ansage für unterdrückte Rufnummern wirklich verwerfen?",
+  "@status.ann.anon.reset.confirm": {
+    "description": "Dongle web UI: status.ann.anon.reset.confirm"
+  },
+  "status.ann.anon.upload.label": "Eigene Ansage hochladen (WAV/MP3/OGG, max. {s} s)",
+  "@status.ann.anon.upload.label": {
+    "description": "Dongle web UI: status.ann.anon.upload.label",
+    "placeholders": {
+      "s": {}
+    }
+  },
+  "status.ann.anon.upload.submit": "Hochladen",
+  "@status.ann.anon.upload.submit": {
+    "description": "Dongle web UI: status.ann.anon.upload.submit"
+  },
+  "status.ann.anon.current.custom": "Eigene Ansage ({kb} KB).",
+  "@status.ann.anon.current.custom": {
+    "description": "Dongle web UI: status.ann.anon.current.custom",
+    "placeholders": {
+      "kb": {}
+    }
+  },
+  "status.ann.anon.current.localized": "Lokalisierte Ansage ({kb} KB).",
+  "@status.ann.anon.current.localized": {
+    "description": "Dongle web UI: status.ann.anon.current.localized",
+    "placeholders": {
+      "kb": {}
+    }
+  },
+  "status.ann.anon.current.none": "Keine Ansage verfügbar.",
+  "@status.ann.anon.current.none": {
+    "description": "Dongle web UI: status.ann.anon.current.none"
   },
   "status.dialog.mode": "Bei Spam-Anrufen",
   "@status.dialog.mode": {

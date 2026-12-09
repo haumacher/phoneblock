@@ -26,8 +26,9 @@
 #    (its manifest, or a dialog index it names) are removed — a device that
 #    read the previous manifest a moment ago can still fetch what it names.
 #
-# Sources: i18n/audio/announcement-<lang>.alaw (or .wav/.mp3/.m4a/.flac,
-# converted via ffmpeg; committed) and i18n/audio/dialog/<lang>/<speaker>/
+# Sources: i18n/audio/announcement-<lang>.alaw and
+# announcement-anon-<lang>.alaw (or .wav/.mp3/.m4a/.flac, converted via
+# ffmpeg; committed) and i18n/audio/dialog/<lang>/<speaker>/
 # <phase>-<n>.alaw of every speaker in i18n/audio/dialog/speakers.json, for
 # the codes in i18n/languages.txt. The .alaw clips are not committed:
 # scripts/tts-dialog.py --fetch brings their masters from the CDN and
@@ -63,6 +64,7 @@ NO_CLEANUP=0
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 
+# shellcheck disable=SC1091
 [[ -f "${SCRIPT_DIR}/release.settings" ]] && { set -a; . "${SCRIPT_DIR}/release.settings"; set +a; }
 
 while [[ $# -gt 0 ]]; do
@@ -103,13 +105,13 @@ echo "==> staging ${STAGE}"
 # committed to git so you can hand-record / tune each one. Returns non-zero
 # when a language has no recording yet — that locale then ships text-only.
 get_announcement() {
-    local lang="$1" out_alaw="$2"
-    if [[ -f "${AUDIO_DIR}/announcement-${lang}.alaw" ]]; then
-        cp "${AUDIO_DIR}/announcement-${lang}.alaw" "$out_alaw"; return 0
+    local kind="$1" lang="$2" out_alaw="$3"
+    if [[ -f "${AUDIO_DIR}/${kind}-${lang}.alaw" ]]; then
+        cp "${AUDIO_DIR}/${kind}-${lang}.alaw" "$out_alaw"; return 0
     fi
     local src=""
     for ext in wav mp3 m4a flac; do
-        [[ -f "${AUDIO_DIR}/announcement-${lang}.${ext}" ]] && src="${AUDIO_DIR}/announcement-${lang}.${ext}"
+        [[ -f "${AUDIO_DIR}/${kind}-${lang}.${ext}" ]] && src="${AUDIO_DIR}/${kind}-${lang}.${ext}"
     done
     if [[ -n "$src" ]]; then
         command -v ffmpeg >/dev/null || die "ffmpeg needed to convert ${src}"
@@ -123,15 +125,17 @@ get_announcement() {
 # one per speaker of i18n/audio/dialog/speakers.json whose directory has a
 # complete clip set, raw A-law like the announcement, numbered per phase
 # (<phase>-1.alaw, <phase>-2.alaw, ... — the count is free, the header
-# carries it). Each speaker's set is published in up to two size tiers
+# carries it). Each speaker's set is published in up to three size tiers
 # (main/storage_budget.h; the device takes the largest within its
 # partition's budget), each ONE file dialog-<lang>-<speaker>-<tier>-<sha8>.bin
 # — a single file on the device instead of one per clip, replaced
 # delete-first as a whole (i18n_sync.c) — holding the clip table as a header
 # (format in main/dialog.h), then the clips in phase and clip order:
 #
+#   s  at most STORAGE_DIALOG_TIER_S bytes (640 KB LittleFS with an
+#      anonymous announcement using storage)
 #   m  at most STORAGE_DIALOG_TIER_M bytes (classic ESP32 and ESP32-C3,
-#      640 KB LittleFS)
+#      640 KB LittleFS without an anonymous announcement)
 #   l  every clip (ESP32-S3 with ~9.6 MB LittleFS, the Linux port)
 #
 # Each tier is the longest prefix of one priority order that fits, whole clips
@@ -148,7 +152,8 @@ get_announcement() {
 # names the index {path, sha256, bytes}. Publishes nothing for a locale
 # without the default speaker's clips; a speaker missing a phase or clips
 # (masters not fetched) is left out with a note, except the default, whose
-# incomplete set stops the publish; so does a minimum set over the m tier.
+# incomplete set stops the publish; so does a minimum set over the s tier.
+DIALOG_TIER_S="$(fw_define storage_budget.h STORAGE_DIALOG_TIER_S)"
 DIALOG_TIER_M="$(fw_define storage_budget.h STORAGE_DIALOG_TIER_M)"
 DIALOG_MAX_CLIPS="$(fw_define dialog.h DIALOG_MAX_CLIPS)"
 DIALOG_INDEX_MAX="$(fw_define dialog_manifest.h DIALOG_INDEX_MAX_BYTES)"
@@ -158,7 +163,7 @@ build_dialog() {
     local lang="$1" entry rc=0
     entry="$(python3 -I - "${AUDIO_DIR}/dialog/${lang}" "$lang" "${CHANNEL}" "$SPEAKERS_JSON" \
              "$DIALOG_MAX_CLIPS" "$DIALOG_INDEX_MAX" \
-             "m=${DIALOG_TIER_M}" "l=all" <<'PY'
+             "s=${DIALOG_TIER_S}" "m=${DIALOG_TIER_M}" "l=all" <<'PY'
 import hashlib, json, os, re, struct, sys
 
 src, lang, out_dir, speakers_json = sys.argv[1:5]
@@ -293,26 +298,33 @@ PY
 }
 
 MANIFEST_ASSETS='{}'
+
+publish_announcement() {
+    local kind="$1" manifest_kind="$2" lang="$3"
+    local tmp="${CHANNEL}/.${kind}-${lang}.alaw"
+    if get_announcement "$kind" "$lang" "$tmp"; then
+        local sha rel bytes
+        sha="$(sha256sum "$tmp" | awk '{print $1}')"
+        rel="${kind}-${lang}-${sha:0:8}.alaw"
+        mv "$tmp" "${CHANNEL}/${rel}"
+        bytes="$(stat -c%s "${CHANNEL}/${rel}")"
+        MANIFEST_ASSETS="$(jq -c --arg l "$lang" --arg k "$manifest_kind" --arg p "$rel" --arg s "$sha" \
+            --argjson b "$bytes" '.[$l] = ((.[$l] // {}) + {($k): {path:$p, sha256:$s, bytes:$b}})' \
+            <<< "$MANIFEST_ASSETS")"
+        echo "   ${kind}: ${bytes} B"
+    else
+        echo "   no ${kind} recording"
+    fi
+}
+
 while read -r code _rest; do
     [[ -z "$code" || "$code" == \#* ]] && continue
     if [[ -n "$ONLY_LANGS" && " $ONLY_LANGS " != *" $code "* ]]; then continue; fi
     echo "==> ${code}"
 
-    # Announcement (a locale without one falls back along the firmware's
-    # ui_lang → en → de chain).
-    tmp="${CHANNEL}/.announcement-${code}.alaw"
-    if get_announcement "$code" "$tmp"; then
-        sha="$(sha256sum "$tmp" | awk '{print $1}')"
-        rel="announcement-${code}-${sha:0:8}.alaw"
-        mv "$tmp" "${CHANNEL}/${rel}"
-        bytes="$(stat -c%s "${CHANNEL}/${rel}")"
-        MANIFEST_ASSETS="$(jq -c --arg l "$code" --arg p "$rel" --arg s "$sha" \
-            --argjson b "$bytes" '.[$l] = ((.[$l] // {}) + {announcement: {path:$p, sha256:$s, bytes:$b}})' \
-            <<< "$MANIFEST_ASSETS")"
-        echo "   announcement: ${bytes} B"
-    else
-        echo "   no announcement recording"
-    fi
+    # Missing locales fall back along the firmware's ui_lang → en → de chain.
+    publish_announcement announcement announcement "$code"
+    publish_announcement announcement-anon announcement_anon "$code"
 
     # Dialog clip set in its size tiers (complete sets only).
     build_dialog "$code"
@@ -320,7 +332,13 @@ done < "${SRC_DIR}/languages.txt"
 
 jq -nc --argjson f "$AUDIO_FORMAT" --argjson a "$MANIFEST_ASSETS" \
     '{format:$f, assets:$a}' > "${CHANNEL}/manifest.json"
-echo "==> manifest: $(stat -c%s "${CHANNEL}/manifest.json") B, $(jq '.assets | length' "${CHANNEL}/manifest.json") locales, $(ls "$CHANNEL" | grep -vc '^manifest.json$') files"
+file_count=0
+for file in "$CHANNEL"/*; do
+    [[ -e "$file" ]] || continue
+    [[ "${file##*/}" == "manifest.json" ]] && continue
+    file_count=$((file_count + 1))
+done
+echo "==> manifest: $(stat -c%s "${CHANNEL}/manifest.json") B, $(jq '.assets | length' "${CHANNEL}/manifest.json") locales, ${file_count} files"
 
 # --- Upload ------------------------------------------------------------------
 run() { if [[ $DRY_RUN -eq 1 ]]; then printf '+ %s\n' "$*"; else "$@"; fi; }
@@ -337,7 +355,7 @@ remote_files() {
 }
 # File names a manifest references directly: announcements and dialog indexes.
 manifest_paths() {
-    jq -r '.assets[] | (.announcement.path // empty), (.dialog.path? // empty)' "$1"
+    jq -r '.assets[] | (.announcement.path // empty), (.announcement_anon.path // empty), (.dialog.path? // empty)' "$1"
 }
 # The set files an index names.
 index_paths() {

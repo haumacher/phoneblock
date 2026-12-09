@@ -6,28 +6,23 @@
 #include <stdio.h>
 
 
-// Voice announcement served to answered spam callers as a single G.711
-// A-law stream (8 kHz, mono, no header). No announcement is baked into the
-// firmware (issue #460 — a single German recording does not scale to the
-// UI's languages). The active announcement is resolved at open() time, in
-// order:
-//   1. a custom file the user uploaded through the web UI
-//      (/spiffs/announcement.alaw), else
-//   2. the localized file downloaded from the CDN for the active ui_lang
-//      (/spiffs/announcement-<lang>.alaw, written by i18n_sync.c), else
-//   3. nothing — open() returns an empty source and the caller answers
-//      silently and hangs up. A missing announcement is not fatal: the
-//      dongle's job is to occupy the spam call, not to say anything.
+// Voice announcements served as single G.711 A-law streams (8 kHz, mono,
+// no header). The spam and anonymous slots resolve independently:
+//   1. a custom recording, else
+//   2. the localized file downloaded from the CDN for the active ui_lang, else
+//   3. no audio. Anonymous calls are only answered when their slot has audio.
 //
 // Lifecycle:
 //   - announcement_init() must be called once during boot. It mounts
 //     the storage partition (storage_mount(); formatting it on first boot).
-//   - announcement_open()/read()/close() stream the active announcement
+//   - announcement_open()/read()/close() stream the spam announcement
+//     (announcement_anon_open() selects the separate anonymous slot)
 //     sequentially. The file is read straight from flash, never
 //     loaded into a single heap block (the device has no PSRAM, so a
 //     ~240 KB contiguous malloc fails once the heap is fragmented).
-//   - announcement_write_*() replaces the custom file.
-//   - announcement_reset() deletes the custom file; the next open()
+//   - announcement_write_*() replaces the spam slot's custom file;
+//     announcement_anon_write_*() replaces the anonymous slot.
+//   - announcement_reset() deletes the spam file; the next open()
 //     falls back to the localized download, or to silence.
 
 #define ANNOUNCEMENT_MAX_BYTES (240 * 1024)   // ~30 s at 8 kB/s A-law
@@ -47,11 +42,15 @@ typedef struct {
 } announcement_src_t;
 
 // Open the active announcement for sequential streaming and fill *src.
-// Always returns 0 with a usable source (falls back to the
-// embedded default if no custom file can be opened). src->len == 0 is
+// Always returns 0 with a usable source (falls back to the localized
+// download if no custom file can be opened). src->len == 0 is
 // legal (means: no audio, caller should go straight to BYE).
 // The caller MUST release the handle with announcement_close().
 int         announcement_open(announcement_src_t *src);
+
+// Anonymous-caller announcement, independent from the spam-call slot.
+int         announcement_anon_open(announcement_src_t *src);
+bool        announcement_anon_available(void);
 
 // Build the path of the downloaded announcement for a locale:
 // "/spiffs/announcement-<lang>.alaw". lang must be a config_lang_code_valid()
@@ -59,6 +58,8 @@ int         announcement_open(announcement_src_t *src);
 // convention lives in one place. Size `out` with PB_DATA_PATH_CAP
 // (platform.h); false (`out` not to be used) if the path does not fit.
 bool        announcement_localized_path(char *out, size_t cap, const char *lang);
+bool        announcement_anon_localized_path(char *out, size_t cap,
+                                             const char *lang);
 
 // Read up to max bytes sequentially from src into out. Returns the
 // number of bytes produced (0 at end-of-stream or on read error).
@@ -91,9 +92,20 @@ int         announcement_write_append(const uint8_t *buf, size_t len);
 int         announcement_write_commit(void);
 void        announcement_write_abort(void);
 
-// Discard any user-provided announcement; the next get() returns the
-// embedded default.
+// Discard any user-provided announcement; the next open() returns the
+// localized download, or no audio until one is available.
 int         announcement_reset(void);
+
+int         announcement_anon_write_begin(size_t total_bytes);
+int         announcement_anon_write_append(const uint8_t *buf, size_t len);
+int         announcement_anon_write_commit(void);
+void        announcement_anon_write_abort(void);
+int         announcement_anon_reset(void);
+bool        announcement_anon_is_custom(void);
+const char *announcement_anon_source(void);
+size_t      announcement_anon_length(void);
+// Remove the downloaded anonymous announcement when the feature is disabled.
+void        announcement_anon_remove_localized(void);
 
 // True if a user-uploaded custom announcement is present. For the
 // dashboard (distinguishes a hand-uploaded file from a localized download).

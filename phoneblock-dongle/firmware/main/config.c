@@ -59,6 +59,7 @@ static const char *NS   = "phoneblock";
 #define K_FB_PB_NAME    "fb_pb_name"
 #define K_SYNC_ENABLED  "sync_enabled"
 #define K_LOG_KNOWN     "log_known_calls"
+#define K_ANON_ANNOUNCE "anon_announce"
 #define K_LOG_INFO      "log_info"
 #define K_LED_QUIET     "led_quiet"
 #define K_LCD_FLIP      "lcd_flip"
@@ -174,6 +175,7 @@ typedef struct {
     char fb_pb_name[64];     // its name, for display only
     char sync_enabled[4];    // "1" | "0" (or empty = default off)
     char log_known[4];       // "1" | "0" (or empty = default on)
+    char anon_announce[4];   // "1" | "0" (or empty = default off)
     char log_info[4];        // "1" = also mirror INFO lines to the log panel (default off)
     char led_quiet[4];       // "1" = LED dark when READY (default off = solid on)
     char lcd_flip[4];        // "1" = display rotated 180° (default off)
@@ -405,6 +407,7 @@ static void load_values(void)
         s_config.fb_pb_name[0]    = '\0';
         s_config.sync_enabled[0]  = '\0';
         s_config.log_known[0]     = '\0';
+        s_config.anon_announce[0] = '\0';
         s_config.log_info[0]      = '\0';
         s_config.led_quiet[0]     = '\0';
         s_config.lcd_flip[0]      = '\0';
@@ -495,6 +498,8 @@ static void load_values(void)
              s_config.sync_enabled, sizeof(s_config.sync_enabled));
     load_str(h, K_LOG_KNOWN, "",
              s_config.log_known, sizeof(s_config.log_known));
+    load_str(h, K_ANON_ANNOUNCE, "",
+             s_config.anon_announce, sizeof(s_config.anon_announce));
     load_str(h, K_LOG_INFO, "",
              s_config.log_info, sizeof(s_config.log_info));
     load_str(h, K_LED_QUIET, "",
@@ -618,6 +623,10 @@ bool        config_log_known_calls(void)
     // Default on (empty / unrecognised → log) so new users see every
     // call the dongle handled. Only an explicit "0" disables listing.
     return s_config.log_known[0] != '0';
+}
+bool        config_anon_announce(void)
+{
+    return s_config.anon_announce[0] == '1';
 }
 bool        config_log_info(void)
 {
@@ -1052,6 +1061,8 @@ int config_update(const config_update_t *u)
                                         s_config.sync_enabled, sizeof(s_config.sync_enabled));
     if (err == PB_KV_OK) err = set_str_if(h, K_LOG_KNOWN, u->log_known_calls,
                                         s_config.log_known, sizeof(s_config.log_known));
+    if (err == PB_KV_OK) err = set_str_if(h, K_ANON_ANNOUNCE, u->anon_announce,
+                                        s_config.anon_announce, sizeof(s_config.anon_announce));
     if (err == PB_KV_OK) err = set_str_if(h, K_LOG_INFO, u->log_info,
                                         s_config.log_info, sizeof(s_config.log_info));
     if (err == PB_KV_OK) err = set_str_if(h, K_LED_QUIET, u->led_quiet,

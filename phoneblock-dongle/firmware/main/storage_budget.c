@@ -63,11 +63,13 @@ bool storage_budget_lfs_asset_fits(const storage_lfs_geometry_t *g,
 #define LFS_ROOT_BLOCKS 2u
 
 uint64_t storage_budget_lfs_dialog_room(const storage_lfs_geometry_t *g,
-                                        uint64_t total)
+                                        uint64_t total,
+                                        uint64_t anonymous_announcement_bytes)
 {
     static const uint32_t peers[] = STORAGE_LFS_DIALOG_PEERS;
     uint64_t used = LFS_ROOT_BLOCKS
                     + storage_budget_lfs_file_blocks(g, STORAGE_LFS_DIALOG_COMMUNITY);
+    used += storage_budget_lfs_file_blocks(g, anonymous_announcement_bytes);
     uint64_t largest = 0;
     for (unsigned i = 0; i < sizeof(peers) / sizeof(peers[0]); i++) {
         uint64_t n = storage_budget_lfs_file_blocks(g, peers[i]);
@@ -80,10 +82,13 @@ uint64_t storage_budget_lfs_dialog_room(const storage_lfs_geometry_t *g,
 }
 
 uint64_t storage_budget_lfs_dialog(const storage_lfs_geometry_t *g,
-                                   uint64_t total)
+                                   uint64_t total,
+                                   uint64_t anonymous_announcement_bytes)
 {
-    uint64_t room = storage_budget_lfs_dialog_room(g, total);
+    uint64_t room = storage_budget_lfs_dialog_room(g, total,
+                                                   anonymous_announcement_bytes);
     if (room >= STORAGE_DIALOG_PLAIN_FS_MAX) return STORAGE_DIALOG_PLAIN_FS_MAX;
     if (room >= STORAGE_DIALOG_TIER_M) return STORAGE_DIALOG_TIER_M;
+    if (room >= STORAGE_DIALOG_TIER_S) return STORAGE_DIALOG_TIER_S;
     return 0;
 }

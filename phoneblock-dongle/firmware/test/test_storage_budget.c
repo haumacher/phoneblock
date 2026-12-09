@@ -135,9 +135,9 @@ static void test_partitions(void)
     CHECK_EQ(PART_CLASSIC, K640_TOTAL, "partitions.csv storage");
     CHECK_EQ(PART_C3, K640_TOTAL, "partitions-c3.csv storage");
     CHECK_EQ(PART_S3, S3_TOTAL, "partitions-16mb.csv storage");
-    CHECK_EQ(storage_budget_lfs_dialog(&L, PART_CLASSIC), STORAGE_DIALOG_TIER_M,
+    CHECK_EQ(storage_budget_lfs_dialog(&L, PART_CLASSIC, 0), STORAGE_DIALOG_TIER_M,
              "classic ESP32: M");
-    CHECK_EQ(storage_budget_lfs_dialog(&L, PART_S3), STORAGE_DIALOG_PLAIN_FS_MAX,
+    CHECK_EQ(storage_budget_lfs_dialog(&L, PART_S3, 0), STORAGE_DIALOG_PLAIN_FS_MAX,
              "S3: the L ceiling");
 }
 
@@ -152,23 +152,27 @@ static void test_dialog(void)
     // 640 KB: 160 - 8 reserve - 2 root - 33 community - (14 + 1 + 1 + 3 + 3)
     // packs, list, index, call list - 14 (a pack update's second copy) = 81
     // blocks for the set (84 before the call list, #589).
-    CHECK_EQ(storage_budget_lfs_dialog_room(&L, K640_TOTAL), 331144, "640 KB room for the set");
-    CHECK(STORAGE_DIALOG_TIER_M <= storage_budget_lfs_dialog_room(&L, K640_TOTAL) &&
-          STORAGE_DIALOG_TIER_M + 16 * 1024 > storage_budget_lfs_dialog_room(&L, K640_TOTAL) &&
+    CHECK_EQ(storage_budget_lfs_dialog_room(&L, K640_TOTAL, 0), 331144, "640 KB room for the set");
+    CHECK(STORAGE_DIALOG_TIER_M <= storage_budget_lfs_dialog_room(&L, K640_TOTAL, 0) &&
+          STORAGE_DIALOG_TIER_M + 16 * 1024 > storage_budget_lfs_dialog_room(&L, K640_TOTAL, 0) &&
           STORAGE_DIALOG_TIER_M % (16 * 1024) == 0,
           "M is the 640 KB room rounded down to 16 KiB");
-    CHECK_EQ(storage_budget_lfs_dialog(&L, K640_TOTAL), STORAGE_DIALOG_TIER_M,
+    CHECK_EQ(storage_budget_lfs_dialog(&L, K640_TOTAL, 0), STORAGE_DIALOG_TIER_M,
              "classic ESP32 and C3 take M");
-    CHECK_EQ(storage_budget_lfs_dialog(&L, S3_TOTAL), STORAGE_DIALOG_PLAIN_FS_MAX,
+    CHECK_EQ(storage_budget_lfs_dialog(&L, S3_TOTAL, 0), STORAGE_DIALOG_PLAIN_FS_MAX,
              "S3 takes the L ceiling");
-    CHECK_EQ(storage_budget_lfs_dialog(&L, 64 * 4096), 0, "too small for M: no tier");
-    CHECK_EQ(storage_budget_lfs_dialog(&L, 0), 0, "nothing known: no tier");
+    CHECK_EQ(storage_budget_lfs_dialog(&L, 64 * 4096, 0), 0, "too small for M: no tier");
+    CHECK_EQ(storage_budget_lfs_dialog(&L, 0, 0), 0, "nothing known: no tier");
+    CHECK_EQ(storage_budget_lfs_dialog(&L, K640_TOTAL, 80 * 1024),
+             STORAGE_DIALOG_TIER_S, "640 KB plus an 80 KB anonymous announcement takes S");
+    CHECK_EQ(storage_budget_lfs_dialog(&L, K640_TOTAL, 240 * 1024), 0,
+             "a maximum-size anonymous announcement leaves no dialog tier");
 
     // The budget never shrinks as the partition grows.
     uint64_t prev = 0;
     bool monotonic = true;
     for (uint64_t t = 0; t < 16ull * 1024 * 1024; t += 4096) {
-        uint64_t b = storage_budget_lfs_dialog(&L, t);
+        uint64_t b = storage_budget_lfs_dialog(&L, t, 0);
         if (b < prev) monotonic = false;
         prev = b;
     }

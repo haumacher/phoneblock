@@ -29,10 +29,16 @@ static const char *TAG = "announcement";
 #define SPIFFS_TEMP       "/spiffs/announcement.alaw.tmp"
 // Downloaded, per-locale announcement: "/spiffs/announcement-<lang>.alaw".
 #define SPIFFS_LOCALIZED_PREFIX "/spiffs/announcement-"
+#define SPIFFS_ANON_FILE       "/spiffs/announcement-anon.alaw"
+#define SPIFFS_ANON_TEMP       "/spiffs/announcement-anon.alaw.tmp"
+#define SPIFFS_ANON_LOCALIZED_PREFIX "/spiffs/announcement-anon-"
 #else
 #define SPIFFS_FILE       PHONEBLOCK_DATA_DIR "/announcement.alaw"
 #define SPIFFS_TEMP       PHONEBLOCK_DATA_DIR "/announcement.alaw.tmp"
 #define SPIFFS_LOCALIZED_PREFIX PHONEBLOCK_DATA_DIR "/announcement-"
+#define SPIFFS_ANON_FILE       PHONEBLOCK_DATA_DIR "/announcement-anon.alaw"
+#define SPIFFS_ANON_TEMP       PHONEBLOCK_DATA_DIR "/announcement-anon.alaw.tmp"
+#define SPIFFS_ANON_LOCALIZED_PREFIX PHONEBLOCK_DATA_DIR "/announcement-anon-"
 #endif
 #define SPIFFS_LOCALIZED_SUFFIX ".alaw"
 
@@ -41,51 +47,64 @@ static bool     s_storage_ready = false;
 // the storage partition (and re-warning about a bad size) on every
 // /api/status poll.
 // Cleared whenever a new file is written or the current one is reset.
-static bool     s_no_custom       = false;
+static bool     s_no_custom[2]    = { false, false };
 
 // Streaming-write session state (see announcement_write_begin).
 static FILE    *s_write_file     = NULL;
 static size_t   s_write_total    = 0;
 static size_t   s_write_got      = 0;
+static bool     s_write_anon     = false;
 
 // Drop the "no custom file" latch so the next open()/stat() re-checks
 // SPIFFS. Called after a write or reset changes what's on flash.
-static void forget_custom_state(void)
+static void forget_custom_state(bool anon)
 {
-    s_no_custom = false;
+    s_no_custom[anon ? 1 : 0] = false;
 }
 
 // Size of a valid custom SPIFFS announcement, or -1 if there is none
 // (not mounted, missing, empty, or over the cap). stat()-only — never
 // touches the heap — so the dashboard can poll it freely. Latches the
 // "no custom" result so repeated polls don't re-stat or re-warn.
-static long custom_size(void)
+static long custom_size(bool anon)
 {
     if (!s_storage_ready) return -1;
-    if (s_no_custom)       return -1;
+    if (s_no_custom[anon ? 1 : 0]) return -1;
 
+    const char *path = anon ? SPIFFS_ANON_FILE : SPIFFS_FILE;
     struct stat st;
-    if (stat(SPIFFS_FILE, &st) != 0) {
-        s_no_custom = true;
+    if (stat(path, &st) != 0) {
+        s_no_custom[anon ? 1 : 0] = true;
         return -1;
     }
     if (st.st_size <= 0 || (size_t)st.st_size > ANNOUNCEMENT_MAX_BYTES) {
         pb_log_warn(TAG, "SPIFFS file has invalid size %ld, ignoring",
                  (long)st.st_size);
-        s_no_custom = true;
+        s_no_custom[anon ? 1 : 0] = true;
         return -1;
     }
     return (long)st.st_size;
 }
 
-bool announcement_localized_path(char *out, size_t cap, const char *lang)
+static bool localized_path(bool anon, char *out, size_t cap, const char *lang)
 {
+    const char *prefix = anon ? SPIFFS_ANON_LOCALIZED_PREFIX
+                              : SPIFFS_LOCALIZED_PREFIX;
     // lang comes from config_ui_lang(), which only ever returns a
     // config_lang_code_valid() string — no separators or "..", so this
     // cannot escape the data directory.
-    int n = snprintf(out, cap, "%s%s%s",
-                     SPIFFS_LOCALIZED_PREFIX, lang, SPIFFS_LOCALIZED_SUFFIX);
+    int n = snprintf(out, cap, "%s%s%s", prefix, lang, SPIFFS_LOCALIZED_SUFFIX);
     return n >= 0 && (size_t)n < cap;
+}
+
+bool announcement_localized_path(char *out, size_t cap, const char *lang)
+{
+    return localized_path(false, out, cap, lang);
+}
+
+bool announcement_anon_localized_path(char *out, size_t cap, const char *lang)
+{
+    return localized_path(true, out, cap, lang);
 }
 
 // Size of the single downloaded announcement for the active ui_lang, or -1 if
@@ -95,12 +114,12 @@ bool announcement_localized_path(char *out, size_t cap, const char *lang)
 // just reads that one file. stat()-only, like custom_size(); not latched — a
 // missing file is the normal (not warned) case and it changes on locale
 // switch / download.
-static long localized_size(void)
+static long localized_size(bool anon)
 {
     if (!s_storage_ready) return -1;
     // A path that does not fit: no localized file (i18n_sync WARNs).
     char path[PB_DATA_PATH_CAP];
-    if (!announcement_localized_path(path, sizeof(path), config_ui_lang())) return -1;
+    if (!localized_path(anon, path, sizeof(path), config_ui_lang())) return -1;
     struct stat st;
     if (stat(path, &st) != 0) return -1;
     if (st.st_size <= 0 || (size_t)st.st_size > ANNOUNCEMENT_MAX_BYTES) return -1;
@@ -121,6 +140,7 @@ int announcement_init(void)
     // rename(). Drop any leftover temp so it doesn't waste a slot —
     // the current code writes the live file in place (see write_begin).
     unlink(SPIFFS_TEMP);
+    unlink(SPIFFS_ANON_TEMP);
     return PB_OK;
 #else
     if (mkdir(PHONEBLOCK_DATA_DIR, 0750) != 0 && errno != EEXIST) {
@@ -132,7 +152,7 @@ int announcement_init(void)
 #endif
 }
 
-int announcement_open(announcement_src_t *src)
+static int open_slot(bool anon, announcement_src_t *src)
 {
     if (!src) return PB_ERR_INVALID_ARG;
     src->file = NULL;
@@ -144,13 +164,13 @@ int announcement_open(announcement_src_t *src)
     // localized file for the active locale > nothing (empty source → silent
     // pickup). The download-time ui_lang → en → de fallback lives in
     // i18n_sync.c, so there is only one file to consider here.
-    const char *path = SPIFFS_FILE;
+    const char *path = anon ? SPIFFS_ANON_FILE : SPIFFS_FILE;
     char lpath[PB_DATA_PATH_CAP];
-    long sz = custom_size();
+    long sz = custom_size(anon);
     if (sz <= 0) {
-        long lsz = localized_size();   // > 0 only if the path fits
+        long lsz = localized_size(anon);   // > 0 only if the path fits
         if (lsz > 0) {
-            announcement_localized_path(lpath, sizeof(lpath), config_ui_lang());
+            localized_path(anon, lpath, sizeof(lpath), config_ui_lang());
             path = lpath;
             sz   = lsz;
         }
@@ -171,6 +191,16 @@ int announcement_open(announcement_src_t *src)
     }
     src->len = 0;   // no audio available (see announcement.h)
     return PB_OK;
+}
+
+int announcement_open(announcement_src_t *src)
+{
+    return open_slot(false, src);
+}
+
+int announcement_anon_open(announcement_src_t *src)
+{
+    return open_slot(true, src);
 }
 
 size_t announcement_read(announcement_src_t *src, uint8_t *out, size_t max)
@@ -200,12 +230,13 @@ void announcement_close(announcement_src_t *src)
 // The user's recording is gone (failed upload, reset): the localized
 // announcement, which i18n_sync does not keep alongside a recording, has to
 // be fetched again — until then calls are answered silently.
-static void lost_custom(void)
+static void lost_custom(bool anon)
 {
+    (void)anon;
     i18n_sync_trigger_now();
 }
 
-int announcement_write_begin(size_t total_bytes)
+static int write_begin(bool anon, size_t total_bytes)
 {
     if (!s_storage_ready) return PB_FAIL;
     if (s_write_file)      return PB_FAIL;
@@ -221,7 +252,7 @@ int announcement_write_begin(size_t total_bytes)
     // default (issue #359). Losing the announcement if a write is
     // interrupted is acceptable here: the default takes over until the
     // user re-uploads.
-    forget_custom_state();
+    forget_custom_state(anon);
 
     // The recording supersedes the localized announcement (see open()), and
     // i18n_sync does not keep that one while a custom file exists. Drop it
@@ -229,12 +260,14 @@ int announcement_write_begin(size_t total_bytes)
     // back (lost_custom()). Then claim the room on the shared partition —
     // the user's own file has precedence over the community blocklist cache.
     char lpath[PB_DATA_PATH_CAP];
-    if (announcement_localized_path(lpath, sizeof(lpath), config_ui_lang())) unlink(lpath);
-    storage_make_room(total_bytes, SPIFFS_FILE);
+    if (localized_path(anon, lpath, sizeof(lpath), config_ui_lang())) unlink(lpath);
+    const char *path = anon ? SPIFFS_ANON_FILE : SPIFFS_FILE;
+    storage_make_room(total_bytes, path);
 
-    s_write_file = fopen(SPIFFS_FILE, "wb");
+    s_write_file = fopen(path, "wb");
     if (!s_write_file) {
-        pb_log_err(TAG, "fopen(%s): %s", SPIFFS_FILE, strerror(errno));
+        pb_log_err(TAG, "fopen(%s): %s", path, strerror(errno));
+        lost_custom(anon);
         return PB_FAIL;
     }
     // Crank the stdio buffer up: the filesystem pays per write call, not
@@ -244,12 +277,23 @@ int announcement_write_begin(size_t total_bytes)
     setvbuf(s_write_file, s_write_bufio, _IOFBF, sizeof(s_write_bufio));
     s_write_total = total_bytes;
     s_write_got   = 0;
+    s_write_anon  = anon;
     return PB_OK;
 }
 
-int announcement_write_append(const uint8_t *buf, size_t len)
+int announcement_write_begin(size_t total_bytes)
 {
-    if (!s_write_file) return PB_FAIL;
+    return write_begin(false, total_bytes);
+}
+
+int announcement_anon_write_begin(size_t total_bytes)
+{
+    return write_begin(true, total_bytes);
+}
+
+static int write_append(bool anon, const uint8_t *buf, size_t len)
+{
+    if (!s_write_file || s_write_anon != anon) return PB_FAIL;
     if (!buf || len == 0) return PB_ERR_INVALID_ARG;
     if (s_write_got + len > s_write_total) return PB_ERR_INVALID_SIZE;
     size_t w = fwrite(buf, 1, len, s_write_file);
@@ -261,71 +305,157 @@ int announcement_write_append(const uint8_t *buf, size_t len)
     return PB_OK;
 }
 
-int announcement_write_commit(void)
+int announcement_write_append(const uint8_t *buf, size_t len)
 {
-    if (!s_write_file) return PB_FAIL;
+    return write_append(false, buf, len);
+}
+
+int announcement_anon_write_append(const uint8_t *buf, size_t len)
+{
+    return write_append(true, buf, len);
+}
+
+static int write_commit(bool anon)
+{
+    if (!s_write_file || s_write_anon != anon) return PB_FAIL;
     fclose(s_write_file);
     s_write_file = NULL;
     if (s_write_got != s_write_total) {
         pb_log_err(TAG, "commit: got %u of expected %u",
                  (unsigned)s_write_got, (unsigned)s_write_total);
-        // Drop the partially written live file → fall back to default.
-        unlink(SPIFFS_FILE);
-        forget_custom_state();
+        // Drop the partial live file → fall back to the localized file or silence.
+        unlink(anon ? SPIFFS_ANON_FILE : SPIFFS_FILE);
+        forget_custom_state(anon);
         s_write_got = s_write_total = 0;
-        lost_custom();
+        lost_custom(anon);
         return PB_ERR_INVALID_SIZE;
     }
     size_t stored = s_write_got;
     s_write_got = s_write_total = 0;
-    forget_custom_state();
+    forget_custom_state(anon);
     pb_log_info(TAG, "stored custom announcement: %u bytes", (unsigned)stored);
     return PB_OK;
 }
 
-void announcement_write_abort(void)
+int announcement_write_commit(void)
 {
-    if (s_write_file) {
+    return write_commit(false);
+}
+
+int announcement_anon_write_commit(void)
+{
+    return write_commit(true);
+}
+
+static void write_abort(bool anon)
+{
+    if (s_write_file && s_write_anon == anon) {
         fclose(s_write_file);
         s_write_file = NULL;
     }
     // The aborted write was going straight into the live file, so it is
-    // now partial — discard it and fall back to the embedded default.
-    unlink(SPIFFS_FILE);
-    forget_custom_state();
+    // now partial — discard it and fall back to the localized file or silence.
+    unlink(anon ? SPIFFS_ANON_FILE : SPIFFS_FILE);
+    forget_custom_state(anon);
     s_write_got = s_write_total = 0;
-    lost_custom();
+    lost_custom(anon);
+}
+
+void announcement_write_abort(void)
+{
+    write_abort(false);
+}
+
+void announcement_anon_write_abort(void)
+{
+    write_abort(true);
+}
+
+static int reset_slot(bool anon)
+{
+    if (!s_storage_ready) return PB_FAIL;
+    const char *path = anon ? SPIFFS_ANON_FILE : SPIFFS_FILE;
+    const char *temp = anon ? SPIFFS_ANON_TEMP : SPIFFS_TEMP;
+    int result = PB_OK;
+    if (unlink(path) != 0 && errno != ENOENT) {
+        pb_log_warn(TAG, "unlink(%s): %s", path, strerror(errno));
+        result = PB_FAIL;
+    }
+    unlink(temp);  // best-effort cleanup of any stale temp
+    forget_custom_state(anon);
+    lost_custom(anon);
+    pb_log_info(TAG, "%s announcement reset (localized/silent takes over)",
+                anon ? "anonymous" : "spam");
+    return result;
 }
 
 int announcement_reset(void)
 {
-    if (!s_storage_ready) return PB_FAIL;
-    if (unlink(SPIFFS_FILE) != 0 && errno != ENOENT) {
-        pb_log_warn(TAG, "unlink(%s): %s", SPIFFS_FILE, strerror(errno));
-    }
-    unlink(SPIFFS_TEMP);  // best-effort cleanup of any stale temp
-    forget_custom_state();
-    lost_custom();
-    pb_log_info(TAG, "custom announcement reset (localized/silent takes over)");
-    return PB_OK;
+    return reset_slot(false);
+}
+
+int announcement_anon_reset(void)
+{
+    return reset_slot(true);
 }
 
 bool announcement_is_custom(void)
 {
-    return custom_size() > 0;
+    return custom_size(false) > 0;
 }
 
 const char *announcement_source(void)
 {
-    if (custom_size() > 0)    return "custom";
-    if (localized_size() > 0) return "localized";
+    if (custom_size(false) > 0)    return "custom";
+    if (localized_size(false) > 0) return "localized";
     return "none";
 }
 
 size_t announcement_length(void)
 {
-    long sz = custom_size();
+    long sz = custom_size(false);
     if (sz > 0) return (size_t)sz;
-    sz = localized_size();
+    sz = localized_size(false);
     return sz > 0 ? (size_t)sz : 0;
+}
+
+bool announcement_anon_is_custom(void)
+{
+    return custom_size(true) > 0;
+}
+
+const char *announcement_anon_source(void)
+{
+    if (custom_size(true) > 0)    return "custom";
+    if (localized_size(true) > 0) return "localized";
+    return "none";
+}
+
+size_t announcement_anon_length(void)
+{
+    long sz = custom_size(true);
+    if (sz > 0) return (size_t)sz;
+    sz = localized_size(true);
+    return sz > 0 ? (size_t)sz : 0;
+}
+
+bool announcement_anon_available(void)
+{
+    return announcement_anon_length() > 0;
+}
+
+void announcement_anon_remove_localized(void)
+{
+    char path[PB_DATA_PATH_CAP];
+    if (!localized_path(true, path, sizeof(path), config_ui_lang())) {
+        pb_log_warn(TAG,
+                    "anonymous announcement path too long; cannot remove "
+                    "localized file");
+        return;
+    }
+    if (unlink(path) == 0) {
+        pb_log_info(TAG, "localized anonymous announcement removed");
+    } else if (errno != ENOENT) {
+        pb_log_warn(TAG, "unlink(%s): %s", path, strerror(errno));
+    }
 }

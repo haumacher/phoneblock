@@ -1705,6 +1705,34 @@ function renderStatus(){
     + '  </label>'
     + '</p>'
     + '<p class="help">' + esc(t('status.dialog.help')) + '</p>'
+    + '<p class="opt">'
+    + '  <label class="check">'
+    + '    <input id="anonAnnounce" type="checkbox">'
+    + '    <span>' + esc(t('status.ann.anon.toggle')) + '</span>'
+    + '  </label>'
+    + '</p>'
+    + '<p class="help">' + esc(t('status.ann.anon.help')) + '</p>'
+    + '<div id="annAnonymous">'
+    + '<p class="list-title">' + esc(t('status.ann.anon.title')) + '</p>'
+    + '<p id="anonAnnCurrent" class="muted"></p>'
+    + '<p class="actions">'
+    + '  <button id="anonAnnPlay" class="btn-ghost btn-sm">'
+    +   esc(t('status.ann.anon.play')) + '</button>'
+    + '  <button id="anonAnnStop" class="btn-ghost btn-sm" style="display:none">'
+    +   esc(t('status.ann.stop')) + '</button>'
+    + '  <button id="anonAnnReset" class="btn-ghost btn-sm" style="display:none">'
+    +   esc(t('status.ann.anon.reset.button')) + '</button>'
+    + '</p>'
+    + '<label>'
+    +   esc(t('status.ann.anon.upload.label', {s: 30}))
+    +   '<input id="anonAnnFile" type="file" accept="audio/*">'
+    + '</label>'
+    + '<p class="actions">'
+    + '  <button id="anonAnnUpload" class="btn-primary btn-sm" disabled>'
+    +   esc(t('status.ann.anon.upload.submit')) + '</button>'
+    + '  <span id="anonAnnMsg" class="muted after"></span>'
+    + '</p>'
+    + '</div>'
     // The announcement itself: only in announcement mode (dialog mode keeps
     // no announcement, #429).
     + '<div id="annAnnouncement">'
@@ -2543,6 +2571,37 @@ async function refreshAll(){
   $('annReset').style.display = ann.custom ? '' : 'none';
   if (!$('annPlay').onclick)  wireAnnouncement();
 
+  $('anonAnnCurrent').textContent = ann.anon_custom
+    ? t('status.ann.anon.current.custom', {kb: Math.round(ann.anon_bytes / 1024)})
+    : ann.anon_source === 'localized'
+      ? t('status.ann.anon.current.localized', {kb: Math.round(ann.anon_bytes / 1024)})
+      : t('status.ann.anon.current.none');
+  $('anonAnnReset').style.display = ann.anon_custom ? '' : 'none';
+  const anonAnnounce = $('anonAnnounce');
+  anonAnnounce.checked = ann.anon_announce === true;
+  if (!anonAnnounce.onchange){
+    anonAnnounce.onchange = async () => {
+      const want = anonAnnounce.checked;
+      anonAnnounce.disabled = true;
+      const body = new URLSearchParams({anon_announce: want ? '1' : '0'});
+      try {
+        const r = await fetch('api/config', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+          body: body.toString(),
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        refreshAll();
+      } catch (e){
+        anonAnnounce.checked = !want;
+        setAnonAnnMsg(t('status.ann.upload.error', {msg: e.message || 'network'}), 'var(--err)');
+        anonAnnMsgTimer = setTimeout(() => setAnonAnnMsg(''), 4000);
+      }
+      anonAnnounce.disabled = false;
+    };
+  }
+  if (!$('anonAnnPlay').onclick) wireAnonymousAnnouncement();
+
   // Accept-test-calls toggle: wired here rather than in
   // wireAnnouncement() because the persisted device flag flows
   // through the polled /api/status payload, not the announcement
@@ -2964,6 +3023,7 @@ async function refreshAll(){
       case 'spam_list': return t('status.calls.verdict.spam_list', {scope});
       case 'name_pattern': return t('status.calls.verdict.name_pattern');
       case 'test':       return t('status.calls.verdict.test');
+      case 'anonymous':  return t('status.calls.verdict.anonymous');
       case 'spam':
         // A verdict without counts — show plain "SPAM".
         return (c.direct_votes || c.range_votes)
@@ -2981,7 +3041,7 @@ async function refreshAll(){
   const verdictClass = (a) => {
     switch (a) {
       case 'spam': case 'spam_list': case 'blacklist':
-      case 'name_pattern': return 'SPAM';
+      case 'name_pattern': case 'anonymous': return 'SPAM';
       case 'suspect':    return 'SUSPECT';
       case 'legitimate': return 'LEGITIMATE';
       case 'error':      return 'ERROR';
@@ -3002,7 +3062,7 @@ async function refreshAll(){
   //   SPAM by name pattern: the name comes from a phonebook, so the rescue is
   //     the whitelist (a personal whitelist entry beats the pattern).
   //   legitimate / test: nothing to do.
-  const SPAM_STATES = ['spam', 'spam_list', 'blacklist', 'name_pattern'];
+  const SPAM_STATES = ['spam', 'spam_list', 'blacklist', 'name_pattern', 'anonymous'];
   const OPEN_STATES = ['unknown', 'suspect', 'error'];
   const rowActions = (c) => {
     if (!PLAIN_NUMBER.test(c.number || '')) return {};
@@ -4996,6 +5056,92 @@ function wireAnnouncement(){
       refreshAll();
     } catch (e){
       setAnnMsg(t('status.ann.upload.error', {msg: e.message || 'network'}), 'var(--err)');
+    }
+    resetBtn.disabled = false;
+  };
+}
+
+let anonAnnAudio = null;
+let anonAnnMsgTimer = null;
+function setAnonAnnMsg(text, color){
+  const el = $('anonAnnMsg');
+  if (anonAnnMsgTimer){ clearTimeout(anonAnnMsgTimer); anonAnnMsgTimer = null; }
+  el.textContent = text || '';
+  el.style.color = color || 'var(--muted)';
+}
+
+function wireAnonymousAnnouncement(){
+  const playBtn = $('anonAnnPlay');
+  const stopBtn = $('anonAnnStop');
+  const resetBtn = $('anonAnnReset');
+  const fileIn = $('anonAnnFile');
+  const uploadBtn = $('anonAnnUpload');
+
+  playBtn.onclick = async () => {
+    setAnonAnnMsg('');
+    try {
+      const r = await fetch('api/announcement-anon');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const alaw = new Uint8Array(await r.arrayBuffer());
+      if (anonAnnAudio) anonAnnAudio.pause();
+      anonAnnAudio = playAlaw(alaw);
+      anonAnnAudio.onended = () => {
+        stopBtn.style.display = 'none';
+        playBtn.style.display = '';
+      };
+      playBtn.style.display = 'none';
+      stopBtn.style.display = '';
+    } catch (e){
+      setAnonAnnMsg(t('status.ann.upload.error', {msg: e.message || 'network'}), 'var(--err)');
+    }
+  };
+  stopBtn.onclick = () => {
+    if (anonAnnAudio){ anonAnnAudio.pause(); anonAnnAudio.currentTime = 0; }
+    stopBtn.style.display = 'none';
+    playBtn.style.display = '';
+  };
+  fileIn.onchange = () => { uploadBtn.disabled = !fileIn.files.length; };
+  uploadBtn.onclick = async () => {
+    if (!fileIn.files.length) return;
+    const file = fileIn.files[0];
+    uploadBtn.disabled = true;
+    setAnonAnnMsg(t('status.ann.upload.converting'), 'var(--muted)');
+    let alaw;
+    try {
+      alaw = await convertToAlaw(file);
+    } catch (e){
+      setAnonAnnMsg(t('status.ann.upload.error', {msg: e.message}), 'var(--err)');
+      uploadBtn.disabled = false;
+      return;
+    }
+    setAnonAnnMsg(t('status.ann.upload.uploading'), 'var(--muted)');
+    try {
+      const r = await fetch('api/announcement-anon', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/octet-stream'},
+        body: alaw,
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.message || ('HTTP ' + r.status));
+      setAnonAnnMsg(t('status.ann.upload.done', {kb: Math.round(alaw.length / 1024)}), 'var(--ok)');
+      fileIn.value = '';
+      anonAnnMsgTimer = setTimeout(() => setAnonAnnMsg(''), 4000);
+      refreshAll();
+    } catch (e){
+      setAnonAnnMsg(t('status.ann.upload.error', {msg: e.message || 'network'}), 'var(--err)');
+    }
+    uploadBtn.disabled = !fileIn.files.length;
+  };
+  resetBtn.onclick = async () => {
+    if (!confirm(t('status.ann.anon.reset.confirm'))) return;
+    resetBtn.disabled = true;
+    setAnonAnnMsg('');
+    try {
+      const r = await fetch('api/announcement-anon/reset', {method: 'POST'});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      refreshAll();
+    } catch (e){
+      setAnonAnnMsg(t('status.ann.upload.error', {msg: e.message || 'network'}), 'var(--err)');
     }
     resetBtn.disabled = false;
   };

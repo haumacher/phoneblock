@@ -97,6 +97,12 @@ void parse_uri(const char *hdr_val, int val_len, char *out, int cap);
 // Returns the length written (0 if the URI is malformed / has no user).
 int user_from_uri(const char *uri, char *out, int cap);
 
+// True only for SIP caller identities that explicitly suppress the number:
+// privacy user tokens ("anonymous", "withheld", etc.) or a valid SIP URI
+// with an empty user. Other non-dialable identities (notably **NN and *21#)
+// remain internal callers.
+bool sip_is_anonymous_caller(const char *uri, const char *user);
+
 // Extract the display name of a From/To header. Handles both quoted
 // ("Name Surname") and unquoted (single token) forms, trims whitespace,
 // returns 0 and empty out if no display name is present.

@@ -133,6 +133,7 @@ typedef struct {
                                   // the caller's audio for the dialog (#429)
     bool     interactive;         // STREAMING is the dialog, not the
                                   // announcement: BYE when its task ends
+    bool     anonymous_announcement; // use the separate suppressed-caller slot
     char     media_ip[48];        // SDP c=/o= address to advertise (public,
                                   // STUN-mapped if available, else signalling IP)
     int      media_port;          // SDP m= port to advertise (public, post-NAT;
@@ -1351,8 +1352,10 @@ static void send_bye(sip_ctx_t *c)
 // this the calls those lists identify would sail straight through. Only the
 // user's personal whitelist beats a pattern: a decision about one number is
 // more specific than a rule about names.
-static verdict_t check_invite_caller(const char *req, int req_len)
+static verdict_t check_invite_caller(const char *req, int req_len,
+                                     bool *anonymous_announcement)
 {
+    *anonymous_announcement = false;
     const char *hdr = find_header(req, req_len, "From");
     if (!hdr) {
         pb_log_warn(TAG, "INVITE without From header");
@@ -1368,7 +1371,9 @@ static verdict_t check_invite_caller(const char *req, int req_len)
     parse_uri(hdr, val_len, uri, sizeof(uri));
 
     char raw_user[64];
-    if (user_from_uri(uri, raw_user, sizeof(raw_user)) == 0) {
+    int user_len = user_from_uri(uri, raw_user, sizeof(raw_user));
+    bool anonymous = sip_is_anonymous_caller(uri, raw_user);
+    if (user_len == 0 && !anonymous) {
         pb_log_warn(TAG, "could not extract user from From URI '%s'", uri);
         stats_record_call(uri, "", VERDICT_ERROR);
         return VERDICT_ERROR;
@@ -1428,6 +1433,28 @@ static verdict_t check_invite_caller(const char *req, int req_len)
             if (dialable) report_queue_enqueue(number);
             return VERDICT_SPAM;
         }
+    }
+
+    // A caller whose SIP identity explicitly withholds its number cannot
+    // match a phonebook entry or whitelist. Keep the name rule above first,
+    // but do not let an "Anonymous" display name turn this into a contact.
+    if (anonymous) {
+        if (config_anon_announce() && announcement_anon_available()) {
+            pb_log_info(TAG, "anonymous caller → answer with suppressed-number announcement");
+            stats_record_call_assessed("", display, VERDICT_SPAM,
+                                       PB_ASSESS_ANONYMOUS);
+            *anonymous_announcement = true;
+            return VERDICT_SPAM;
+        }
+        pb_log_info(TAG, "anonymous caller without an enabled announcement → skip API");
+        if (config_log_known_calls()) {
+            stats_record_call_assessed("", display, VERDICT_LEGITIMATE,
+                                       PB_ASSESS_UNKNOWN);
+        } else {
+            stats_record_call_counters_only("", display, VERDICT_LEGITIMATE,
+                                            PB_ASSESS_UNKNOWN);
+        }
+        return VERDICT_LEGITIMATE;
     }
 
     if (is_known_contact(display)) {
@@ -1606,7 +1633,7 @@ static void handle_invite(sip_ctx_t *c, const char *req, int req_len,
     // Synchronous API check. Budget is ~500 ms–1 s; Fritz!Box waits longer
     // than that. Later this can move to a worker task if needed.
     uint32_t seq_before = stats_last_call_seq();
-    d->verdict = check_invite_caller(req, req_len);
+    d->verdict = check_invite_caller(req, req_len, &d->anonymous_announcement);
     uint32_t seq = stats_last_call_seq();
 
     if (d->verdict == VERDICT_SPAM) {
@@ -1661,7 +1688,7 @@ static void handle_ack(sip_ctx_t *c, const char *req, int req_len,
         // complete on the device. Dialog mode keeps no announcement at all
         // (neither the localized one nor an own recording), so without the
         // set the call is hung up without audio — and the log says why.
-        if (config_ab_dialog() && d->rtp_dest_valid) {
+        if (!d->anonymous_announcement && config_ab_dialog() && d->rtp_dest_valid) {
             // ~1.3 KB of clip table: on the heap, not the SIP task's stack.
             dialog_set_t *set = malloc(sizeof(*set));
             if (set && dialog_store_load(set)) {
@@ -1695,7 +1722,8 @@ static void handle_ack(sip_ctx_t *c, const char *req, int req_len,
             return;
         }
         announcement_src_t src;
-        announcement_open(&src);
+        if (d->anonymous_announcement) announcement_anon_open(&src);
+        else announcement_open(&src);
         if (src.len > 0 && d->rtp_dest_valid) {
             // PCMA at 8 kHz → 8000 bytes == 1 s, so duration_us = bytes * 125.
             // Add a short tail margin so the last frame is delivered before BYE.
