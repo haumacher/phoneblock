@@ -3,8 +3,7 @@
 // test/test_storage_sim.c). storage.c applies it to the live partition.
 //
 // One budget covers the whole partition. The rarely written files — the
-// localized announcements (including the optional anonymous-call slot) or
-// the dialog clips, the UI and mail packs
+// localized announcement or the dialog clips, the UI and mail packs
 // (i18n_sync.c) and the user's own recorded announcement (announcement.c) —
 // have precedence; the daily community blocklist gets what remains, which
 // the dongle expresses to the server as a smaller &maxBytes
@@ -99,17 +98,14 @@ bool storage_budget_lfs_asset_fits(const storage_lfs_geometry_t *g,
 
 // --- The dialog clip set (#429) ----------------------------------------------
 //
-// The dialog's clip set is published in up to three size tiers per locale
+// The dialog's clip set is published in up to two size tiers per locale
 // (scripts/audio-assets.sh, which reads the M limit below from this file):
 // each the longest prefix of a fixed clip priority order that fits the
 // tier's limit, header included. A device takes the largest tier within its
 // dialog budget, which follows from its partition:
 //
-//   S  LittleFS on the 640 KB partitions when an anonymous announcement
-//      takes enough space that the M set no longer fits.
 //   M  LittleFS on the 640 KB partitions of the classic ESP32
-//      (partitions.csv) and the C3 (partitions-c3.csv), with no/short
-//      anonymous announcement.
+//      (partitions.csv) and the C3 (partitions-c3.csv).
 //   L  unlimited, everything the locale has, held to
 //      STORAGE_DIALOG_PLAIN_FS_MAX: LittleFS on the S3's ~9.6 MB partition
 //      (partitions-16mb.csv) and the plain filesystem of the Linux port.
@@ -120,7 +116,7 @@ bool storage_budget_lfs_asset_fits(const storage_lfs_geometry_t *g,
 // ESP32 kept SPIFFS, whose stale pages and GC rotation left room for an S
 // tier of 128 KiB only; no released firmware read the dialog tiers.)
 //
-// M and S are derived, for LittleFS on a 640 KB partition. Every file there
+// M is derived, for LittleFS on a 640 KB partition. Every file there
 // takes whole blocks, freed again once its unlink is committed, and the set
 // is replaced delete-first (i18n_sync.c sync_dialog() removes the old set
 // before it downloads the new one), so a set needs room for one copy: the
@@ -131,17 +127,14 @@ bool storage_budget_lfs_asset_fits(const storage_lfs_geometry_t *g,
 // second copy of the largest pack: the packs are still replaced
 // old-copy-kept (download_verify_rename(), storage_make_room() counts the
 // old one), and a pack update must not cost the 128 KB list either. On the
-// 640 KB partition that leaves 81 blocks, 331144 bytes with no anonymous
-// announcement. The optional localized/custom anonymous announcement is
-// accounted at its actual file size, reducing the set budget; S provides a
-// smaller published set when M no longer fits. M is rounded down to 16 KiB,
-// 320 KiB. Next to an M
+// 640 KB partition that leaves 81 blocks, 331144 bytes
+// (storage_budget_lfs_dialog_room(); 84 blocks before the call list of
+// 2.0.0, #589); M is that rounded down to 16 KiB, 320 KiB. Next to an M
 // set the community budget is then ~190 KB, the
 // 128 KB bucket, with a pack update's second copy still fitting beside it
 // (test_storage_budget.c checks all of these numbers; test_storage_sim.c
 // runs 60 days of it on the real littlefs core without a failed write).
 #define STORAGE_DIALOG_TIER_M 327680u
-#define STORAGE_DIALOG_TIER_S 196608u
 
 // The dialog budget where the partition does not limit it (LittleFS on the
 // S3's ~9.6 MB, the Linux port's plain filesystem): this ceiling does — above the largest published tier (`l`, 450–530 KB) with room for a
@@ -163,8 +156,9 @@ bool storage_budget_lfs_asset_fits(const storage_lfs_geometry_t *g,
 // community list, at most, in bytes: the largest UI pack (49 KB on the CDN),
 // the mail pack (~2 KB), the personal list (a few KB), the speakers index
 // (DIALOG_INDEX_MAX_BYTES, dialog_manifest.h) and the call list. The dialog
-// marker is in the reserve. No announcement: dialog mode removes it and the
-// own recording.
+// marker is in the reserve. The spam announcement and own recording are
+// removed in dialog mode; an anonymous announcement may coexist on large
+// partitions.
 #define STORAGE_LFS_DIALOG_PEERS \
     { 52u * 1024u, 4096u, 4096u, 8192u, STORAGE_LFS_CALLS_BYTES }
 
@@ -174,15 +168,19 @@ bool storage_budget_lfs_asset_fits(const storage_lfs_geometry_t *g,
 // partition of `total` bytes (esp_littlefs_info(); the root metadata pair
 // counted as used) within the reserve. 0 if not even that fits.
 uint64_t storage_budget_lfs_dialog_room(const storage_lfs_geometry_t *g,
-                                        uint64_t total,
-                                        uint64_t anonymous_announcement_bytes);
+                                        uint64_t total);
 
 // The dialog budget of a LittleFS partition of `total` bytes: the largest
-// tier — STORAGE_DIALOG_PLAIN_FS_MAX, M, or S — not above
+// tier — STORAGE_DIALOG_PLAIN_FS_MAX or M — not above
 // storage_budget_lfs_dialog_room(); 0 if none is (no published set fits).
 uint64_t storage_budget_lfs_dialog(const storage_lfs_geometry_t *g,
-                                   uint64_t total,
-                                   uint64_t anonymous_announcement_bytes);
+                                   uint64_t total);
+
+// Whether the 120 KB maximum anonymous announcement and the selected dialog
+// budget (at least M) fit with the other files budgeted above. A NULL geometry
+// represents a plain filesystem, which has no fixed partition budget.
+bool storage_budget_anon_coexists_with_dialog(const storage_lfs_geometry_t *g,
+                                              uint64_t total);
 
 // --- Call recordings (#663) --------------------------------------------------
 //

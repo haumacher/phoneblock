@@ -82,6 +82,10 @@ int main(void)
     unlink(localized);
     rmdir("./.announcement-test-data");
     REQUIRE(announcement_init() == PB_OK);
+    REQUIRE(announcement_anon_write_begin(ANNOUNCEMENT_ANON_MAX_BYTES + 1)
+            == PB_ERR_INVALID_ARG);
+    REQUIRE(announcement_write_begin(ANNOUNCEMENT_MAX_BYTES + 1)
+            == PB_ERR_INVALID_ARG);
 
     write_bytes(localized, "local");
     write_bytes(custom, "custom");

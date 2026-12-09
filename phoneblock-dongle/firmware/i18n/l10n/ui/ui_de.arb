@@ -1503,6 +1503,18 @@
   "@status.ann.anon.help": {
     "description": "Dongle web UI: status.ann.anon.help"
   },
+  "status.ann.anon.exclusive_hint": "Die Ansage bei unterdrückter Nummer ist aus, weil „Mit dem Anrufer sprechen (Dialog)“ aktiv ist.",
+  "@status.ann.anon.exclusive_hint": {
+    "description": "Dongle web UI: Explain why the anonymous announcement is inactive when dialog mode wins on small storage."
+  },
+  "status.ann.anon.switch_to_dialog.confirm": "Auf diesem Gerät passen „Mit dem Anrufer sprechen (Dialog)“ und die Ansage bei unterdrückter Rufnummer nicht gleichzeitig in den Speicher. Ansage bei unterdrückter Rufnummer ausschalten und „Mit dem Anrufer sprechen (Dialog)“ einschalten?",
+  "@status.ann.anon.switch_to_dialog.confirm": {
+    "description": "Dongle web UI: Confirm switching to dialog mode while disabling the anonymous announcement on small storage."
+  },
+  "status.ann.anon.switch_to_announcement.confirm": "Auf diesem Gerät passen „Mit dem Anrufer sprechen (Dialog)“ und die Ansage bei unterdrückter Rufnummer nicht gleichzeitig in den Speicher. „Mit dem Anrufer sprechen (Dialog)“ ausschalten und Ansage bei unterdrückter Rufnummer einschalten?",
+  "@status.ann.anon.switch_to_announcement.confirm": {
+    "description": "Dongle web UI: Confirm enabling the anonymous announcement while switching off dialog mode on small storage."
+  },
   "status.ann.anon.title": "Ansage für unterdrückte Rufnummern",
   "@status.ann.anon.title": {
     "description": "Dongle web UI: status.ann.anon.title"

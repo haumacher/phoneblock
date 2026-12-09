@@ -24,9 +24,6 @@
 #endif
 
 #include "blocklist_sync.h"
-#ifdef ESP_PLATFORM
-#include "announcement.h"
-#endif
 
 // Must be last: bans unsafe string APIs for the rest of this file.
 #include "banned_apis.h"
@@ -238,11 +235,7 @@ uint64_t storage_dialog_budget(void)
     size_t total, used;
     // Not mounted: the tier of the 640 KB partitions, the smallest layout.
     if (!storage_info(&total, &used)) return STORAGE_DIALOG_TIER_M;
-    uint64_t anonymous_bytes = 0;
-#ifdef ESP_PLATFORM
-    anonymous_bytes = announcement_anon_length();
-#endif
-    return storage_budget_lfs_dialog(&s_geometry, total, anonymous_bytes);
+    return storage_budget_lfs_dialog(&s_geometry, total);
 }
 
 void storage_make_room(size_t bytes, const char *replaces)
@@ -272,6 +265,17 @@ void storage_make_room(size_t bytes, const char *replaces)
 }
 
 #endif  // STORAGE_HOSTFS
+
+bool storage_anon_dialog_exclusive(void)
+{
+#ifdef STORAGE_HOSTFS
+    return false;
+#else
+    size_t total, used;
+    if (!storage_info(&total, &used)) return true;
+    return !storage_budget_anon_coexists_with_dialog(&s_geometry, total);
+#endif
+}
 
 bool storage_file_open(storage_file_t *sf, const char *path)
 {

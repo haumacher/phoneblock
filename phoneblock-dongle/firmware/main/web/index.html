@@ -1712,6 +1712,7 @@ function renderStatus(){
     + '  </label>'
     + '</p>'
     + '<p class="help">' + esc(t('status.ann.anon.help')) + '</p>'
+    + '<p id="anonAnnExclusiveHint" class="help txt-caution" style="display:none"></p>'
     + '<div id="annAnonymous">'
     + '<p class="list-title">' + esc(t('status.ann.anon.title')) + '</p>'
     + '<p id="anonAnnCurrent" class="muted"></p>'
@@ -1724,7 +1725,7 @@ function renderStatus(){
     +   esc(t('status.ann.anon.reset.button')) + '</button>'
     + '</p>'
     + '<label>'
-    +   esc(t('status.ann.anon.upload.label', {s: 30}))
+    +   esc(t('status.ann.anon.upload.label', {s: ANON_ANN_MAX_SECONDS}))
     +   '<input id="anonAnnFile" type="file" accept="audio/*">'
     + '</label>'
     + '<p class="actions">'
@@ -1997,7 +1998,7 @@ async function postConfig(params){
 
 // `ownAnnouncement`: an own recording is on the device — switching to dialog
 // mode deletes it, so the switch asks first.
-function renderDialog(d, ownAnnouncement){
+function renderDialog(d, ownAnnouncement, announcement){
   const mode = $('annMode');
   if (!mode) return;
   const modeRow = mode.closest('p');
@@ -2011,6 +2012,10 @@ function renderDialog(d, ownAnnouncement){
   $('annAnnouncement').style.display = dialogOn ? 'none' : '';
   mode.dataset.own = ownAnnouncement ? '1' : '';
   mode.dataset.ownSet = d.own ? '1' : '';
+  mode.dataset.currentMode = dialogOn ? 'dialog' : 'announcement';
+  mode.dataset.anonEnabled = announcement && announcement.anon_announce ? '1' : '';
+  mode.dataset.anonDialogExclusive =
+    announcement && announcement.anon_dialog_exclusive ? '1' : '';
   $('annDialogClips').textContent = !d.clips_present ? dlgSyncText(d)
     : d.own ? t('status.dialog.clips.own')
     : t('status.dialog.clips.present', {lang: langName(d.clips_lang)});
@@ -2030,9 +2035,20 @@ function renderDialog(d, ownAnnouncement){
   }
   if (!mode.onchange){
     mode.onchange = async () => {
+      const previousMode = mode.dataset.currentMode || 'announcement';
+      const switchingToDialog = mode.value === 'dialog'
+        && previousMode !== 'dialog';
+      const turningOffAnonymous = switchingToDialog
+        && mode.dataset.anonDialogExclusive === '1'
+        && mode.dataset.anonEnabled === '1';
+      if (turningOffAnonymous
+          && !confirm(t('status.ann.anon.switch_to_dialog.confirm'))){
+        mode.value = previousMode;
+        return;
+      }
       if (mode.value === 'dialog' && mode.dataset.own
           && !confirm(t('status.dialog.confirm_delete_own'))){
-        mode.value = 'announcement';
+        mode.value = previousMode;
         return;
       }
       // Leaving dialog mode deletes the set, an own one included: say so
@@ -2045,9 +2061,17 @@ function renderDialog(d, ownAnnouncement){
         if (confirm(t('status.dialog.own.leave_download'))) await dlgDownloadDevice();
       }
       mode.disabled = true;
-      try { await postConfig({ab_mode: mode.value}); } catch (_){ /* next poll reconciles */ }
+      const params = {ab_mode: mode.value};
+      if (turningOffAnonymous) params.anon_announce = '0';
+      let ok = false;
+      try { ok = await postConfig(params); } catch (_){}
       mode.disabled = false;
-      refreshAll();
+      if (ok) {
+        refreshAll();
+      } else {
+        mode.value = previousMode;
+        setAnonAnnMsg(t('status.dialog.failed'), 'var(--err)');
+      }
     };
   }
   // The tuning fields save themselves on change: no button in the middle of
@@ -2579,11 +2603,33 @@ async function refreshAll(){
   $('anonAnnReset').style.display = ann.anon_custom ? '' : 'none';
   const anonAnnounce = $('anonAnnounce');
   anonAnnounce.checked = ann.anon_announce === true;
+  anonAnnounce.dataset.current = ann.anon_announce === true ? '1' : '0';
+  anonAnnounce.dataset.exclusive = ann.anon_dialog_exclusive === true ? '1' : '0';
+  anonAnnounce.dataset.dialogMode =
+    s.dialog && s.dialog.mode === 'dialog' ? '1' : '0';
+  const anonExclusiveHint = $('anonAnnExclusiveHint');
+  const anonDisabledByDialog = ann.anon_dialog_exclusive === true
+    && ann.anon_announce === true && s.dialog && s.dialog.mode === 'dialog';
+  anonExclusiveHint.textContent = anonDisabledByDialog
+    ? t('status.ann.anon.exclusive_hint') : '';
+  anonExclusiveHint.style.display = anonDisabledByDialog ? '' : 'none';
   if (!anonAnnounce.onchange){
     anonAnnounce.onchange = async () => {
       const want = anonAnnounce.checked;
+      const previous = anonAnnounce.dataset.current === '1';
+      const switchingToAnnouncement = want
+        && anonAnnounce.dataset.exclusive === '1'
+        && anonAnnounce.dataset.dialogMode === '1';
+      if (switchingToAnnouncement
+          && !confirm(t('status.ann.anon.switch_to_announcement.confirm'))){
+        anonAnnounce.checked = previous;
+        return;
+      }
       anonAnnounce.disabled = true;
-      const body = new URLSearchParams({anon_announce: want ? '1' : '0'});
+      const params = {anon_announce: want ? '1' : '0'};
+      if (switchingToAnnouncement) params.ab_mode = 'announcement';
+      const body = new URLSearchParams(params);
+      let ok = false;
       try {
         const r = await fetch('api/config', {
           method: 'POST',
@@ -2591,13 +2637,14 @@ async function refreshAll(){
           body: body.toString(),
         });
         if (!r.ok) throw new Error('HTTP ' + r.status);
-        refreshAll();
+        ok = true;
       } catch (e){
-        anonAnnounce.checked = !want;
+        anonAnnounce.checked = previous;
         setAnonAnnMsg(t('status.ann.upload.error', {msg: e.message || 'network'}), 'var(--err)');
         anonAnnMsgTimer = setTimeout(() => setAnonAnnMsg(''), 4000);
       }
       anonAnnounce.disabled = false;
+      if (ok) refreshAll();
     };
   }
   if (!$('anonAnnPlay').onclick) wireAnonymousAnnouncement();
@@ -2628,7 +2675,8 @@ async function refreshAll(){
 
   // Answer-bot mode and dialog settings (#429). Older firmware has no
   // `dialog` object: the controls stay hidden there.
-  renderDialog(s.dialog, (s.announcement || {}).custom);
+  renderDialog(s.dialog, (s.announcement || {}).custom,
+               s.announcement || {});
   recStatus(s.recording);
 
   // SIP pill + detail
@@ -4560,6 +4608,7 @@ function linkEnded(btn, panel, state, message){
 // --- announcement (G.711 A-law, 8 kHz mono) ------------------------
 
 const ANN_MAX_SECONDS = 30;
+const ANON_ANN_MAX_SECONDS = 15;
 
 // ITU-T G.711 A-law encode: 16-bit PCM → 8-bit A-law.
 function pcm16ToAlaw(sample){
@@ -5108,7 +5157,7 @@ function wireAnonymousAnnouncement(){
     setAnonAnnMsg(t('status.ann.upload.converting'), 'var(--muted)');
     let alaw;
     try {
-      alaw = await convertToAlaw(file);
+      alaw = await convertToAlaw(file, ANON_ANN_MAX_SECONDS);
     } catch (e){
       setAnonAnnMsg(t('status.ann.upload.error', {msg: e.message}), 'var(--err)');
       uploadBtn.disabled = false;

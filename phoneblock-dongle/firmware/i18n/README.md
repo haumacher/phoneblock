@@ -29,7 +29,7 @@ is translated at release time.
   for callers with a suppressed number**. Same format and conversion rules as
   the spam announcement; the anonymous-call recording is downloaded only while
   `anon_announce` is enabled. A locale without this recording has no manifest
-  entry and cannot answer anonymous calls.
+  entry; the device falls back to English or German, or uses a custom upload.
 - `audio/announcement-<lang>.txt` — the **transcript of the recording next to
   it**, co-located with the `.alaw`. Keep it in lock-step with what the audio
   actually says; it's the source when re-recording / re-synthesizing and the

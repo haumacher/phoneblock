@@ -21,8 +21,10 @@ static const char *TAG = "announcement";
 // binary carried a single German recording, which does not scale to the
 // languages the web UI supports. The active announcement is now either a
 // user-uploaded custom file or a localized file downloaded from the CDN for
-// the selected ui_lang (see i18n_sync.c); with neither present the caller
-// answers silently and hangs up (announcement_open returns len == 0).
+// the selected ui_lang (see i18n_sync.c); with neither present the spam-call
+// path answers silently and hangs up (announcement_open returns len == 0).
+// The anonymous-call path treats the same empty source as unknown and does
+// not answer.
 
 #ifdef ESP_PLATFORM
 #define SPIFFS_FILE       "/spiffs/announcement.alaw"
@@ -77,7 +79,8 @@ static long custom_size(bool anon)
         s_no_custom[anon ? 1 : 0] = true;
         return -1;
     }
-    if (st.st_size <= 0 || (size_t)st.st_size > ANNOUNCEMENT_MAX_BYTES) {
+    size_t max_bytes = anon ? ANNOUNCEMENT_ANON_MAX_BYTES : ANNOUNCEMENT_MAX_BYTES;
+    if (st.st_size <= 0 || (size_t)st.st_size > max_bytes) {
         pb_log_warn(TAG, "SPIFFS file has invalid size %ld, ignoring",
                  (long)st.st_size);
         s_no_custom[anon ? 1 : 0] = true;
@@ -122,7 +125,8 @@ static long localized_size(bool anon)
     if (!localized_path(anon, path, sizeof(path), config_ui_lang())) return -1;
     struct stat st;
     if (stat(path, &st) != 0) return -1;
-    if (st.st_size <= 0 || (size_t)st.st_size > ANNOUNCEMENT_MAX_BYTES) return -1;
+    size_t max_bytes = anon ? ANNOUNCEMENT_ANON_MAX_BYTES : ANNOUNCEMENT_MAX_BYTES;
+    if (st.st_size <= 0 || (size_t)st.st_size > max_bytes) return -1;
     return (long)st.st_size;
 }
 
@@ -131,7 +135,7 @@ int announcement_init(void)
 #ifdef ESP_PLATFORM
     // The storage partition (LittleFS, storage.h), logged there.
     if (!storage_mount()) {
-        // Keep going — calls are answered without an announcement.
+        // Keep going — unavailable announcement data does not stop SIP service.
         return PB_FAIL;
     }
     s_storage_ready = true;
@@ -161,9 +165,10 @@ static int open_slot(bool anon, announcement_src_t *src)
     src->len  = 0;
 
     // Resolution order: user-uploaded custom file > the single downloaded
-    // localized file for the active locale > nothing (empty source → silent
-    // pickup). The download-time ui_lang → en → de fallback lives in
-    // i18n_sync.c, so there is only one file to consider here.
+    // localized file for the active locale > nothing (empty source). The
+    // download-time ui_lang → en → de fallback lives in i18n_sync.c, so there
+    // is only one file to consider here; the SIP path decides how to handle
+    // an empty source.
     const char *path = anon ? SPIFFS_ANON_FILE : SPIFFS_FILE;
     char lpath[PB_DATA_PATH_CAP];
     long sz = custom_size(anon);
@@ -184,9 +189,9 @@ static int open_slot(bool anon, announcement_src_t *src)
             return PB_OK;
         }
         // Lost the race with a delete, or a filesystem hiccup. There is no
-        // embedded fallback anymore — leave the source empty so the caller
-        // answers silently and goes to BYE rather than serving nothing.
-        pb_log_warn(TAG, "fopen(%s): %s — no announcement, silent pickup",
+        // embedded fallback anymore, so leave the source empty for the SIP
+        // call path to handle without audio.
+        pb_log_warn(TAG, "fopen(%s): %s — announcement unavailable",
                  path, strerror(errno));
     }
     src->len = 0;   // no audio available (see announcement.h)
@@ -240,7 +245,8 @@ static int write_begin(bool anon, size_t total_bytes)
 {
     if (!s_storage_ready) return PB_FAIL;
     if (s_write_file)      return PB_FAIL;
-    if (total_bytes == 0 || total_bytes > ANNOUNCEMENT_MAX_BYTES) {
+    size_t max_bytes = anon ? ANNOUNCEMENT_ANON_MAX_BYTES : ANNOUNCEMENT_MAX_BYTES;
+    if (total_bytes == 0 || total_bytes > max_bytes) {
         return PB_ERR_INVALID_ARG;
     }
     // Write straight into the live file: fopen("wb") truncates it in

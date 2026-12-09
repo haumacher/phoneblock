@@ -335,8 +335,7 @@ dm_class_t dm_class_of(pb_assessment_t assessment)
         case PB_ASSESS_SPAM:
         case PB_ASSESS_SPAM_LIST:
         case PB_ASSESS_BLACKLIST:
-        case PB_ASSESS_NAME_PATTERN:
-        case PB_ASSESS_ANONYMOUS:   return DM_CLASS_SPAM;
+        case PB_ASSESS_NAME_PATTERN: return DM_CLASS_SPAM;
         case PB_ASSESS_SUSPECT:      return DM_CLASS_SUSPECT;
         case PB_ASSESS_LEGITIMATE:   return DM_CLASS_LEGIT;
         default:                     return DM_CLASS_NEUTRAL;
@@ -345,7 +344,8 @@ dm_class_t dm_class_of(pb_assessment_t assessment)
 
 bool dm_is_listed_spam(const stats_call_t *call)
 {
-    return dm_class_of(call->assessment) == DM_CLASS_SPAM;
+    return call->assessment == PB_ASSESS_ANONYMOUS
+        || dm_class_of(call->assessment) == DM_CLASS_SPAM;
 }
 
 int dm_count_listed_spam(const stats_call_t *calls, int n)

@@ -70,11 +70,15 @@ int64_t storage_community_budget(void);
 
 // Largest dialog clip set file (#429) the partition takes, in bytes: the
 // tier of its size (storage_budget.h) — storage_budget_lfs_dialog() on
-// LittleFS (M or S on the 640 KB partitions of the classic ESP32 and the C3, the
+// LittleFS (M on the 640 KB partitions of the classic ESP32 and the C3, the
 // L ceiling STORAGE_DIALOG_PLAIN_FS_MAX on the S3), STORAGE_DIALOG_PLAIN_FS_MAX
 // on a plain filesystem (the Linux port). Both the downloaded tier and an
 // own set (POST /api/dialog) are held to it.
 uint64_t storage_dialog_budget(void);
+
+// Whether dialog mode and the maximum anonymous announcement share the
+// storage partition; a plain filesystem has no fixed size limit.
+bool storage_anon_dialog_exclusive(void);
 
 // Makes room for a rarely written file of `bytes` that is about to be written
 // (precedence over the community cache). If the partition's budget does not

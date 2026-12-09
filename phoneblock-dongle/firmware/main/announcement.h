@@ -26,6 +26,7 @@
 //     falls back to the localized download, or to silence.
 
 #define ANNOUNCEMENT_MAX_BYTES (240 * 1024)   // ~30 s at 8 kB/s A-law
+#define ANNOUNCEMENT_ANON_MAX_BYTES (120 * 1024) // ~15 s at 8 kB/s A-law
 
 int         announcement_init(void);
 
@@ -42,9 +43,9 @@ typedef struct {
 } announcement_src_t;
 
 // Open the active announcement for sequential streaming and fill *src.
-// Always returns 0 with a usable source (falls back to the localized
-// download if no custom file can be opened). src->len == 0 is
-// legal (means: no audio, caller should go straight to BYE).
+// Returns 0 with an open source, or with src->len == 0 when no usable file
+// exists or opening the selected file failed. A custom file that cannot be
+// opened does not fall back to the localized download.
 // The caller MUST release the handle with announcement_close().
 int         announcement_open(announcement_src_t *src);
 

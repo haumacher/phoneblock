@@ -444,8 +444,8 @@ static bool download_asset(cJSON *asset, const char *kind, const char *base_url,
 
 // The localized announcement from the audio channel: the first locale of
 // `chain` that has one (audio_manifest_announcement()), stored under
-// final_path whichever locale it came from. Without any, the stale file goes
-// (silent pickup until one is published).
+// final_path whichever locale it came from. Without any, the stale file goes;
+// the SIP call path decides how an empty source is handled.
 static bool sync_announcement(const cJSON *assets, const char *kind,
                               const char *base_url, const char *final_path,
                               const char **chain, int chain_n,
@@ -469,7 +469,9 @@ static bool sync_announcement(const cJSON *assets, const char *kind,
     }
     char url[256];
     snprintf(url, sizeof(url), "%s/%s", base_url, a.path);
-    return download_verify_rename(url, final_path, a.sha256, ASSET_MAX_BYTES,
+    uint32_t max_bytes = strcmp(kind, "announcement_anon") == 0
+                       ? ANNOUNCEMENT_ANON_MAX_BYTES : ASSET_MAX_BYTES;
+    return download_verify_rename(url, final_path, a.sha256, max_bytes,
                                   err, err_cap);
 }
 
@@ -807,17 +809,21 @@ static void run_once(void)
     bool custom_ann = announcement_is_custom();
     bool custom_anon = announcement_anon_is_custom();
     bool dialog_mode = config_ab_dialog();
+    bool anon_blocked_by_dialog = dialog_mode && storage_anon_dialog_exclusive();
+    bool anon_announcement_on = config_anon_announce() && !anon_blocked_by_dialog;
     if ((custom_ann || dialog_mode) && unlink(ann_path) == 0) {
         pb_log_info(TAG, "%s — localized announcement removed",
                     custom_ann ? "own announcement active" : "dialog mode");
     }
-    // The anonymous slot also serves calls while dialog mode is active, but
-    // its localized file is unnecessary while a custom recording is present
-    // or the option is off.
-    if ((!config_anon_announce() || custom_anon) &&
+    // On large storage the anonymous slot can serve calls in dialog mode.
+    // On small storage dialog mode takes precedence, so its localized file
+    // is not kept or downloaded while that mode is active.
+    if ((!anon_announcement_on || custom_anon) &&
         unlink(ann_anon_path) == 0) {
         pb_log_info(TAG, "%s — localized anonymous announcement removed",
-                    custom_anon ? "own anonymous announcement active" : "option off");
+                    custom_anon ? "own anonymous announcement active"
+                    : anon_blocked_by_dialog ? "dialog mode takes precedence"
+                    : "option off");
     }
 
     // Download order is chosen for perceived responsiveness: the UI pack FIRST
@@ -918,7 +924,7 @@ static void run_once(void)
             pb_log_warn(TAG, "announcement sync: %s", err3);
             if (ok) { ok = false; snprintf(err, sizeof(err), "%s", err3); }
         }
-        if (config_anon_announce() && !custom_anon &&
+        if (anon_announcement_on && !custom_anon &&
             !sync_announcement(aassets, "announcement_anon", abase,
                                ann_anon_path, ann_chain, acn,
                                err3, sizeof(err3))) {

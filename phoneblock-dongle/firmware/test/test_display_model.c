@@ -79,6 +79,10 @@ static void test_badge(void)
     stats_clear_calls();
     CHECK(badge() == 0, "cleared list → badge gone");
 
+    stats_record_call_assessed("", "", VERDICT_SPAM, PB_ASSESS_ANONYMOUS);
+    CHECK(badge() == 1, "anonymous answered calls remain in the blocked counter");
+    stats_clear_calls();
+
     char num[32];
     for (int i = 0; i < 12; i++) {
         snprintf(num, sizeof(num), "+49301000%02d", i);
@@ -152,6 +156,13 @@ static void test_call_screen(void)
     dm_call_screen(&c, &l, &s);
     CHECK(s.cls == DM_CLASS_NEUTRAL && strcmp(s.band.text, "Berlin") == 0,
           "unknown caller → neutral, location in the band");
+
+    c = make_call("+4930123456", "", PB_ASSESS_ANONYMOUS, 0);
+    dm_call_screen(&c, &l, &s);
+    CHECK(s.cls == DM_CLASS_NEUTRAL && strcmp(s.band.text, "SPAM") != 0,
+          "anonymous caller → neutral screen, not SPAM");
+    CHECK(dm_is_listed_spam(&c),
+          "anonymous caller remains included in the blocked counter");
 
     c = make_call("+4930123456", "\xE7\x8E\x8B\xE5\xB0\x8F\xE6\x98\x8E",
                   PB_ASSESS_LEGITIMATE, 0);                     // CJK

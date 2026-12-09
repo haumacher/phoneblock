@@ -255,11 +255,11 @@ static void probe_tier_boundaries(void)
 static void probe_budget_by_partition(void)
 {
     const storage_lfs_geometry_t g = { 4096, STORAGE_LFS_RESERVE_BLOCKS };
-    CHECK(storage_budget_lfs_dialog(&g, 0xA0000, 0) == STORAGE_DIALOG_TIER_M);
-    CHECK(storage_budget_lfs_dialog(&g, 0x9A0000, 0) == STORAGE_DIALOG_PLAIN_FS_MAX);
+    CHECK(storage_budget_lfs_dialog(&g, 0xA0000) == STORAGE_DIALOG_TIER_M);
+    CHECK(storage_budget_lfs_dialog(&g, 0x9A0000) == STORAGE_DIALOG_PLAIN_FS_MAX);
     uint64_t prev = 0;
     for (uint64_t t = 100000; t < 12000000; t += 7919) {
-        uint64_t b = storage_budget_lfs_dialog(&g, t, 0);
+        uint64_t b = storage_budget_lfs_dialog(&g, t);
         CHECK(b >= prev);
         prev = b;
     }
@@ -274,25 +274,25 @@ static void probe_budget_by_partition(void)
              BTIER("a-m.bin", %u) "," BTIER("a-l.bin", 520000) "]}]}",
              STORAGE_DIALOG_TIER_M);
     char p[64];
-    CHECK(pick(json, "anna", storage_budget_lfs_dialog(&g, 0xA0000, 0), p) == DIALOG_PICK_CHOSEN
+    CHECK(pick(json, "anna", storage_budget_lfs_dialog(&g, 0xA0000), p) == DIALOG_PICK_CHOSEN
           && strcmp(p, "a-m.bin") == 0);
-    CHECK(pick(json, "anna", storage_budget_lfs_dialog(&g, 0x9A0000, 0), p) == DIALOG_PICK_CHOSEN
+    CHECK(pick(json, "anna", storage_budget_lfs_dialog(&g, 0x9A0000), p) == DIALOG_PICK_CHOSEN
           && strcmp(p, "a-l.bin") == 0);
     CHECK(pick(json, "anna", STORAGE_DIALOG_PLAIN_FS_MAX, p) == DIALOG_PICK_CHOSEN
           && strcmp(p, "a-l.bin") == 0);
     // Only m published (a locale whose l equals m): every partition takes m.
     snprintf(json, sizeof(json), "{\"speakers\":[{\"id\":\"anna\",\"sets\":["
              BTIER("a-m.bin", 300000) "]}]}");
-    CHECK(pick(json, "anna", storage_budget_lfs_dialog(&g, 0xA0000, 0), p) == DIALOG_PICK_CHOSEN
+    CHECK(pick(json, "anna", storage_budget_lfs_dialog(&g, 0xA0000), p) == DIALOG_PICK_CHOSEN
           && strcmp(p, "a-m.bin") == 0);
-    CHECK(pick(json, "anna", storage_budget_lfs_dialog(&g, 0x9A0000, 0), p) == DIALOG_PICK_CHOSEN
+    CHECK(pick(json, "anna", storage_budget_lfs_dialog(&g, 0x9A0000), p) == DIALOG_PICK_CHOSEN
           && strcmp(p, "a-m.bin") == 0);
     // An index from before the tiers were cut to m and l (an s set of
     // 128 KiB among them): the 640 KB partitions still take their m.
     snprintf(json, sizeof(json), "{\"speakers\":[{\"id\":\"anna\",\"sets\":["
              BTIER("a-s.bin", 131072) "," BTIER("a-m.bin", %u) "," BTIER("a-l.bin", 520000) "]}]}",
              STORAGE_DIALOG_TIER_M);
-    CHECK(pick(json, "anna", storage_budget_lfs_dialog(&g, 0xA0000, 0), p) == DIALOG_PICK_CHOSEN
+    CHECK(pick(json, "anna", storage_budget_lfs_dialog(&g, 0xA0000), p) == DIALOG_PICK_CHOSEN
           && strcmp(p, "a-m.bin") == 0);
 }
 

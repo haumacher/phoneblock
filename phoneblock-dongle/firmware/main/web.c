@@ -655,6 +655,10 @@ static web_http_error_t handle_status(web_http_request_t *req)
     cJSON_AddBoolToObject  (ann,  "anon_custom", announcement_anon_is_custom());
     cJSON_AddStringToObject(ann,  "anon_source", announcement_anon_source());
     cJSON_AddNumberToObject(ann,  "anon_bytes", (double)announcement_anon_length());
+    cJSON_AddNumberToObject(ann,  "anon_max_bytes",
+                            (double)ANNOUNCEMENT_ANON_MAX_BYTES);
+    cJSON_AddBoolToObject  (ann,  "anon_dialog_exclusive",
+                            storage_anon_dialog_exclusive());
 
     // Answer-bot mode and the interactive dialog (#429): its tuning, and
     // whether a complete clip set is on the device and from which locale
@@ -1398,6 +1402,19 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
         pb_log_warn(TAG, "settings refused: %s", msg);
         free(webhook_url);
         send_fail_code(req, "400 Bad Request", "invalid", msg);
+        return WEB_HTTP_OK;
+    }
+
+    bool new_dialog_mode = ab_mode ? strcmp(ab_mode, "dialog") == 0
+                                   : config_ab_dialog();
+    bool new_anon_announce = have_anon_announce
+                           ? anon_announce_s[0] == '1'
+                           : config_anon_announce();
+    if (storage_anon_dialog_exclusive() && new_dialog_mode && new_anon_announce) {
+        free(webhook_url);
+        send_fail_code(req, "409 Conflict", "storage_conflict",
+                       "Dialog mode and the suppressed-number announcement "
+                       "cannot both be enabled with this device's storage.");
         return WEB_HTTP_OK;
     }
 
@@ -2395,7 +2412,7 @@ static web_http_error_t handle_announcement_get_for(web_http_request_t *req,
     web_http_set_header(req, "Cache-Control", "no-store");
 
     // Stream the announcement in chunks straight from its file so we never hold
-    // the whole ~240 KB blob in a heap buffer.
+    // the whole audio file in a heap buffer.
     uint8_t buf[1024];
     size_t n;
     while ((n = announcement_read(&src, buf, sizeof(buf))) > 0) {
@@ -2507,17 +2524,28 @@ static int upload_recv(web_http_request_t *req, char *buf, int want,
 // request body. Body is raw A-law bytes (8 kHz mono, no header); the
 // UI does the WAV/MP3/OGG → A-law conversion via the browser's Web
 // Audio API before uploading. Streamed straight into the storage partition via the
-// announcement_write_* API so we don't hold the full 240 KB on heap.
+// announcement_write_* API so we don't hold the full upload on heap.
 static web_http_error_t handle_announcement_post_for(web_http_request_t *req,
                                                      bool anonymous)
 {
     REQUIRE_AUTH_API(req);
+    if (anonymous && config_ab_dialog() && storage_anon_dialog_exclusive()) {
+        pb_log_warn(TAG, "anonymous announcement upload refused: dialog mode "
+                         "is active on this storage size");
+        send_fail_code(req, "409 Conflict", "storage_conflict",
+                       "A suppressed-number announcement cannot be uploaded "
+                       "while dialog mode is active on this device's storage.");
+        return WEB_HTTP_OK;
+    }
+
     int total = web_http_body_length(req);
-    if (total <= 0 || total > (int)ANNOUNCEMENT_MAX_BYTES) {
+    size_t max_bytes = anonymous ? ANNOUNCEMENT_ANON_MAX_BYTES
+                                 : ANNOUNCEMENT_MAX_BYTES;
+    if (total <= 0 || (size_t)total > max_bytes) {
         char msg[64];
         snprintf(msg, sizeof(msg),
             "Audio missing or over %u bytes cap.",
-            (unsigned)ANNOUNCEMENT_MAX_BYTES);
+            (unsigned)max_bytes);
         send_fail(req, msg);
         return WEB_HTTP_OK;
     }
@@ -2581,7 +2609,7 @@ static web_http_error_t handle_announcement_post_for(web_http_request_t *req,
         }
         write_us += pb_monotonic_us() - ws;
         got += n;
-        // Up to 240 KB audio blob; flash write latency plus the
+        // A maximum-size audio blob; flash write latency plus the
         // browser upload can push this past CONFIG_ESP_TASK_WDT_TIMEOUT_S
         // on a slow link. Same rationale as the firmware upload handler.
         pb_watchdog_reset();

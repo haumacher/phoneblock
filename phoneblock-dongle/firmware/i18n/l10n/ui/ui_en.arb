@@ -299,6 +299,18 @@
   "@status.ann.anon.help": {
     "description": "Dongle web UI: status.ann.anon.help"
   },
+  "status.ann.anon.exclusive_hint": "The suppressed-number announcement is off because \"Talking to the caller (dialogue)\" is active.",
+  "@status.ann.anon.exclusive_hint": {
+    "description": "Dongle web UI: Explain why the anonymous announcement is inactive when dialog mode wins on small storage."
+  },
+  "status.ann.anon.switch_to_dialog.confirm": "This device cannot store both Talking to the caller (dialogue) and the suppressed-number announcement. Turn off the suppressed-number announcement and turn on Talking to the caller (dialogue)?",
+  "@status.ann.anon.switch_to_dialog.confirm": {
+    "description": "Dongle web UI: Confirm switching to dialog mode while disabling the anonymous announcement on small storage."
+  },
+  "status.ann.anon.switch_to_announcement.confirm": "This device cannot store both Talking to the caller (dialogue) and the suppressed-number announcement. Turn off Talking to the caller (dialogue) and turn on the suppressed-number announcement?",
+  "@status.ann.anon.switch_to_announcement.confirm": {
+    "description": "Dongle web UI: Confirm enabling the anonymous announcement while switching off dialog mode on small storage."
+  },
   "status.ann.anon.title": "Suppressed-number announcement",
   "@status.ann.anon.title": {
     "description": "Dongle web UI: status.ann.anon.title"
