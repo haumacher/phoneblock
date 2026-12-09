@@ -1,1 +1,1 @@
-Anrufe mit unterdrückter Rufnummer werden auf diesem Anschluss nicht angenommen. Bitte schalten Sie die Rufnummernanzeige in Ihrem Telefon ein und rufen Sie erneut an.
+Guten Tag. Anrufe mit unterdrückter Rufnummer werden auf diesem Anschluss nicht mehr angenommen. Bitte schalten Sie die Rufnummernübermittlung ein und rufen Sie erneut an.

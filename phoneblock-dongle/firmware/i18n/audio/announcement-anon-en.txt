@@ -1,1 +1,1 @@
-Calls with a suppressed number are not accepted on this line. Please turn on caller ID on your phone and call again.
+Hello. Calls without caller ID are no longer accepted on this line. Please turn on caller ID and call again.
