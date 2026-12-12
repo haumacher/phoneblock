@@ -3,8 +3,10 @@
  */
 package de.haumacher.phoneblock.db;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
@@ -16,6 +18,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import de.haumacher.phoneblock.app.api.model.Rating;
+import de.haumacher.phoneblock.shared.Language;
 
 /**
  * Interface for the spam report table.
@@ -799,14 +802,49 @@ public interface SpamReports extends FeedReports {
 	@Insert("MERGE INTO NUMBERS (PHONE, ADDED, LASTMETA) KEY (PHONE) VALUES (#{phone}, #{now}, #{now})")
 	void mergeLastMetaSearch(String phone, long now);
 	
-	@Select("select COMMENT from SUMMARY s where s.PHONE = #{phone}")
-	String getSummary(String phone);
+	/**
+	 * The summary of the given number in the given language (#160).
+	 *
+	 * <p>
+	 * There is no fallback to another language: if the number has no summary in the given
+	 * language, the result is {@code null}. The tags of a language and its fallbacks mean the
+	 * same, e.g. {@code en-US} and {@code en}.
+	 * </p>
+	 *
+	 * @param phone The phone ID.
+	 * @param lang The language of the page, {@code null} for none.
+	 */
+	default String getSummary(String phone, Language lang) {
+		if (lang == null) {
+			return null;
+		}
+		List<String> langs = new ArrayList<>();
+		langs.add(lang.tag);
+		for (Locale fallback : lang.fallbacks) {
+			langs.add(fallback.toLanguageTag());
+		}
+		return getSummaryIn(phone, lang.tag, langs);
+	}
+
+	/**
+	 * The summary of the given number in one of the given equivalent language tags, preferring
+	 * the exact tag.
+	 */
+	@Select("""
+		<script>
+		select COMMENT from SUMMARY s where s.PHONE = #{phone} and s.LANG in
+		    <foreach item="item" collection="langs" open="(" separator="," close=")">#{item}</foreach>
+		order by case when s.LANG = #{tag} then 0 else 1 end
+		limit 1
+		</script>
+		""")
+	String getSummaryIn(String phone, String tag, Collection<String> langs);
 	
-	@Insert("INSERT INTO SUMMARY (PHONE, COMMENT, CREATED) VALUES (#{phone}, #{comment}, #{created})")
-	void insertSummary(String phone, String comment, Long created);
+	@Insert("INSERT INTO SUMMARY (PHONE, LANG, COMMENT, CREATED) VALUES (#{phone}, #{lang}, #{comment}, #{created})")
+	void insertSummary(String phone, String lang, String comment, Long created);
 	
-	@Update("UPDATE SUMMARY SET COMMENT = #{comment}, CREATED = #{created} WHERE PHONE = #{phone}")
-	int updateSummary(String phone, String comment, Long created);
+	@Update("UPDATE SUMMARY SET COMMENT = #{comment}, CREATED = #{created} WHERE PHONE = #{phone} AND LANG = #{lang}")
+	int updateSummary(String phone, String lang, String comment, Long created);
 
 	/**
 	 * Publication sweep, addition/upgrade half (#342): merges the live
@@ -1025,7 +1063,7 @@ public interface SpamReports extends FeedReports {
 	int deleteNumberActivity(Collection<String> phones);
 
 	/**
-	 * Deletes the comment summaries of the given numbers.
+	 * Deletes the comment summaries of the given numbers, in all languages.
 	 */
 	@Delete("""
 		<script>

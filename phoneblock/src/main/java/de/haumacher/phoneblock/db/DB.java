@@ -595,6 +595,10 @@ public class DB {
 					// migration 56 adds PERSONALIZATION_PHONE_IDX for the hard delete of faded
 					// numbers (#341) via the script; no Java hook needed.
 
+					// migration 57 adds SUMMARY.LANG (existing rows 'de') and makes (PHONE, LANG) the
+					// primary key, one summary per number and language (#160), via the script; no
+					// Java hook needed.
+
 					users.updateProperty("db.version", Integer.toString(version));
 					session.commit();
 				}

@@ -360,7 +360,7 @@ class TestDeleteFadedNumbers {
 
 	private void addSummary(String phone) {
 		try (SqlSession session = _db.openSession()) {
-			session.getMapper(SpamReports.class).insertSummary(phoneId(phone), "Zusammenfassung", Long.valueOf(T));
+			session.getMapper(SpamReports.class).insertSummary(phoneId(phone), "de", "Zusammenfassung", Long.valueOf(T));
 			session.commit();
 		}
 	}

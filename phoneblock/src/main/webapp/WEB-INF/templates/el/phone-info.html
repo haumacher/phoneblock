@@ -31,7 +31,7 @@
 	<p data-tx="t0007:46ce228a">Πληροφορίες σχετικά με τον αριθμό κλήσης <th:block th:text="${number.dial}"></th:block></p>
   </div>
   <div class="message-body">
-  	<p dir="ltr" lang="de" th:if="${searchResult.aiSummary}" th:text="${searchResult.aiSummary}"></p>
+  	<p th:dir="${currentLang.direction}" th:if="${searchResult.aiSummary}" th:lang="${currentLang.tag}" th:text="${searchResult.aiSummary}"></p>
   	
   	<th:block th:switch="${state}">
   	<p data-tx="t0035:32d87c4b" th:case="'whitelisted'">Ο αριθμός τηλεφώνου περιλαμβάνεται στη λευκή λίστα και δεν μπορεί να αποκλειστεί από το PhoneBlock. Εάν εξακολουθείτε να αισθάνεστε ότι σας παρενοχλεί αυτός ο αριθμός, παρακαλούμε ρυθμίστε μια ιδιωτική φραγή για αυτόν τον αριθμό.</p>

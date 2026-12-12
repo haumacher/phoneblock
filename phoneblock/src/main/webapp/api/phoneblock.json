@@ -1825,7 +1825,7 @@
 					},
 					"aiSummary": {
 						"type": "string",
-						"description": "AI-generated summary of user comments about this number.",
+						"description": "AI-generated summary of user comments about this number, in the language of the user's settings (default `en-US`). Null if there is no summary in this language; there is no fallback to another language.",
 						"nullable": true
 					},
 					"relatedNumbers": {

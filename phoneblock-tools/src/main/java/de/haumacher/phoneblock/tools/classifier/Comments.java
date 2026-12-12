@@ -29,7 +29,7 @@ public interface Comments {
 			FROM COMMENTS c
 			WHERE c.CLASSIFICATION = 0
 			  AND c.PHONE NOT IN (SELECT PHONE FROM WHITELIST)
-			  AND c.PHONE NOT IN (SELECT PHONE FROM SUMMARY)
+			  AND c.PHONE NOT IN (SELECT PHONE FROM SUMMARY WHERE LANG = 'de')
 			GROUP BY c.PHONE
 			HAVING (SELECT COUNT(1) FROM COMMENTS g WHERE g.PHONE = c.PHONE AND g.CLASSIFICATION = 1) &lt; #{goodThreshold}
 			ORDER BY MAX(c.CREATED) DESC
@@ -37,7 +37,11 @@ public interface Comments {
 			""")
 	List<String> candidatePhones(@Param("goodThreshold") int goodThreshold);
 
-	@Select("SELECT COUNT(1) FROM SUMMARY WHERE PHONE = #{phone}")
+	/**
+	 * Whether the given phone already has a German summary, the only language the classifier
+	 * writes (#160).
+	 */
+	@Select("SELECT COUNT(1) FROM SUMMARY WHERE PHONE = #{phone} AND LANG = 'de'")
 	int hasSummary(@Param("phone") String phone);
 
 	/**
@@ -55,7 +59,7 @@ public interface Comments {
 
 	/**
 	 * All unclassified comments belonging to non-whitelisted phones that don't yet
-	 * have a SUMMARY and have fewer than {@code goodThreshold} GOODs. Used by the
+	 * have a German SUMMARY and have fewer than {@code goodThreshold} GOODs. Used by the
 	 * auto-candidate flow to load everything in one query instead of N+1 queries
 	 * per phone.
 	 */
@@ -65,7 +69,7 @@ public interface Comments {
 			JOIN NUMBERS n ON n.PHONE = c.PHONE
 			WHERE c.CLASSIFICATION = 0
 			  AND c.PHONE NOT IN (SELECT PHONE FROM WHITELIST)
-			  AND c.PHONE NOT IN (SELECT PHONE FROM SUMMARY)
+			  AND c.PHONE NOT IN (SELECT PHONE FROM SUMMARY WHERE LANG = 'de')
 			  AND (SELECT COUNT(1) FROM COMMENTS g WHERE g.PHONE = c.PHONE AND g.CLASSIFICATION = 1) < #{goodThreshold}
 			  AND (SELECT COUNT(1) FROM COMMENTS u WHERE u.PHONE = c.PHONE AND u.CLASSIFICATION = 0) >= #{minComments}
 			ORDER BY n.UPDATED DESC,
@@ -103,10 +107,14 @@ public interface Comments {
 			""")
 	List<PendingComment> goodForPhone(@Param("phone") String phone);
 
+	/**
+	 * Writes the German summary of the given phone (#160: one summary per number and language,
+	 * the classifier only produces German ones).
+	 */
 	@Update("""
-			MERGE INTO SUMMARY (PHONE, COMMENT, CREATED)
-			KEY (PHONE)
-			VALUES (#{phone}, #{summary}, #{created})
+			MERGE INTO SUMMARY (PHONE, LANG, COMMENT, CREATED)
+			KEY (PHONE, LANG)
+			VALUES (#{phone}, 'de', #{summary}, #{created})
 			""")
 	int upsertSummary(@Param("phone") String phone, @Param("summary") String summary,
 			@Param("created") long created);

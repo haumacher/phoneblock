@@ -24,6 +24,7 @@ import de.haumacher.phoneblock.app.api.model.SearchResult;
 import de.haumacher.phoneblock.db.DB;
 import de.haumacher.phoneblock.db.TestDB;
 import de.haumacher.phoneblock.scheduler.SchedulerService;
+import de.haumacher.phoneblock.shared.Language;
 
 /**
  * Test that details are suppressed for positively-rated numbers with few votes to protect personal contacts.
@@ -78,7 +79,7 @@ class TestSearchPrivacy {
 
 		PhoneNumer number = NumberAnalyzer.analyze(PHONE, DIAL_PREFIX);
 		try (SqlSession session = _db.openSession()) {
-			SearchResult result = SearchServlet.analyzeDb(_db, session, number, DIAL_PREFIX, false, LANGS);
+			SearchResult result = SearchServlet.analyzeDb(_db, session, number, DIAL_PREFIX, false, LANGS, Language.fromTag("de"));
 
 			assertTrue(result.getComments().isEmpty(), "Comments should be suppressed for few legitimate ratings");
 			assertNull(result.getAiSummary(), "AI summary should be suppressed for few legitimate ratings");
@@ -103,7 +104,7 @@ class TestSearchPrivacy {
 
 		PhoneNumer number = NumberAnalyzer.analyze(PHONE, DIAL_PREFIX);
 		try (SqlSession session = _db.openSession()) {
-			SearchResult result = SearchServlet.analyzeDb(_db, session, number, DIAL_PREFIX, false, LANGS);
+			SearchResult result = SearchServlet.analyzeDb(_db, session, number, DIAL_PREFIX, false, LANGS, Language.fromTag("de"));
 
 			assertFalse(result.getComments().isEmpty(), "Comments should be shown when enough legitimate ratings exist");
 			assertFalse(result.getRatings().isEmpty(), "Ratings map should be populated when enough legitimate ratings exist");
@@ -132,7 +133,7 @@ class TestSearchPrivacy {
 
 		PhoneNumer number = NumberAnalyzer.analyze(PHONE, DIAL_PREFIX);
 		try (SqlSession session = _db.openSession()) {
-			SearchResult result = SearchServlet.analyzeDb(_db, session, number, DIAL_PREFIX, false, LANGS);
+			SearchResult result = SearchServlet.analyzeDb(_db, session, number, DIAL_PREFIX, false, LANGS, Language.fromTag("de"));
 
 			assertFalse(result.getRatings().isEmpty(), "Ratings should be shown for spam numbers");
 			assertFalse(result.getComments().isEmpty(), "Comments should be shown for spam numbers");

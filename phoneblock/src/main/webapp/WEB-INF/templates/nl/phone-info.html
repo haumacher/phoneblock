@@ -31,7 +31,7 @@
 	<p data-tx="t0007:46ce228a">Informatie over het oproepnummer <th:block th:text="${number.dial}"></th:block></p>
   </div>
   <div class="message-body">
-  	<p dir="ltr" lang="de" th:if="${searchResult.aiSummary}" th:text="${searchResult.aiSummary}"></p>
+  	<p th:dir="${currentLang.direction}" th:if="${searchResult.aiSummary}" th:lang="${currentLang.tag}" th:text="${searchResult.aiSummary}"></p>
   	
   	<th:block th:switch="${state}">
   	<p data-tx="t0035:32d87c4b" th:case="'whitelisted'">Het telefoonnummer staat op de witte lijst en kan niet worden geblokkeerd door PhoneBlock. Als u zich nog steeds lastiggevallen voelt door dit nummer, stel dan een privéblokkering in voor dit nummer.</p>
