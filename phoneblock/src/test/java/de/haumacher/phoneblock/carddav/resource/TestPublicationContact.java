@@ -141,8 +141,8 @@ public class TestPublicationContact {
 	}
 
 	/**
-	 * The vCard has the same framing as the vCard of a number block, a UID, a name, but no
-	 * phone number.
+	 * The vCard has the same framing as the vCard of a number block, a UID, a name and only the
+	 * dummy number 000.
 	 */
 	@Test
 	public void testVCard() throws Exception {
@@ -154,16 +154,17 @@ public class TestPublicationContact {
 		assertEquals(blockLines[0], lines[0]);
 		assertEquals(blockLines[1], lines[1]);
 		assertEquals(blockLines[blockLines.length - 1], lines[lines.length - 1]);
-		for (String line : lines) {
-			assertFalse(line.startsWith("TEL"), vCard);
-		}
+		// The Fritz!Box drops a contact without a number: exactly the dummy number 000.
+		assertEquals(1, java.util.Arrays.stream(lines).filter(line -> line.startsWith("TEL")).count(), vCard);
+		assertTrue(java.util.Arrays.asList(lines).contains("TEL;TYPE=WORK:000"), vCard);
 
 		VCard card = parseSingle(vCard);
 		assertEquals(VCardVersion.V3_0, card.getVersion());
 		assertEquals(PublicationContact.ID, card.getUid().getValue());
 		assertEquals("PhoneBlock: Stand 11.12.2026 22:00", card.getFormattedName().getValue());
 		assertEquals("PhoneBlock: Stand 11.12.2026 22:00", card.getStructuredName().getFamily());
-		assertTrue(card.getTelephoneNumbers().isEmpty());
+		assertEquals(1, card.getTelephoneNumbers().size());
+		assertEquals(PublicationContact.DUMMY_NUMBER, card.getTelephoneNumbers().get(0).getText());
 	}
 
 	@Test

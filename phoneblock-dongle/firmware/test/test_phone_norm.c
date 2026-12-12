@@ -76,6 +76,18 @@ int main(void)
     ok("069200940084", "+4969200940084");
     ok("030330759014", "+4930330759014");
 
+    // --- no country code starts with 0 (#839) ---------------------------
+    // "000" is the dummy number of PhoneBlock's publication contact; it, and
+    // anything else whose "country code" would start with 0, is no number.
+    skip("000");
+    skip("0000");
+    skip("00049301234");
+    skip("+0");
+    skip("+049301234");
+    skip_cc("+43", "000");
+    skip_cc("+44", "000");
+    skip_cc("+1",  "0110");
+
     // --- lines outside Germany (issue #505) ------------------------------
     // The national case is the only one the line's country feeds into;
     // barring entries pushed to /api/rate must carry the right one or the
