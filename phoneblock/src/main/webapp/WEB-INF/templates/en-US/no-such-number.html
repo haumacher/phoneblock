@@ -11,7 +11,7 @@
 
 	<th:block th:switch="${rejection == null ? '' : rejection.reason.name()}">
 	<p data-tx="t0012:5d700b22" th:case="'TOO_SHORT'">The number is too short to be a complete phone number. Please enter the number with the area code!</p>
-	<p data-tx="t0013:726b7d22" th:case="'MISSING_TRUNK_PREFIX'">In your area code range <span th:text="${rejection.countryCode}">+49</span>, numbers in the national format begin with <code th:text="${rejection.trunkPrefix}">0</code>. Please enter the number with the area code or in the international format with <code>+</code>!</p>
+	<p data-tx="t0013:954a769a" th:case="'MISSING_TRUNK_PREFIX'">For your country code <span th:text="${rejection.countryCode}">+49</span>, numbers in the national format start with <code th:text="${rejection.trunkPrefix}">0</code>. Please enter the number with the area code or in the international format with <code>+</code>!</p>
 	<p data-tx="t0014:677a6be1" th:case="'UNKNOWN_COUNTRY_CODE'">The number <code th:text="${rejection.plus}">+21712345678</code> does not begin with a valid country code—no country has been assigned a code that begins with this number. If you received a call from this number, the caller ID was likely spoofed.</p>
 	<p data-tx="t0015:d45a2691" th:case="'TRUNK_PREFIX_AFTER_COUNTRY_CODE'">In international formatting, the country code <span th:text="${rejection.countryCode}">+49</span> is not followed by a <code th:text="${rejection.trunkPrefix}">0</code>. Please omit the <code th:text="${rejection.trunkPrefix}">0</code> after the country code!</p>
 	<p data-tx="t0016:2b386c4c" th:case="'TOO_SHORT_FOR_PREFIX'">Numbers with the area code <code th:text="${rejection.prefix}">032</code> have at least <span th:text="${rejection.countryCode}">11</span> digits after the country code <span th:text="${rejection.minDigits}">+49</span>, but the number you're looking for has only <span th:text="${rejection.digits}">10</span>. If this number called you, the caller ID was likely spoofed.</p>
@@ -28,14 +28,14 @@
 			<strong data-tx="t0010:11db8a31">International notation with <span th:text="${internationalPrefix}">00</span>:</strong>
 			<code><span th:text="${internationalPrefix}">00</span>49 30 12345678</code>
 		</li>
-		<li data-tx="t0011:ddfb97e5"><strong>National spelling:</strong> <code><span th:text="${trunkPrefix}">0</span>30 12345678</code> (based on your current area code)</li>
+		<li data-tx="t0011:65476771"><strong>National format:</strong> <code th:text="${nationalExample}">030 12345678</code> (based on your current country code)</li>
 	</ul>
 
 	<div class="notification is-info">
 		<p>
-			<strong data-tx="t0008:3be3cc00">Your current area code:</strong> <span th:text="${currentDialPrefix}">+49</span>
+			<strong data-tx="t0008:e8b6d6a1">Your current country code:</strong> <span th:text="${currentDialPrefix}">+49</span>
 		</p>
-		<p data-tx="t0009:369b0717">💡 If you are <a th:href="@{/login}">logged in</a>, you can permanently configure your area code in the <a th:href="@{/settings}">settings</a>. This ensures that national phone numbers are interpreted correctly.</p>
+		<p data-tx="t0009:1d1de08f">💡 Once you're <a th:href="@{/login}">logged in</a>, you can permanently set your country code in the <a th:href="@{/settings}">settings</a>. This ensures that domestic phone numbers are interpreted correctly.</p>
 	</div>
 </div>
 </section>

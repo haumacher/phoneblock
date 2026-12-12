@@ -11,7 +11,7 @@
 
 	<th:block th:switch="${rejection == null ? '' : rejection.reason.name()}">
 	<p data-tx="t0012:5d700b22" th:case="'TOO_SHORT'">该号码太短，无法作为完整的电话号码。请输入包含区号的号码！</p>
-	<p data-tx="t0013:726b7d22" th:case="'MISSING_TRUNK_PREFIX'">在您的区号范围 <span th:text="${rejection.countryCode}">+49</span> 内，采用国内格式书写的号码以 <code th:text="${rejection.trunkPrefix}">0</code> 开头。请输入带区号的号码，或采用国际格式（以 <code>+</code> 开头）输入！</p>
+	<p data-tx="t0013:954a769a" th:case="'MISSING_TRUNK_PREFIX'">如果您的国家区号<span th:text="${rejection.countryCode}">为+49，</span>采用国内格式时号码应以<code th:text="${rejection.trunkPrefix}">0</code>开头。请输入带区号的号码，或采用国际格式（带<code>+</code>）输入！</p>
 	<p data-tx="t0014:677a6be1" th:case="'UNKNOWN_COUNTRY_CODE'">号码 <code th:text="${rejection.plus}">+21712345678</code> 并未以有效的国家代码开头——没有任何国家被分配了以该号码开头的国家代码。如果你接到过这个号码的来电，那么来电显示很可能被伪造了。</p>
 	<p data-tx="t0015:d45a2691" th:case="'TRUNK_PREFIX_AFTER_COUNTRY_CODE'">按照国际拨号规范，国家代码<span th:text="${rejection.countryCode}">+49</span>后面不加<code th:text="${rejection.trunkPrefix}">0</code>。请在国家代码后省略<code th:text="${rejection.trunkPrefix}">0</code>！</p>
 	<p data-tx="t0016:2b386c4c" th:case="'TOO_SHORT_FOR_PREFIX'">以区号 <code th:text="${rejection.prefix}">032</code> 开头的号码，在国家代码 <span th:text="${rejection.countryCode}">+49</span> 之后至少有 <span th:text="${rejection.minDigits}">11</span> 位数字，但你查询的号码只有 <span th:text="${rejection.digits}">10</span> 位。 如果该号码曾给你打过电话，那么来电显示很可能被伪造了。</p>
@@ -28,14 +28,14 @@
 			<strong data-tx="t0010:11db8a31">国际符号 <span th:text="${internationalPrefix}">00</span>：</strong>
 			<code><span th:text="${internationalPrefix}">00</span>49 30 12345678</code>
 		</li>
-		<li data-tx="t0011:ddfb97e5"><strong>全国拼写：</strong> <code><span th:text="${trunkPrefix}">0</span>30 12345678</code>（基于您当前的区号）</li>
+		<li data-tx="t0011:65476771"><strong>国家格式：</strong> <code th:text="${nationalExample}">030 12345678</code>（基于你当前的国家区号）</li>
 	</ul>
 
 	<div class="notification is-info">
 		<p>
-			<strong data-tx="t0008:3be3cc00">您当前的区号：</strong> <span th:text="${currentDialPrefix}">+49</span>
+			<strong data-tx="t0008:e8b6d6a1">您当前的国家代码：</strong> <span th:text="${currentDialPrefix}">+49</span>
 		</p>
-		<p data-tx="t0009:369b0717">💡 如果您已<a th:href="@{/login}">登录</a>，则可以在<a th:href="@{/settings}">设置</a>中永久配置您的拨号区号。这样可以确保正确解释国内电话号码。</p>
+		<p data-tx="t0009:1d1de08f">💡<a th:href="@{/login}">登录</a>后，你可以在<a th:href="@{/settings}">设置中</a>永久配置你的国家区号。这样就能正确识别国内电话号码。</p>
 	</div>
 </div>
 </section>

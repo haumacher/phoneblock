@@ -11,7 +11,7 @@
 
 	<th:block th:switch="${rejection == null ? '' : rejection.reason.name()}">
 	<p data-tx="t0012:5d700b22" th:case="'TOO_SHORT'">Nummeret er for kort til at være et fuldt telefonnummer. Indtast venligst nummeret med områdekode!</p>
-	<p data-tx="t0013:726b7d22" th:case="'MISSING_TRUNK_PREFIX'">I dit område med landekoden <span th:text="${rejection.countryCode}">+49</span> starter numre i national format med <code th:text="${rejection.trunkPrefix}">0</code>. Indtast venligst nummeret med landekoden eller i internationalt format med <code>+</code>!</p>
+	<p data-tx="t0013:954a769a" th:case="'MISSING_TRUNK_PREFIX'">Når dit landekode er <span th:text="${rejection.countryCode}">+49</span>, starter numrene i national format med <code th:text="${rejection.trunkPrefix}">0</code>. Indtast venligst nummeret med landekode eller i internationalt format med <code>+</code>!</p>
 	<p data-tx="t0014:677a6be1" th:case="'UNKNOWN_COUNTRY_CODE'">Nummeret <code th:text="${rejection.plus}">+21712345678</code> begynder ikke med et gyldigt landekode – der er ikke tildelt noget land et landekode, der begynder med dette nummer. Hvis du har modtaget et opkald fra dette nummer, er nummervisningen sandsynligvis blevet forfalsket.</p>
 	<p data-tx="t0015:d45a2691" th:case="'TRUNK_PREFIX_AFTER_COUNTRY_CODE'">I den internationale skrivemåde følger der ikke et <span th:text="${rejection.countryCode}">0</span> efter landekoden <code th:text="${rejection.trunkPrefix}">+49</code>. Udelad venligst <code th:text="${rejection.trunkPrefix}">0</code> efter landekoden!</p>
 	<p data-tx="t0016:2b386c4c" th:case="'TOO_SHORT_FOR_PREFIX'">Numre med landekoden <code th:text="${rejection.prefix}">032</code> har mindst <span th:text="${rejection.countryCode}">11</span> cifre efter landekoden <span th:text="${rejection.minDigits}">+49</span>, men det nummer, du leder efter, har kun <span th:text="${rejection.digits}">10</span>. Hvis du har modtaget et opkald fra dette nummer, er nummervisningen sandsynligvis blevet forfalsket.</p>
@@ -28,14 +28,14 @@
 			<strong data-tx="t0010:11db8a31">International notation med <span th:text="${internationalPrefix}">00</span>:</strong>
 			<code><span th:text="${internationalPrefix}">00</span>49 30 12345678</code>
 		</li>
-		<li data-tx="t0011:ddfb97e5"><strong>National stavning:</strong> <code><span th:text="${trunkPrefix}">0</span>30 12345678</code> (baseret på dit nuværende områdenummer)</li>
+		<li data-tx="t0011:65476771"><strong>Nationalt format:</strong> <code th:text="${nationalExample}">030 12345678</code> (baseret på dit nuværende landekode)</li>
 	</ul>
 
 	<div class="notification is-info">
 		<p>
-			<strong data-tx="t0008:3be3cc00">Dit nuværende områdenummer:</strong> <span th:text="${currentDialPrefix}">+49</span>
+			<strong data-tx="t0008:e8b6d6a1">Dit nuværende landekode:</strong> <span th:text="${currentDialPrefix}">+49</span>
 		</p>
-		<p data-tx="t0009:369b0717">💡 Hvis du er <a th:href="@{/login}">logget ind</a>, kan du permanent konfigurere dit områdenummer i <a th:href="@{/settings}">indstillingerne</a>. Dette sikrer, at nationale telefonnumre fortolkes korrekt.</p>
+		<p data-tx="t0009:1d1de08f">💡 Når du er <a th:href="@{/login}">logget ind</a>, kan du indstille dit landekode permanent i <a th:href="@{/settings}">indstillingerne</a>. På den måde tolkes nationale telefonnumre korrekt.</p>
 	</div>
 </div>
 </section>

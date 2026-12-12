@@ -14,8 +14,8 @@
 		Die Nummer ist zu kurz für eine vollständige Telefonnummer.
 		Bitte gib die Nummer mit Vorwahl ein!
 	</p>
-	<p data-tx="t0013:726b7d22" th:case="'MISSING_TRUNK_PREFIX'">
-		In Deinem Vorwahlbereich <span th:text="${rejection.countryCode}">+49</span> beginnen Nummern in nationaler
+	<p data-tx="t0013:954a769a" th:case="'MISSING_TRUNK_PREFIX'">
+		Bei Deiner Landesvorwahl <span th:text="${rejection.countryCode}">+49</span> beginnen Nummern in nationaler
 		Schreibweise mit <code th:text="${rejection.trunkPrefix}">0</code>. Bitte gib die Nummer mit Vorwahl
 		oder in internationaler Schreibweise mit <code>+</code> ein!
 	</p>
@@ -51,18 +51,18 @@
 			<strong data-tx="t0010:11db8a31">Internationale Schreibweise mit <span th:text="${internationalPrefix}">00</span>:</strong>
 			<code><span th:text="${internationalPrefix}">00</span>49 30 12345678</code>
 		</li>
-		<li data-tx="t0011:ddfb97e5">
+		<li data-tx="t0011:65476771">
 			<strong>Nationale Schreibweise:</strong>
-			<code><span th:text="${trunkPrefix}">0</span>30 12345678</code> (basierend auf Deinem aktuellen Vorwahlbereich)
+			<code th:text="${nationalExample}">030 12345678</code> (basierend auf Deiner aktuellen Landesvorwahl)
 		</li>
 	</ul>
 
 	<div class="notification is-info">
 		<p>
-			<strong data-tx="t0008:3be3cc00">Dein aktueller Vorwahlbereich:</strong> <span th:text="${currentDialPrefix}">+49</span>
+			<strong data-tx="t0008:e8b6d6a1">Deine aktuelle Landesvorwahl:</strong> <span th:text="${currentDialPrefix}">+49</span>
 		</p>
-		<p data-tx="t0009:369b0717">
-			💡 Wenn Du <a th:href="@{/login}">angemeldet</a> bist, kannst Du Deinen Vorwahlbereich in den
+		<p data-tx="t0009:1d1de08f">
+			💡 Wenn Du <a th:href="@{/login}">angemeldet</a> bist, kannst Du Deine Landesvorwahl in den
 			<a th:href="@{/settings}">Einstellungen</a> dauerhaft konfigurieren. Dadurch werden nationale
 			Telefonnummern korrekt interpretiert.
 		</p>

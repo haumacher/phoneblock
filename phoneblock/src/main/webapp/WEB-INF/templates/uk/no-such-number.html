@@ -11,7 +11,7 @@
 
 	<th:block th:switch="${rejection == null ? '' : rejection.reason.name()}">
 	<p data-tx="t0012:5d700b22" th:case="'TOO_SHORT'">Цей номер занадто короткий, щоб бути повним телефонним номером. Будь ласка, введіть номер із кодом міста!</p>
-	<p data-tx="t0013:726b7d22" th:case="'MISSING_TRUNK_PREFIX'">У твоїй зоні телефонного коду <span th:text="${rejection.countryCode}">+49</span> номери у національному форматі починаються з <code th:text="${rejection.trunkPrefix}">0</code>. Будь ласка, введи номер із телефонним кодом або у міжнародному форматі з <code>+</code>!</p>
+	<p data-tx="t0013:954a769a" th:case="'MISSING_TRUNK_PREFIX'">Якщо код країни <span th:text="${rejection.countryCode}">+49</span>, номери у національному форматі починаються з <code th:text="${rejection.trunkPrefix}">0</code>. Будь ласка, введіть номер із кодом країни або у міжнародному форматі з <code>+</code>!</p>
 	<p data-tx="t0014:677a6be1" th:case="'UNKNOWN_COUNTRY_CODE'">Номер <code th:text="${rejection.plus}">+21712345678</code> не починається з дійсного міжнародного префікса — жодній країні не присвоєно префікс, з якого починається цей номер. Якщо тобі дзвонили з цього номера, ймовірно, номер абонента був підроблений.</p>
 	<p data-tx="t0015:d45a2691" th:case="'TRUNK_PREFIX_AFTER_COUNTRY_CODE'">Згідно з міжнародними правилами написання, після телефонного коду країни <span th:text="${rejection.countryCode}">+49</span> не ставиться <code th:text="${rejection.trunkPrefix}">0</code>. Будь ласка, не вказуй <code th:text="${rejection.trunkPrefix}">0</code> після телефонного коду країни!</p>
 	<p data-tx="t0016:2b386c4c" th:case="'TOO_SHORT_FOR_PREFIX'">Номери з префіксом <code th:text="${rejection.prefix}">032</code> після міжнародного префіксу <span th:text="${rejection.countryCode}">+49</span> мають щонайменше <span th:text="${rejection.minDigits}">11</span> цифр, тоді як номер, який ти шукаєш, має лише <span th:text="${rejection.digits}">10</span>. Якщо тобі дзвонили з цього номера, ймовірно, номер абонента був підроблений.</p>
@@ -28,14 +28,14 @@
 			<strong data-tx="t0010:11db8a31">Міжнародне позначення з <span th:text="${internationalPrefix}">00</span>:</strong>
 			<code><span th:text="${internationalPrefix}">00</span>49 30 12345678</code>
 		</li>
-		<li data-tx="t0011:ddfb97e5"><strong>Національний правопис:</strong> <code><span th:text="${trunkPrefix}">0</span>30 12345678</code> (на основі вашого поточного телефонного коду)</li>
+		<li data-tx="t0011:65476771"><strong>Національний формат номера:</strong> <code th:text="${nationalExample}">030 12345678</code> (з урахуванням твого поточного міжнародного префікса)</li>
 	</ul>
 
 	<div class="notification is-info">
 		<p>
-			<strong data-tx="t0008:3be3cc00">Ваш поточний код міста:</strong> <span th:text="${currentDialPrefix}">+49</span>
+			<strong data-tx="t0008:e8b6d6a1">Твій поточний код країни:</strong> <span th:text="${currentDialPrefix}">+49</span>
 		</p>
-		<p data-tx="t0009:369b0717">Якщо ви <a th:href="@{/login}">ввійшли в систему</a>, ви можете назавжди налаштувати свій код міста в <a th:href="@{/settings}">налаштуваннях</a>. Це гарантує правильну інтерпретацію національних телефонних номерів.</p>
+		<p data-tx="t0009:1d1de08f">💡 Якщо ти <a th:href="@{/login}">увійшов у систему</a>, ти можеш назавжди налаштувати код своєї країни в <a th:href="@{/settings}">налаштуваннях</a>. Це забезпечить правильне розпізнавання національних телефонних номерів.</p>
 	</div>
 </div>
 </section>

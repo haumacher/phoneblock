@@ -27,5 +27,15 @@ public class TestDefaultController {
 		assertEquals("y", ((Map<?,?>) map.get("foo")).get("bazz"));
 		assertEquals("z", map.get("xxx"));
 	}
+
+	/**
+	 * @see DefaultController#nationalExample(String, String)
+	 */
+	@Test
+	public void testNationalExample() {
+		assertEquals("202 555 0123", DefaultController.nationalExample("+1", "1"));
+		assertEquals("030 12345678", DefaultController.nationalExample("+49", "0"));
+		assertEquals("830 12345678", DefaultController.nationalExample("+7", "8"));
+	}
 	
 }
