@@ -8,7 +8,7 @@ description: The working method for developing PhoneBlock — orchestrating sub-
 This skill is the meta-knowledge of how a session on this repository should run. It complements,
 never duplicates, `CLAUDE.md` (build facts, conventions, the I18N and migration rules), the
 module-level `phoneblock-dongle/firmware/CLAUDE.md` and `phoneblock_mobile/CLAUDE.md`, and the
-sibling skills: `fix-issue` (start an issue on the right base branch), `cleanup-workspace` (park a
+sibling skills: `implement-tickets` (work off the `ready-for-impl` queue end to end), `fix-issue` (start an issue on the right base branch), `cleanup-workspace` (park a
 worktree), `dongle-crash-analysis` (decode a `.coredump`), `diag-tuning` (the server-log
 diagnostics). Read the root `CLAUDE.md` first, then the module `CLAUDE.md` of the component you
 touch. The GitHub issue tracker at `haumacher/phoneblock` **is** the work queue (§1, §8).
