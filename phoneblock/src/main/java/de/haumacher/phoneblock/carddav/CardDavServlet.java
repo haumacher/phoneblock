@@ -5,6 +5,7 @@ package de.haumacher.phoneblock.carddav;
 
 import java.io.IOException;
 import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -18,6 +19,8 @@ import org.xml.sax.SAXException;
 
 import de.haumacher.phoneblock.app.LoginFilter;
 import de.haumacher.phoneblock.carddav.CardDavRequestParser.MultiGetRequest;
+import de.haumacher.phoneblock.carddav.CardDavRequestParser.QueryRequest;
+import de.haumacher.phoneblock.carddav.CardDavRequestParser.ReportRequest;
 import de.haumacher.phoneblock.carddav.resource.AddressBookCache;
 import de.haumacher.phoneblock.carddav.resource.AddressBookCollectionResource;
 import de.haumacher.phoneblock.carddav.resource.AddressBookResource;
@@ -26,10 +29,13 @@ import de.haumacher.phoneblock.carddav.resource.PrincipalResource;
 import de.haumacher.phoneblock.carddav.resource.RenderContext;
 import de.haumacher.phoneblock.carddav.resource.Resource;
 import de.haumacher.phoneblock.carddav.resource.RootResource;
+import de.haumacher.phoneblock.carddav.schema.CardDavSchema;
+import de.haumacher.phoneblock.carddav.schema.DavSchema;
 import de.haumacher.phoneblock.db.DBService;
 import de.haumacher.phoneblock.db.settings.UserSettings;
 import de.haumacher.phoneblock.util.DebugUtil;
 import de.haumacher.phoneblock.util.EtagUtil;
+import de.haumacher.phoneblock.util.ServletUtil;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -263,6 +269,13 @@ public class CardDavServlet extends HttpServlet {
 			return;
 		}
 
+		report(resource, req, resp);
+	}
+
+	/**
+	 * Answers a {@code REPORT} request on the given resolved resource.
+	 */
+	static void report(Resource resource, HttpServletRequest req, HttpServletResponse resp) throws IOException, SAXException, XMLStreamException {
 		String collectionEtag = resource.getEtag();
 		if (collectionEtag != null && EtagUtil.matchesIfNoneMatch(req.getHeader("If-None-Match"), collectionEtag)) {
 			resp.setHeader("ETag", EtagUtil.quote(collectionEtag));
@@ -270,26 +283,26 @@ public class CardDavServlet extends HttpServlet {
 			return;
 		}
 
-		MultiGetRequest report = CardDavRequestParser.parseMultiGetBody(req.getInputStream());
-		if (report == null) {
+		ReportRequest report = CardDavRequestParser.parseReportBody(req.getInputStream());
+		if (report instanceof MultiGetRequest multiGet) {
+			multiGet(resource, req, resp, collectionEtag, multiGet);
+		} else if (report instanceof QueryRequest query) {
+			query(resource, req, resp, collectionEtag, query);
+		} else {
 			LOG.warn("Not implemented: " + DebugUtil.dumpRequestFull(req));
 			resp.setStatus(HttpServletResponse.SC_NOT_IMPLEMENTED);
-			return;
 		}
+	}
 
+	private static void multiGet(Resource resource, HttpServletRequest req, HttpServletResponse resp,
+			String collectionEtag, MultiGetRequest report) throws IOException, XMLStreamException {
 		if (!(resource instanceof AddressBookResource addressBook)) {
 			LOG.warn("addressbook-multiget on non-address-book resource: " + req.getPathInfo());
 			resp.setStatus(HttpServletResponse.SC_NOT_IMPLEMENTED);
 			return;
 		}
 
-		if (LOG.isDebugEnabled()) {
-			StringWriter out = new StringWriter();
-			out.write(req.getMethod() + " " + req.getPathInfo() + ": " + report.properties());
-			out.write('\n');
-			DebugUtil.dumpHeaders(out, req);
-			LOG.debug(out.toString());
-		}
+		logReport(req, report);
 
 		RenderContext ctx = renderContextOf(req);
 		beginMultiStatus(resp, collectionEtag);
@@ -299,6 +312,85 @@ public class CardDavServlet extends HttpServlet {
 		} finally {
 			out.close();
 		}
+	}
+
+	/**
+	 * Answers an {@code addressbook-query} REPORT (RFC 6352, section 8.6) with all
+	 * cards of the address book.
+	 *
+	 * <p>
+	 * Filter conditions are not evaluated: a query with conditions or with a
+	 * result limit is refused instead of answering with cards that do not match.
+	 * The {@code Depth} header is not evaluated either, the cards of the address
+	 * book are its direct children.
+	 * </p>
+	 */
+	private static void query(Resource resource, HttpServletRequest req, HttpServletResponse resp,
+			String collectionEtag, QueryRequest report) throws IOException, XMLStreamException {
+		if (!(resource instanceof AddressBookResource addressBook)) {
+			LOG.warn("addressbook-query on non-address-book resource: " + req.getPathInfo());
+			ServletUtil.sendMessage(resp, HttpServletResponse.SC_NOT_IMPLEMENTED,
+				"addressbook-query is only supported on an address book collection.");
+			return;
+		}
+
+		if (!report.conditions().isEmpty()) {
+			LOG.warn("Refusing addressbook-query with filter conditions " + report.conditions() + ": "
+				+ req.getPathInfo() + " (" + req.getHeader("User-Agent") + ")");
+			sendPreconditionFailed(resp, CardDavSchema.CARDDAV_NS, CardDavSchema.CARDDAV_PREFIX, "supported-filter",
+				"Filter conditions are not supported, send the query without conditions to get all contacts.");
+			return;
+		}
+
+		if (report.limit()) {
+			LOG.warn("Refusing addressbook-query with result limit: "
+				+ req.getPathInfo() + " (" + req.getHeader("User-Agent") + ")");
+			sendPreconditionFailed(resp, DavSchema.DAV_NS, "D", "number-of-matches-within-limits",
+				"A result limit is not supported, send the query without limit to get all contacts.");
+			return;
+		}
+
+		logReport(req, report);
+
+		RenderContext ctx = renderContextOf(req);
+		beginMultiStatus(resp, collectionEtag);
+		MultiStatusWriter out = MultiStatusWriter.open(resp.getOutputStream());
+		try {
+			addressBook.renderQuery(ctx, out, report.properties());
+		} finally {
+			out.close();
+		}
+	}
+
+	private static void logReport(HttpServletRequest req, ReportRequest report) throws IOException {
+		if (LOG.isDebugEnabled()) {
+			StringWriter out = new StringWriter();
+			out.write(req.getMethod() + " " + req.getPathInfo() + ": " + report.properties());
+			out.write('\n');
+			DebugUtil.dumpHeaders(out, req);
+			LOG.debug(out.toString());
+		}
+	}
+
+	/**
+	 * Refuses a REPORT with 403 and a {@code <D:error>} body naming the violated
+	 * precondition (RFC 4918, section 16).
+	 *
+	 * @param message
+	 *        Human-readable explanation, sent as XML comment in the error body.
+	 */
+	private static void sendPreconditionFailed(HttpServletResponse resp, String ns, String prefix, String condition,
+			String message) throws IOException {
+		String namespaces = DavSchema.DAV_NS.equals(ns)
+			? " xmlns:D=\"" + DavSchema.DAV_NS + "\""
+			: " xmlns:D=\"" + DavSchema.DAV_NS + "\" xmlns:" + prefix + "=\"" + ns + "\"";
+		String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+			+ "<D:error" + namespaces + "><!-- " + message + " --><" + prefix + ":" + condition + "/></D:error>";
+
+		resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+		resp.setCharacterEncoding("utf-8");
+		resp.setContentType("application/xml");
+		resp.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
 	}
 
 	private static RenderContext renderContextOf(HttpServletRequest req) {
