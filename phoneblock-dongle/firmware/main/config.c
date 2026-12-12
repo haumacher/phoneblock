@@ -80,6 +80,8 @@ static const char *NS   = "phoneblock";
 #define K_CD_URL        "cd_url"
 #define K_CD_USER       "cd_user"
 #define K_CD_PASS       "cd_pass"
+#define K_CD_BOOK       "cd_book"
+#define K_CD_BOOK_NAME  "cd_book_nm"
 #define K_CONTACT_HOST  "contact_host"
 #define K_CONTACT_PORT  "contact_port"
 #define K_SIP_LPORT     "sip_lport"
@@ -206,6 +208,9 @@ typedef struct {
     char carddav_url[CONFIG_CARDDAV_URL_CAP];
     char carddav_user[64];
     char carddav_pass[64];
+    // The address book the discovery found from carddav_url, "" = none yet.
+    char carddav_book[CONFIG_CARDDAV_URL_CAP];
+    char carddav_book_name[64];
     char contact_host[64];
     int  contact_port;
     int  sip_local_port;     // 0 = use DEFAULT_SIP_LOCAL_PORT
@@ -441,6 +446,8 @@ static void load_values(void)
         s_config.carddav_url[0]   = '\0';
         s_config.carddav_user[0]  = '\0';
         s_config.carddav_pass[0]  = '\0';
+        s_config.carddav_book[0]  = '\0';
+        s_config.carddav_book_name[0] = '\0';
         copy_default(s_config.contact_host, sizeof(s_config.contact_host), CONFIG_SIP_CONTACT_HOST_OVERRIDE);
         s_config.contact_port = CONFIG_SIP_CONTACT_PORT_OVERRIDE;
         s_config.sip_local_port = 0;   // → DEFAULT_SIP_LOCAL_PORT
@@ -558,6 +565,10 @@ static void load_values(void)
              s_config.carddav_user, sizeof(s_config.carddav_user));
     load_str(h, K_CD_PASS, "",
              s_config.carddav_pass, sizeof(s_config.carddav_pass));
+    load_str(h, K_CD_BOOK, "",
+             s_config.carddav_book, sizeof(s_config.carddav_book));
+    load_str(h, K_CD_BOOK_NAME, "",
+             s_config.carddav_book_name, sizeof(s_config.carddav_book_name));
     load_str(h, K_CONTACT_HOST, CONFIG_SIP_CONTACT_HOST_OVERRIDE,
              s_config.contact_host, sizeof(s_config.contact_host));
     s_config.contact_port = load_int(h, K_CONTACT_PORT, CONFIG_SIP_CONTACT_PORT_OVERRIDE);
@@ -877,6 +888,26 @@ const char *config_smtp_user(void)           { return s_config.smtp_user; }
 const char *config_carddav_url(void)         { return s_config.carddav_url; }
 const char *config_carddav_user(void)        { return s_config.carddav_user; }
 const char *config_carddav_pass(void)        { return s_config.carddav_pass; }
+const char *config_carddav_book(void)        { return s_config.carddav_book; }
+const char *config_carddav_book_name(void)   { return s_config.carddav_book_name; }
+
+static int set_str_if(pb_kv_t *h, const char *key, const char *val,
+                      char *cache, size_t cap);
+
+int config_set_carddav_book(const char *url, const char *name)
+{
+    pb_kv_t *h;
+    int err = pb_kv_open(NS, true, &h);
+    if (err != PB_KV_OK) return err;
+    err = set_str_if(h, K_CD_BOOK, url ? url : "",
+                     s_config.carddav_book, sizeof(s_config.carddav_book));
+    if (err == PB_KV_OK) err = set_str_if(h, K_CD_BOOK_NAME, name ? name : "",
+                     s_config.carddav_book_name, sizeof(s_config.carddav_book_name));
+    if (err == PB_KV_OK) err = pb_kv_commit(h);
+    pb_kv_close(h);
+    if (err != PB_KV_OK) pb_log_err(TAG, "config_set_carddav_book: %s", pb_kv_err_name(err));
+    return err;
+}
 const char *config_smtp_pass(void)           { return s_config.smtp_pass; }
 const char *config_smtp_from(void)
 {

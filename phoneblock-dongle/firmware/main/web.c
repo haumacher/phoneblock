@@ -229,6 +229,15 @@ static web_http_error_t send_web_asset(web_http_request_t *request,
 
 // --- Helpers --------------------------------------------------------
 
+// One address book of the discovery's choice into the JSON array `ctx`.
+static void add_book_json(const carddav_book_t *book, void *ctx)
+{
+    cJSON *b = cJSON_CreateObject();
+    cJSON_AddStringToObject(b, "url",  book->url);
+    cJSON_AddStringToObject(b, "name", book->name);
+    cJSON_AddItemToArray((cJSON *)ctx, b);
+}
+
 static void send_json(web_http_request_t *req, cJSON *root)
 {
     char *body = cJSON_PrintUnformatted(root);
@@ -675,6 +684,16 @@ static web_http_error_t handle_status(web_http_request_t *req)
         cs.ever_ran ? (double)((now_us - cs.last_at_us) / 1000000) : -1.0);
     cJSON_AddNumberToObject(cd, "last_http",  cs.last_http);
     cJSON_AddStringToObject(cd, "last_error", cs.last_error);
+    // Discovery: the address book the URL led to, and — when it found
+    // several — the choice (RAM only, gone after a reboot).
+    cJSON_AddStringToObject(cd, "book_url",   config_carddav_book());
+    cJSON_AddStringToObject(cd, "book_name",  config_carddav_book_name());
+    cJSON_AddStringToObject(cd, "reason",
+        cs.reason == CARDDAV_REASON_NO_BOOK ? "no_book"
+        : cs.reason == CARDDAV_REASON_CHOOSE ? "choose" : "");
+    cJSON_AddBoolToObject  (cd, "books_more", cs.books_more);
+    carddav_sync_each_book(add_book_json,
+                           cJSON_AddArrayToObject(cd, "books"));
 
     // Caller-name filter (issue #502): the stored spec is echoed verbatim so
     // the form field round-trips exactly what the device will match on.
@@ -1673,8 +1692,11 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
 
     // A changed address book (URL or credentials) is fetched right away; a
     // cleared URL removes the list.
-    bool cd_changed = (u.carddav_url && strcmp(u.carddav_url, config_carddav_url()) != 0)
-        || (u.carddav_user && strcmp(u.carddav_user, config_carddav_user()) != 0)
+    // URL or user point somewhere else: the address book found from them
+    // goes, the next run discovers anew.
+    bool cd_target = (u.carddav_url && strcmp(u.carddav_url, config_carddav_url()) != 0)
+        || (u.carddav_user && strcmp(u.carddav_user, config_carddav_user()) != 0);
+    bool cd_changed = cd_target
         || (u.carddav_pass && strcmp(u.carddav_pass, config_carddav_pass()) != 0);
 
     int err = config_update(&u);
@@ -1739,6 +1761,7 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
 #endif
 
     if (cd_changed) {
+        carddav_sync_settings_changed(cd_target);
         if (carddav_sync_configured()) blocklist_sync_trigger_now();
         else carddav_sync_clear();
     }
@@ -3281,6 +3304,34 @@ static web_http_error_t handle_sync_run(web_http_request_t *req)
 
 // POST /api/blocklist-sync/run — trigger an immediate download of the
 // community + personal binary blocklist files.
+// POST /api/carddav/book — url=<one of the address books the discovery
+// found> (#765): stored as the one to fetch, which starts right away.
+static web_http_error_t handle_carddav_book(web_http_request_t *req)
+{
+    REQUIRE_AUTH_API(req);
+    // Form-encoded, an URL may triple.
+    enum { CAP = 3 * CONFIG_CARDDAV_URL_CAP + 8 };
+    char *body = malloc(CAP + CONFIG_CARDDAV_URL_CAP + 1);
+    if (!body) {
+        web_http_send_error(req, WEB_HTTP_STATUS_INTERNAL_SERVER_ERROR, "oom");
+        return WEB_HTTP_OK;
+    }
+    char *url = body + CAP;
+    if (recv_body(req, body, CAP) < 0
+            || !form_get(body, "url", url, CONFIG_CARDDAV_URL_CAP + 1)
+            || !carddav_sync_choose(url)) {
+        free(body);
+        send_fail(req, "Not one of the address books found.");
+        return WEB_HTTP_OK;
+    }
+    free(body);
+    blocklist_sync_trigger_now();
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddBoolToObject(root, "ok", true);
+    send_json(req, root);
+    return WEB_HTTP_OK;
+}
+
 static web_http_error_t handle_blocklist_sync_run(web_http_request_t *req)
 {
     REQUIRE_AUTH_API(req);
@@ -4571,6 +4622,7 @@ static const web_http_route_t URIS[] = {
     { .uri = "/api/rate",               .method = WEB_HTTP_POST, .handler = handle_rate },
     { .uri = "/api/whitelist",          .method = WEB_HTTP_POST, .handler = handle_whitelist },
     { .uri = "/api/blocklist-sync/run", .method = WEB_HTTP_POST, .handler = handle_blocklist_sync_run },
+    { .uri = "/api/carddav/book",       .method = WEB_HTTP_POST, .handler = handle_carddav_book },
     { .uri = "/api/mail/test",          .method = WEB_HTTP_POST, .handler = handle_mail_test },
     { .uri = "/api/webhook/test",       .method = WEB_HTTP_POST, .handler = handle_webhook_test },
     { .uri = "/api/config",             .method = WEB_HTTP_POST, .handler = handle_config_post },

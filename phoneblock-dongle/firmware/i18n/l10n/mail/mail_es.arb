@@ -26,7 +26,7 @@
   "verdict.scope.number": "Número",
   "verdict.spam_blacklist": "SPAM (lista negra, {scope})",
   "verdict.spam_blocklist": "SPAM (lista de bloqueo, {scope})",
-  "verdict.spam_own_list": "SPAM (Lista de bloqueados propia, {scope})",
+  "verdict.spam_own_list": "SPAM (Lista de bloqueo adicional, {scope})",
   "verdict.spam_name_pattern": "SPAM (patrón de nombres)",
   "verdict.spam": "SPAM",
   "verdict.spam_votes": "SPAM ({direct} directo, {range} rango)",

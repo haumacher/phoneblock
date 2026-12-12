@@ -154,13 +154,13 @@
     },
     "x-translated": "42b2f851"
   },
-  "verdict.spam_own_list": "SPAM (Eigene Blockliste, {scope})",
+  "verdict.spam_own_list": "SPAM (Zusätzliche Blockliste, {scope})",
   "@verdict.spam_own_list": {
-    "description": "Status-mail string (verdict.spam_own_list): call blocked because the number is in the user's own block list, a subscribed CardDAV address book. Keep 'SPAM' in capitals as in 'SPAM (Blockliste, {scope})'; {scope} is 'number' or 'range'.",
+    "description": "Status-mail string (verdict.spam_own_list): call blocked because the number is in the user's additional block list, a subscribed CardDAV address book. Keep 'SPAM' in capitals as in 'SPAM (Blockliste, {scope})'; {scope} is 'number' or 'range'.",
     "placeholders": {
       "scope": {}
     },
-    "x-translated": "45152de"
+    "x-translated": "be617473"
   },
   "verdict.spam_name_pattern": "SPAM (Namensmuster)",
   "@verdict.spam_name_pattern": {

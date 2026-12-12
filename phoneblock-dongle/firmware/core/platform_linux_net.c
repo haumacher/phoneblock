@@ -554,6 +554,18 @@ int pb_http_stream_open_ex(const char *method, const char *url,
                            uint32_t timeout_ms, pb_http_stream_t **stream,
                            int *http_status, int64_t *content_length)
 {
+    return pb_http_stream_open_flags(method, url, headers, header_count, body,
+                                     body_len, timeout_ms, 0, stream,
+                                     http_status, content_length);
+}
+
+int pb_http_stream_open_flags(const char *method, const char *url,
+                              const pb_http_header_t *headers, size_t header_count,
+                              const void *body, size_t body_len,
+                              uint32_t timeout_ms, unsigned flags,
+                              pb_http_stream_t **stream,
+                              int *http_status, int64_t *content_length)
+{
     if (stream) *stream = NULL;
     if (http_status) *http_status = 0;
     if (content_length) *content_length = 0;
@@ -576,6 +588,8 @@ int pb_http_stream_open_ex(const char *method, const char *url,
         curl_easy_setopt(result->curl, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)body_len);
         curl_easy_setopt(result->curl, CURLOPT_COPYPOSTFIELDS, body);
     }
+    if (flags & PB_HTTP_NO_REDIRECT)
+        curl_easy_setopt(result->curl, CURLOPT_FOLLOWLOCATION, 0L);
     curl_easy_setopt(result->curl, CURLOPT_WRITEFUNCTION, pb_http_stream_write);
     curl_easy_setopt(result->curl, CURLOPT_WRITEDATA, result);
     if (curl_multi_add_handle(result->multi, result->curl) != CURLM_OK) {
@@ -619,6 +633,20 @@ int pb_http_stream_read(pb_http_stream_t *stream, void *buffer,
     stream->pending_start += copied;
     stream->pending_len -= copied;
     return (int)copied;
+}
+
+bool pb_http_stream_location(pb_http_stream_t *stream, char *out, size_t cap)
+{
+    if (!stream || !stream->curl || !out || cap == 0) return false;
+    out[0] = '\0';
+    // Resolved by curl against the request URL.
+    char *location = NULL;
+    if (curl_easy_getinfo(stream->curl, CURLINFO_REDIRECT_URL, &location) != CURLE_OK
+            || !location || strlen(location) + 1 > cap) {
+        return false;
+    }
+    memcpy(out, location, strlen(location) + 1);
+    return true;
 }
 
 void pb_http_stream_close(pb_http_stream_t *stream)

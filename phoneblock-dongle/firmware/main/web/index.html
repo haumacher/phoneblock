@@ -1667,6 +1667,13 @@ function renderStatus(){
     + '</div>'
     + '<p class="help">' + esc(t('status.carddav.url.help')) + '</p>'
     + '<p id="cdStatus" class="muted status-line"></p>'
+    + '<p id="cdBook" class="muted"></p>'
+    + '<div id="cdChoose" class="form stack" style="display:none">'
+    + '  <label>' + esc(t('status.carddav.choose.label'))
+    +     '<select id="cdBookSel"></select></label>'
+    + '  <p class="actions"><button id="cdChooseBtn" class="btn-primary btn-sm">'
+    +     esc(t('status.carddav.choose.apply')) + '</button></p>'
+    + '</div>'
     + '<p id="cdNote" class="muted"></p>'
     + '<p class="actions">'
     + '  <button id="cdSave" class="btn-primary btn-sm">'
@@ -2517,14 +2524,27 @@ async function refreshAll(){
     const cdErr = () => {
       if (cd.last_http === 401 || cd.last_http === 403)
         return t('status.carddav.err.auth', {code: cd.last_http});
+      // The URL led to no address book (discovery, #765).
+      if (cd.reason === 'no_book')
+        return t('status.carddav.err.nobook')
+          + (cd.last_http && cd.last_http !== 207 ? ' (HTTP ' + cd.last_http + ')' : '');
       if (cd.last_http === 404) return t('status.carddav.err.notfound');
       return cd.last_error || '–';
+    };
+    // An address book's name: its display name, else the last path segment.
+    const cdLabel = (b) => {
+      if (b.name) return b.name;
+      const seg = (b.url || '').replace(/\/+$/, '').split('/').pop() || b.url;
+      try { return decodeURIComponent(seg); } catch (_){ return seg; }
     };
     if (!cd.url){
       cdStatus.textContent = t('status.carddav.off');
       cdStatus.style.color = 'var(--muted)';
     } else if (cd.running){
       cdStatus.textContent = t('status.carddav.running');
+      cdStatus.style.color = 'var(--warn)';
+    } else if (cd.reason === 'choose'){
+      cdStatus.textContent = t('status.carddav.choose');
       cdStatus.style.color = 'var(--warn)';
     } else if (cd.ever_ran && !cd.last_ok){
       cdStatus.textContent = t('status.carddav.last_fail',
@@ -2546,6 +2566,27 @@ async function refreshAll(){
     if (cd.url && cd.have_list && cd.skipped)
       notes.push(t('status.carddav.skipped', {n: cd.skipped}));
     $('cdNote').textContent = notes.join(' ');
+    // The address book the URL led to, when it is not the URL itself.
+    $('cdBook').textContent = cd.url && cd.book_url && cd.book_url !== cd.url
+      ? t('status.carddav.book', {name: cdLabel({name: cd.book_name, url: cd.book_url})})
+      : '';
+    // Several found: the choice. Refilled only when the list changes, so a
+    // poll keeps what is being selected.
+    const cdBooks = cd.url ? (cd.books || []) : [];
+    $('cdChoose').style.display = cdBooks.length > 1 ? '' : 'none';
+    const cdSel = $('cdBookSel');
+    const cdKey = cdBooks.map(b => b.url).join('\n');
+    if (cdSel.dataset.key !== cdKey){
+      cdSel.dataset.key = cdKey;
+      cdSel.textContent = '';
+      for (const b of cdBooks){
+        const o = document.createElement('option');
+        o.value = b.url;
+        o.textContent = cdLabel(b);
+        o.selected = b.url === cd.book_url;
+        cdSel.appendChild(o);
+      }
+    }
     const cdRun = $('cdRun'), cdSave = $('cdSave');
     cdRun.disabled = !cd.url || !!cd.running;
     if (!cdSave.onclick){
@@ -2586,6 +2627,26 @@ async function refreshAll(){
           cdMsg('Network error', 'var(--err)');
         }
         cdSave.disabled = false;
+        refreshAll();
+      };
+      $('cdChooseBtn').onclick = async () => {
+        const btn = $('cdChooseBtn');
+        btn.disabled = true;
+        cdMsg('', '');
+        try {
+          const r = await fetch('api/carddav/book', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body: new URLSearchParams({url: cdSel.value}).toString(),
+          });
+          const d = await r.json().catch(() => ({}));
+          cdMsg(r.ok && d.ok ? t('status.carddav.triggered')
+                             : t('status.carddav.save_fail', {msg: d.message || r.status}),
+                r.ok && d.ok ? 'var(--ok)' : 'var(--err)');
+        } catch (_){
+          cdMsg('Network error', 'var(--err)');
+        }
+        btn.disabled = false;
         refreshAll();
       };
       cdRun.onclick = async () => {

@@ -287,8 +287,9 @@ bool        config_blocklist_enabled(void);
 // the is_known_contact() phone-book skip as before.
 const char *config_spam_names(void);
 
-// The subscribed CardDAV address book (#765, carddav_sync.h): the full URL
-// of the address book collection, empty = off, and the Basic-auth
+// The subscribed CardDAV address book (#765, carddav_sync.h): the URL as the
+// user typed it (server, account or address book; the discovery resolves it
+// to config_carddav_book()), empty = off, and the Basic-auth
 // credentials (no Authorization header while the user is empty). The
 // password is write-only towards the web UI, like the SMTP password (#792):
 // never in /api/status, never in the log.
@@ -296,6 +297,13 @@ const char *config_spam_names(void);
 const char *config_carddav_url(void);
 const char *config_carddav_user(void);
 const char *config_carddav_pass(void);
+// The address book the discovery resolved carddav_url to (carddav_sync.h):
+// the URL the daily REPORT goes to, "" until one was found, and its display
+// name. Cleared when URL or user change (carddav_sync_settings_changed()) and
+// by the factory reset.
+const char *config_carddav_book(void);
+const char *config_carddav_book_name(void);
+int         config_set_carddav_book(const char *url, const char *name);
 
 // PhoneBlock
 // Site root URL, without "/api" suffix — api.c appends "/api/…",

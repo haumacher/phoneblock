@@ -14,6 +14,10 @@
 //    leaves no temp file and logs exactly one WARN;
 //  * an empty address book, one over the limit, national numbers in another
 //    country, a cleared URL.
+//  * the discovery from the URL typed to the address book (PhoneBlock,
+//    Nextcloud with the choice of two, Radicale), its failures (none found,
+//    401, redirects elsewhere or in a loop), the rediscovery after a fetch
+//    failing with 501 — once — and a settings change during a run.
 //
 // All numbers are fictitious.
 
@@ -74,8 +78,36 @@ int pb_base64_encode(unsigned char *dst, size_t dst_len, size_t *output_len,
 
 // --- Fake HTTP stream --------------------------------------------------------
 
+// A route answers requests of one method (and Depth, if given) to one URL;
+// every other request gets the default answer (answer()).
+typedef struct {
+    const char *method;
+    const char *url;
+    const char *depth;      // NULL: any
+    int         status;
+    const char *body;
+    const char *location;   // of a redirect
+} route_t;
+
+static route_t g_routes[24];
+static int g_nroutes;
+
+static void route(const char *method, const char *url, const char *depth, int status,
+                  const char *body, const char *location)
+{
+    REQUIRE(g_nroutes < (int)(sizeof(g_routes) / sizeof(g_routes[0])));
+    g_routes[g_nroutes++] = (route_t){ method, url, depth, status, body ? body : "", location };
+}
+
+static void routes_clear(void) { g_nroutes = 0; }
+
+// Called once when a request to `hook_url` arrives (a settings change while
+// the run is under way).
+static const char *g_hook_url;
+static void (*g_hook)(void);
+
 static struct {
-    int         open_rc;        // pb_http_stream_open_ex() result
+    int         open_rc;        // pb_http_stream_open_flags() result
     int         status;         // HTTP status of the answer
     const char *body;           // answer body
     size_t      body_len;
@@ -88,20 +120,32 @@ static struct {
     char        auth[128];
     char        content_type[64];
     char        request[512];
+    unsigned    flags;
     int         opens;
+    // All requests of the current run: "METHOD depth URL\n".
+    char        log[4096];
+    strbuf_t    log_sb;
 } fake;
 
-struct pb_http_stream { size_t pos; };
+struct pb_http_stream {
+    size_t      pos;
+    const char *body;
+    size_t      len;
+    long        fail_at;
+    const char *location;
+};
 static struct pb_http_stream s_stream;
 
-int pb_http_stream_open_ex(const char *method, const char *url,
-                           const pb_http_header_t *headers, size_t header_count,
-                           const void *body, size_t body_len,
-                           uint32_t timeout_ms, pb_http_stream_t **stream,
-                           int *http_status, int64_t *content_length)
+int pb_http_stream_open_flags(const char *method, const char *url,
+                              const pb_http_header_t *headers, size_t header_count,
+                              const void *body, size_t body_len,
+                              uint32_t timeout_ms, unsigned flags,
+                              pb_http_stream_t **stream,
+                              int *http_status, int64_t *content_length)
 {
     (void)timeout_ms;
     fake.opens++;
+    fake.flags = flags;
     snprintf(fake.method, sizeof(fake.method), "%s", method);
     snprintf(fake.url, sizeof(fake.url), "%s", url);
     fake.depth[0] = fake.auth[0] = fake.content_type[0] = '\0';
@@ -115,27 +159,74 @@ int pb_http_stream_open_ex(const char *method, const char *url,
             snprintf(fake.content_type, sizeof(fake.content_type), "%s", headers[i].value);
     }
     snprintf(fake.request, sizeof(fake.request), "%.*s", (int)body_len, (const char *)body);
+    sb_appendf(&fake.log_sb, "%s %s %s\n", method, fake.depth, url);
+    if (g_hook && g_hook_url && strcmp(url, g_hook_url) == 0) {
+        void (*hook)(void) = g_hook;
+        g_hook = NULL;
+        hook();
+    }
     *stream = NULL;
     *http_status = 0;
     *content_length = 0;
     if (fake.open_rc != PB_HTTP_OK) return fake.open_rc;
-    s_stream.pos = 0;
-    *stream = &s_stream;
+    memset(&s_stream, 0, sizeof(s_stream));
+    s_stream.body = fake.body;
+    s_stream.len = fake.body_len;
+    s_stream.fail_at = fake.fail_at;
     *http_status = fake.status;
     *content_length = fake.content_length;
+    for (int i = 0; i < g_nroutes; i++) {
+        const route_t *r = &g_routes[i];
+        if (strcmp(r->method, method) == 0 && strcmp(r->url, url) == 0
+                && (!r->depth || strcmp(r->depth, fake.depth) == 0)) {
+            s_stream.body = r->body;
+            s_stream.len = strlen(r->body);
+            s_stream.fail_at = -1;
+            s_stream.location = r->location;
+            *http_status = r->status;
+            *content_length = 0;
+            break;
+        }
+    }
+    *stream = &s_stream;
     return PB_HTTP_OK;
+}
+
+int pb_http_stream_open_ex(const char *method, const char *url,
+                           const pb_http_header_t *headers, size_t header_count,
+                           const void *body, size_t body_len,
+                           uint32_t timeout_ms, pb_http_stream_t **stream,
+                           int *http_status, int64_t *content_length)
+{
+    return pb_http_stream_open_flags(method, url, headers, header_count, body, body_len,
+                                     timeout_ms, 0, stream, http_status, content_length);
+}
+
+// As curl's CURLINFO_REDIRECT_URL: resolved against the request URL.
+bool pb_http_stream_location(pb_http_stream_t *stream, char *out, size_t cap)
+{
+    if (!stream->location) return false;
+    if (stream->location[0] == '/') {
+        const char *p = strstr(fake.url, "://");
+        p = p ? strchr(p + 3, '/') : NULL;
+        int origin = p ? (int)(p - fake.url) : (int)strlen(fake.url);
+        snprintf(out, cap, "%.*s%s", origin, fake.url, stream->location);
+    } else {
+        snprintf(out, cap, "%s", stream->location);
+    }
+    return true;
 }
 
 int pb_http_stream_read(pb_http_stream_t *stream, void *buffer, size_t capacity)
 {
-    if (fake.fail_at >= 0 && stream->pos >= (size_t)fake.fail_at) return -1;
-    size_t left = fake.body_len - stream->pos;
+    if (stream->fail_at >= 0 && stream->pos >= (size_t)stream->fail_at) return -1;
+    size_t left = stream->len - stream->pos;
     // Odd chunk sizes, so element boundaries fall anywhere.
     size_t n = left < capacity ? left : capacity;
     if (n > 333) n = 333;
-    if (fake.fail_at >= 0 && stream->pos + n > (size_t)fake.fail_at)
-        n = (size_t)fake.fail_at - stream->pos;
-    memcpy(buffer, fake.body + stream->pos, n);
+    if (stream->fail_at >= 0 && stream->pos + n > (size_t)stream->fail_at)
+        n = (size_t)stream->fail_at - stream->pos;
+    memcpy(buffer, stream->body + stream->pos, n);
     stream->pos += n;
     return (int)n;
 }
@@ -240,14 +331,51 @@ static void write_pbbl(const char *path, const char *const *entries)
 
 static char g_dir[256];
 
+// As web.c's settings save: URL or user changed → discover anew.
 static void set_book(const char *url, const char *user, const char *pass)
 {
+    bool target = (url && strcmp(url, config_carddav_url()) != 0)
+               || (user && strcmp(user, config_carddav_user()) != 0);
     config_update_t u;
     memset(&u, 0, sizeof(u));
     u.carddav_url = url;
     u.carddav_user = user;
     u.carddav_pass = pass;
     REQUIRE(config_update(&u) == PB_KV_OK);
+    carddav_sync_settings_changed(target);
+}
+
+// A PROPFIND answer for one resource: `type` inside <resourcetype>, `more`
+// further properties. Kept in a pool, the routes point into it.
+static const char *propfind_answer(const char *href, const char *type, const char *more)
+{
+    static char pool[16][1024];
+    static int next;
+    char *buf = pool[next++ % 16];
+    strbuf_t sb = sb_init(buf, sizeof(pool[0]));
+    sb_appendf(&sb, "<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\" "
+               "xmlns:card=\"urn:ietf:params:xml:ns:carddav\"><d:response>"
+               "<d:href>%s</d:href><d:propstat><d:prop><d:resourcetype>%s</d:resourcetype>%s"
+               "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+               "</d:multistatus>", href, type, more);
+    REQUIRE(!sb.truncated);
+    return buf;
+}
+
+// `url` is an address book named `name`.
+static void book_at(const char *url, const char *name)
+{
+    char more[128];
+    snprintf(more, sizeof(more), "<d:displayname>%s</d:displayname>", name);
+    route("PROPFIND", url, "0", 207,
+          propfind_answer(url, "<d:collection/><card:addressbook/>", more), NULL);
+}
+
+static int count_requests(const char *what)
+{
+    int n = 0;
+    for (const char *p = fake.log; (p = strstr(p, what)); p++) n++;
+    return n;
 }
 
 static void set_cache(bool on, const char *dial_prefix)
@@ -281,6 +409,7 @@ static carddav_sync_status_t status(void)
 static void run(void)
 {
     g_warns = 0;
+    fake.log_sb = sb_init(fake.log, sizeof(fake.log));
     blocklist_sync_run();
 }
 
@@ -290,8 +419,19 @@ static void test_request_and_order(void)
 {
     set_cache(true, "+49");
     set_book("https://dav.example.org/addressbooks/alice/spam/", "alice", "s3cret");
+    book_at("https://dav.example.org/addressbooks/alice/spam/", "Spam");
     answer(207, BOOK);
     run();
+    CHECK(strcmp(fake.log, "PROPFIND 0 https://dav.example.org/addressbooks/alice/spam/\n"
+                 "REPORT 1 https://dav.example.org/addressbooks/alice/spam/\n") == 0,
+          "URL is the address book: one PROPFIND, then the REPORT:\n%s", fake.log);
+    CHECK(strcmp(config_carddav_book(), "https://dav.example.org/addressbooks/alice/spam/") == 0
+          && strcmp(config_carddav_book_name(), "Spam") == 0,
+          "address book stored: '%s' '%s'", config_carddav_book(), config_carddav_book_name());
+    // The next daily run fetches without discovery.
+    run();
+    CHECK(count_requests("PROPFIND") == 0 && count_requests("REPORT") == 1,
+          "daily run: REPORT only:\n%s", fake.log);
 
     CHECK(strcmp(fake.method, "REPORT") == 0 && strcmp(fake.depth, "1") == 0,
           "REPORT with Depth 1 (got %s, depth '%s')", fake.method, fake.depth);
@@ -504,12 +644,363 @@ static void test_changes(void)
 
     // Factory reset path.
     set_book("http://192.168.178.10:5232/alice/spam/", "alice", "s3cret");
+    book_at("http://192.168.178.10:5232/alice/spam/", "spam");
     answer(207, OTHER_BOOK);
     run();
     CHECK(exists(CARDDAV_LIST_PATH), "plain http URL fetched");
     carddav_sync_clear();
     CHECK(!exists(CARDDAV_LIST_PATH) && !status().have_list && !status().ever_ran,
           "clear removes the list and the status");
+}
+
+// --- Discovery -------------------------------------------------------------------
+
+static const char *g_book_names[CARDDAV_BOOKS_MAX];
+static char g_book_list[1024];
+
+static void list_book(const carddav_book_t *b, void *ctx)
+{
+    strbuf_t *sb = ctx;
+    sb_appendf(sb, "%s=%s\n", b->name, b->url);
+}
+
+static const char *books(void)
+{
+    strbuf_t sb = sb_init(g_book_list, sizeof(g_book_list));
+    carddav_sync_each_book(list_book, &sb);
+    return g_book_list;
+}
+
+// PhoneBlock (CardDavServlet): the root names the principal, the principal
+// the home set, which is the address book itself; absolute hrefs carry the
+// public name while the dongle talks to another host (a local test server).
+static void test_discover_phoneblock(void)
+{
+    routes_clear();
+    (void)g_book_names;
+    static const char ROOT[] = "http://localhost:8080/pb-test/contacts/";
+    route("PROPFIND", ROOT, "0", 207, propfind_answer(
+        "https://phoneblock.net/pb-test/contacts/", "",
+        "<d:current-user-principal><d:href>https://phoneblock.net/pb-test/contacts/"
+        "principals/alice</d:href></d:current-user-principal>"), NULL);
+    route("PROPFIND", "http://localhost:8080/pb-test/contacts/principals/alice", "0", 207,
+          propfind_answer("https://phoneblock.net/pb-test/contacts/principals/alice", "",
+              "<card:addressbook-home-set><d:href>https://phoneblock.net/pb-test/contacts/"
+              "addresses/alice/</d:href></card:addressbook-home-set>"), NULL);
+    book_at("http://localhost:8080/pb-test/contacts/addresses/alice/", "BLOCKLIST");
+    // The REPORT on the root, if it came, would fail as on the server.
+    route("REPORT", ROOT, NULL, 501, "addressbook-query is only supported on an address book", NULL);
+    set_book(ROOT, "alice", "s3cret");
+    answer(207, BOOK);
+    run();
+    CHECK(strcmp(fake.log,
+                 "PROPFIND 0 http://localhost:8080/pb-test/contacts/\n"
+                 "PROPFIND 0 http://localhost:8080/pb-test/contacts/principals/alice\n"
+                 "PROPFIND 0 http://localhost:8080/pb-test/contacts/addresses/alice/\n"
+                 "REPORT 1 http://localhost:8080/pb-test/contacts/addresses/alice/\n") == 0,
+          "PhoneBlock: root → principal → home (the book) → REPORT:\n%s", fake.log);
+    CHECK(fake.flags == 0 && strcmp(fake.auth, "Basic YWxpY2U6czNjcmV0") == 0,
+          "REPORT with Basic auth");
+    carddav_sync_status_t st = status();
+    CHECK(st.last_ok && st.count == 4 && g_warns == 0
+          && strcmp(config_carddav_url(), ROOT) == 0
+          && strcmp(config_carddav_book(), "http://localhost:8080/pb-test/contacts/addresses/alice/") == 0
+          && strcmp(config_carddav_book_name(), "BLOCKLIST") == 0 && st.book_count == 0,
+          "PhoneBlock: fetched, URL as typed, book stored (ok %d count %u warns %d book '%s')",
+          st.last_ok, (unsigned)st.count, g_warns, config_carddav_book());
+}
+
+// Nextcloud: the bare host gives nothing, its well-known URL redirects to
+// the DAV root, relative hrefs from there; the home holds two address books
+// and a collection that is none → the choice, nothing fetched until chosen.
+static const char NC_HOME_ANSWER[] =
+    "<?xml version=\"1.0\"?>\n<d:multistatus xmlns:d=\"DAV:\" "
+    "xmlns:card=\"urn:ietf:params:xml:ns:carddav\">\n"
+    " <d:response><d:href>/remote.php/dav/addressbooks/users/alice/</d:href>"
+    "<d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop>"
+    "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>\n"
+    " <d:response><d:href>/remote.php/dav/addressbooks/users/alice/contacts/</d:href>"
+    "<d:propstat><d:prop><d:resourcetype><d:collection/><card:addressbook/></d:resourcetype>"
+    "<d:displayname>Kontakte</d:displayname></d:prop>"
+    "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>\n"
+    " <d:response><d:href>/remote.php/dav/addressbooks/users/alice/spam/</d:href>"
+    "<d:propstat><d:prop><d:resourcetype><d:collection/><card:addressbook/></d:resourcetype>"
+    "<d:displayname>Spam</d:displayname></d:prop>"
+    "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>\n"
+    " <d:response><d:href>/remote.php/dav/addressbooks/users/alice/z-server-generated--system/</d:href>"
+    "<d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop>"
+    "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>\n"
+    "</d:multistatus>\n";
+
+static void nextcloud_routes(void)
+{
+    routes_clear();
+    route("PROPFIND", "https://cloud.example.org/", NULL, 405, "<html>Method not allowed</html>", NULL);
+    route("PROPFIND", "https://cloud.example.org/.well-known/carddav", NULL, 301, "",
+          "/remote.php/dav/");
+    route("PROPFIND", "https://cloud.example.org/remote.php/dav/", "0", 207, propfind_answer(
+        "/remote.php/dav/", "<d:collection/>",
+        "<d:current-user-principal><d:href>/remote.php/dav/principals/users/alice/</d:href>"
+        "</d:current-user-principal>"), NULL);
+    route("PROPFIND", "https://cloud.example.org/remote.php/dav/principals/users/alice/", "0", 207,
+          propfind_answer("/remote.php/dav/principals/users/alice/", "<d:principal/>",
+              "<card:addressbook-home-set><d:href>/remote.php/dav/addressbooks/users/alice/"
+              "</d:href></card:addressbook-home-set>"), NULL);
+    route("PROPFIND", "https://cloud.example.org/remote.php/dav/addressbooks/users/alice/", "0", 207,
+          propfind_answer("/remote.php/dav/addressbooks/users/alice/", "<d:collection/>", ""), NULL);
+    route("PROPFIND", "https://cloud.example.org/remote.php/dav/addressbooks/users/alice/", "1", 207,
+          NC_HOME_ANSWER, NULL);
+    route("REPORT", "https://cloud.example.org/remote.php/dav/addressbooks/users/alice/spam/", NULL,
+          207, OTHER_BOOK, NULL);
+}
+
+static void test_discover_nextcloud_choice(void)
+{
+    nextcloud_routes();
+    set_book("https://cloud.example.org/", "alice", "s3cret");
+    answer(404, "Not Found");
+    run();
+    CHECK(strcmp(fake.log,
+                 "PROPFIND 0 https://cloud.example.org/\n"
+                 "PROPFIND 0 https://cloud.example.org/.well-known/carddav\n"
+                 "PROPFIND 0 https://cloud.example.org/remote.php/dav/\n"
+                 "PROPFIND 0 https://cloud.example.org/remote.php/dav/principals/users/alice/\n"
+                 "PROPFIND 0 https://cloud.example.org/remote.php/dav/addressbooks/users/alice/\n"
+                 "PROPFIND 1 https://cloud.example.org/remote.php/dav/addressbooks/users/alice/\n") == 0,
+          "Nextcloud: host → well-known → redirect → principal → home → children:\n%s", fake.log);
+    CHECK(fake.flags == PB_HTTP_NO_REDIRECT && strcmp(fake.auth, "Basic YWxpY2U6czNjcmV0") == 0
+          && strstr(fake.request, "addressbook-home-set") && strstr(fake.request, "current-user-principal"),
+          "PROPFIND: redirects by hand, Basic auth, asks for the discovery properties");
+    carddav_sync_status_t st = status();
+    CHECK(!st.last_ok && st.reason == CARDDAV_REASON_CHOOSE && st.book_count == 2 && g_warns == 0
+          && config_carddav_book()[0] == '\0' && count_requests("REPORT") == 0,
+          "two address books: the choice, no fetch, no WARN (reason %u, books %u, warns %d)",
+          st.reason, st.book_count, g_warns);
+    CHECK(strcmp(books(),
+                 "Kontakte=https://cloud.example.org/remote.php/dav/addressbooks/users/alice/contacts/\n"
+                 "Spam=https://cloud.example.org/remote.php/dav/addressbooks/users/alice/spam/\n") == 0,
+          "choice lists both address books, not the system collection:\n%s", g_book_list);
+
+    // Nothing until chosen: the next run asks again, still no REPORT.
+    run();
+    CHECK(count_requests("REPORT") == 0 && status().reason == CARDDAV_REASON_CHOOSE,
+          "still nothing fetched before the choice");
+
+    CHECK(!carddav_sync_choose("https://cloud.example.org/remote.php/dav/addressbooks/users/bob/x/"),
+          "an address book not found is refused");
+    CHECK(carddav_sync_choose("https://cloud.example.org/remote.php/dav/addressbooks/users/alice/spam/")
+          && strcmp(config_carddav_book_name(), "Spam") == 0, "chosen and stored");
+    run();
+    st = status();
+    CHECK(strcmp(fake.log, "REPORT 1 https://cloud.example.org/remote.php/dav/addressbooks/users/alice/spam/\n") == 0
+          && st.last_ok && st.count == 1 && st.book_count == 2 && st.reason == CARDDAV_REASON_NONE,
+          "after the choice: REPORT only, the list kept for another choice:\n%s", fake.log);
+    blocklist_source_t src;
+    bool wc;
+    CHECK(check("4930555000", false, &src, &wc) == BLOCKLIST_SPAM && src == BL_SRC_CARDDAV,
+          "the chosen address book blocks");
+
+    // A changed user forgets book and choice.
+    set_book(NULL, "bob", NULL);
+    CHECK(config_carddav_book()[0] == '\0' && status().book_count == 0 && books()[0] == '\0',
+          "new user: book and choice gone");
+}
+
+// Radicale: the root names the principal, which is its own home; one
+// address book with a UUID name, relative hrefs.
+static void test_discover_radicale(void)
+{
+    routes_clear();
+    static const char ROOT[] = "http://192.168.178.10:5232/";
+    route("PROPFIND", ROOT, "0", 207, propfind_answer("/", "<d:collection/>",
+          "<d:current-user-principal><d:href>/alice/</d:href></d:current-user-principal>"), NULL);
+    static const char PRINCIPAL[] =
+        "<?xml version='1.0' encoding='utf-8'?>\n<multistatus xmlns=\"DAV:\" "
+        "xmlns:CR=\"urn:ietf:params:xml:ns:carddav\"><response><href>/alice/</href><propstat><prop>"
+        "<resourcetype><principal /><collection /></resourcetype>"
+        "<current-user-principal><href>/alice/</href></current-user-principal>"
+        "<CR:addressbook-home-set><href>/alice/</href></CR:addressbook-home-set>"
+        "</prop><status>HTTP/1.1 200 OK</status></propstat></response></multistatus>";
+    static const char HOME[] =
+        "<?xml version='1.0' encoding='utf-8'?>\n<multistatus xmlns=\"DAV:\" "
+        "xmlns:CR=\"urn:ietf:params:xml:ns:carddav\"><response><href>/alice/</href><propstat><prop>"
+        "<resourcetype><principal /><collection /></resourcetype></prop>"
+        "<status>HTTP/1.1 200 OK</status></propstat></response>"
+        "<response><href>00000000-0000-4000-8000-000000000000/</href><propstat><prop>"
+        "<resourcetype><CR:addressbook /><collection /></resourcetype>"
+        "<displayname>Gesperrt</displayname></prop><status>HTTP/1.1 200 OK</status></propstat>"
+        "</response></multistatus>";
+    route("PROPFIND", "http://192.168.178.10:5232/alice/", "0", 207, PRINCIPAL, NULL);
+    route("PROPFIND", "http://192.168.178.10:5232/alice/", "1", 207, HOME, NULL);
+    route("REPORT", "http://192.168.178.10:5232/alice/00000000-0000-4000-8000-000000000000/", NULL,
+          207, OTHER_BOOK, NULL);
+    set_book(ROOT, "alice", "s3cret");
+    answer(404, "Not Found");
+    run();
+    carddav_sync_status_t st = status();
+    CHECK(st.last_ok && st.count == 1 && g_warns == 0
+          && strcmp(config_carddav_book(),
+                    "http://192.168.178.10:5232/alice/00000000-0000-4000-8000-000000000000/") == 0
+          && strcmp(config_carddav_book_name(), "Gesperrt") == 0 && st.book_count == 0,
+          "Radicale: the one address book fetched (ok %d, book '%s'):\n%s", st.last_ok,
+          config_carddav_book(), fake.log);
+    CHECK(count_requests("PROPFIND") == 4, "Radicale: 4 PROPFIND:\n%s", fake.log);
+}
+
+// Failures speak: no address book, wrong password, a redirect elsewhere.
+static void test_discover_failures(void)
+{
+    // Keep a list from before, so every failure shows "previous list kept".
+    test_discover_radicale();
+
+    // A home without an address book.
+    routes_clear();
+    static const char URL[] = "https://dav.example.org/";
+    route("PROPFIND", URL, "0", 207, propfind_answer("/", "<d:collection/>",
+          "<card:addressbook-home-set><d:href>/home/alice/</d:href></card:addressbook-home-set>"), NULL);
+    route("PROPFIND", "https://dav.example.org/home/alice/", NULL, 207,
+          propfind_answer("/home/alice/", "<d:collection/>", ""), NULL);
+    set_book(URL, "alice", "s3cret");
+    answer(404, "Not Found");
+    run();
+    carddav_sync_status_t st = status();
+    CHECK(!st.last_ok && st.reason == CARDDAV_REASON_NO_BOOK && st.have_list && st.count == 1
+          && g_warns == 1 && count_requests("REPORT") == 0
+          && strstr(g_last_warn, "no address book") && !strstr(g_last_warn, "dav.example.org"),
+          "no address book: readable reason, one WARN, list kept (reason %u warns %d '%s')",
+          st.reason, g_warns, g_last_warn);
+
+    // A URL that answers nothing usable: the well-known URLs are tried, the
+    // status of the URL itself is reported.
+    routes_clear();
+    set_book("https://dav.example.org/pb/contacts/", NULL, NULL);
+    answer(501, "Not Implemented");
+    run();
+    st = status();
+    CHECK(strcmp(fake.log,
+                 "PROPFIND 0 https://dav.example.org/pb/contacts/\n"
+                 "PROPFIND 0 https://dav.example.org/pb/contacts/.well-known/carddav\n"
+                 "PROPFIND 0 https://dav.example.org/.well-known/carddav\n") == 0
+          && st.reason == CARDDAV_REASON_NO_BOOK && st.last_http == 501 && g_warns == 1,
+          "nothing found: well-known tried, HTTP 501 reported (http %d):\n%s", st.last_http, fake.log);
+
+    // Wrong password: the first PROPFIND says so, nothing else is tried.
+    set_book("https://dav.example.org/", NULL, "wrong");
+    answer(401, "<html>Unauthorized</html>");
+    run();
+    st = status();
+    CHECK(strcmp(fake.log, "PROPFIND 0 https://dav.example.org/\n") == 0 && st.last_http == 401
+          && st.reason == CARDDAV_REASON_NONE && g_warns == 1 && !strstr(g_last_warn, "wrong"),
+          "401: one request, reported as such (http %d):\n%s", st.last_http, fake.log);
+
+    // A redirect to another host or down to http is not followed.
+    routes_clear();
+    route("PROPFIND", "https://dav.example.org/", NULL, 302, "", "https://login.example.net/sso");
+    set_book(NULL, "alice", NULL);
+    run();
+    st = status();
+    CHECK(count_requests("login.example.net") == 0 && !st.last_ok && st.last_http == 302
+          && strstr(st.last_error, "redirect") && g_warns == 1,
+          "redirect elsewhere refused: '%s'\n%s", st.last_error, fake.log);
+    routes_clear();
+    route("PROPFIND", "https://dav.example.org/", NULL, 301, "", "http://dav.example.org/");
+    set_book(NULL, "bob", NULL);
+    run();
+    CHECK(count_requests("http://") == 0 && strstr(status().last_error, "redirect"),
+          "https → http refused:\n%s", fake.log);
+
+    // Redirect loop: at most 3 hops.
+    routes_clear();
+    route("PROPFIND", "https://dav.example.org/", NULL, 307, "", "/a/");
+    route("PROPFIND", "https://dav.example.org/a/", NULL, 307, "", "/");
+    set_book(NULL, "alice", NULL);
+    run();
+    CHECK(count_requests("PROPFIND") == 4 && strstr(status().last_error, "redirect"),
+          "redirect loop ends:\n%s", fake.log);
+}
+
+// A stored address book that stops working is looked up again — once.
+static void test_rediscovery(void)
+{
+    routes_clear();
+    static const char URL[] = "https://dav.example.org/dav/";
+    static const char OLD[] = "https://dav.example.org/dav/books/alice/old/";
+    static const char NEW[] = "https://dav.example.org/dav/books/alice/new/";
+    book_at(OLD, "old");
+    set_book(OLD, "alice", "s3cret");
+    answer(207, BOOK);
+    run();
+    REQUIRE(strcmp(config_carddav_book(), OLD) == 0);
+    // The user typed the server's DAV root back then; the book moved.
+    REQUIRE(config_update(&(config_update_t){ .carddav_url = URL }) == PB_KV_OK);
+    routes_clear();
+    route("REPORT", OLD, NULL, 501, "Not Implemented", NULL);
+    route("PROPFIND", URL, "0", 207, propfind_answer("/dav/", "<d:collection/>",
+          "<card:addressbook-home-set><d:href>/dav/books/alice/</d:href></card:addressbook-home-set>"),
+          NULL);
+    route("PROPFIND", "https://dav.example.org/dav/books/alice/", "0", 207,
+          propfind_answer("/dav/books/alice/", "<d:collection/>", ""), NULL);
+    route("PROPFIND", "https://dav.example.org/dav/books/alice/", "1", 207, propfind_answer(
+          "/dav/books/alice/new/", "<d:collection/><card:addressbook/>", ""), NULL);
+    route("REPORT", NEW, NULL, 207, OTHER_BOOK, NULL);
+    run();
+    carddav_sync_status_t st = status();
+    CHECK(strcmp(fake.log,
+                 "REPORT 1 https://dav.example.org/dav/books/alice/old/\n"
+                 "PROPFIND 0 https://dav.example.org/dav/\n"
+                 "PROPFIND 0 https://dav.example.org/dav/books/alice/\n"
+                 "PROPFIND 1 https://dav.example.org/dav/books/alice/\n"
+                 "REPORT 1 https://dav.example.org/dav/books/alice/new/\n") == 0
+          && st.last_ok && strcmp(config_carddav_book(), NEW) == 0 && g_warns == 0,
+          "501 → discovery → the new book fetched:\n%s", fake.log);
+
+    // The discovery leads to the same failing book: no loop, the fetch's error.
+    routes_clear();
+    route("REPORT", NEW, NULL, 501, "Not Implemented", NULL);
+    book_at(URL, "dav");
+    REQUIRE(config_update(&(config_update_t){ .carddav_url = NEW }) == PB_KV_OK);
+    book_at(NEW, "new");
+    run();
+    st = status();
+    CHECK(count_requests("REPORT") == 1 && count_requests("PROPFIND") == 1 && !st.last_ok
+          && st.last_http == 501 && g_warns == 1 && st.reason == CARDDAV_REASON_NONE,
+          "same book again: one discovery, one WARN, HTTP 501:\n%s", fake.log);
+    // Not every failure: a 500 does not trigger a discovery.
+    routes_clear();
+    route("REPORT", NEW, NULL, 500, "Internal Server Error", NULL);
+    run();
+    CHECK(count_requests("PROPFIND") == 0 && status().last_http == 500,
+          "500: no discovery:\n%s", fake.log);
+}
+
+// The settings change while a discovery runs: its result is not stored for
+// the new URL, the run repeats with the new settings.
+static void change_url_midway(void)
+{
+    config_update_t u;
+    memset(&u, 0, sizeof(u));
+    u.carddav_url = "https://dav.example.org/second/";
+    REQUIRE(config_update(&u) == PB_KV_OK);
+    carddav_sync_settings_changed(true);
+}
+
+static void test_change_during_run(void)
+{
+    routes_clear();
+    book_at("https://dav.example.org/first/", "first");
+    book_at("https://dav.example.org/second/", "second");
+    route("REPORT", "https://dav.example.org/second/", NULL, 207, OTHER_BOOK, NULL);
+    route("REPORT", "https://dav.example.org/first/", NULL, 207, BOOK, NULL);
+    set_book("https://dav.example.org/first/", "alice", NULL);
+    g_hook_url = "https://dav.example.org/first/";
+    g_hook = change_url_midway;
+    run();
+    CHECK(strcmp(config_carddav_book(), "https://dav.example.org/second/") == 0
+          && count_requests("PROPFIND 0 https://dav.example.org/second/") == 1
+          && strstr(fake.log, "REPORT 1 https://dav.example.org/second/") && status().last_ok,
+          "changed midway: second URL discovered and fetched (book '%s'):\n%s",
+          config_carddav_book(), fake.log);
+    g_hook_url = NULL;
 }
 
 static void test_url_valid(void)
@@ -548,6 +1039,11 @@ int main(void)
     test_limit_and_empty();
     test_other_country();
     test_changes();
+    test_discover_phoneblock();
+    test_discover_nextcloud_choice();
+    test_discover_failures();
+    test_rediscovery();
+    test_change_during_run();
 
     unlink(BLOCKLIST_PERSONAL_PATH);
     unlink(BLOCKLIST_COMMUNITY_PATH);

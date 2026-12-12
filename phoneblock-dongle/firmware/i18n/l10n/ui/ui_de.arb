@@ -307,10 +307,10 @@
     "description": "Dongle web UI: status.calls.verdict.spam_list",
     "x-translated": "42b2f851"
   },
-  "status.calls.verdict.own_list": "SPAM (Eigene Blockliste, {scope})",
+  "status.calls.verdict.own_list": "SPAM (Zusätzliche Blockliste, {scope})",
   "@status.calls.verdict.own_list": {
-    "description": "Dongle web UI: call list label for a call blocked because the number is in the user's own block list, a subscribed CardDAV address book (#765). Keep 'SPAM' in capitals as in the other labels ('SPAM (Blockliste, {scope})'). {scope} is 'Nummer' or 'Bereich'.",
-    "x-translated": "45152de"
+    "description": "Dongle web UI: call list label for a call blocked because the number is in the user's additional block list, a subscribed CardDAV address book (#765). Keep 'SPAM' in capitals as in the other labels ('SPAM (Blockliste, {scope})'). {scope} is 'Nummer' or 'Bereich'.",
+    "x-translated": "be617473"
   },
   "status.calls.verdict.suspect": "SPAM-VERDACHT ({direct} direkt, {range} Range)",
   "@status.calls.verdict.suspect": {
@@ -1331,25 +1331,25 @@
     "description": "Dongle web UI: status.localcache.busy",
     "x-translated": "ea3b6296"
   },
-  "status.carddav.title": "Eigene Blockliste (CardDAV)",
+  "status.carddav.title": "Zusätzliche Blockliste (CardDAV)",
   "@status.carddav.title": {
     "description": "Dongle web UI: settings section title for the subscribed CardDAV address book used as block list",
-    "x-translated": "d0884405"
+    "x-translated": "fcb47511"
   },
   "status.carddav.intro": "Ein CardDAV-Adressbuch, z. B. aus Nextcloud oder Radicale, als zusätzliche Blockliste: Alle Nummern darin werden gesperrt, ein * am Ende einer Nummer sperrt den ganzen Nummernbereich. Der Dongle ruft es einmal täglich ab. Nummern, die Du auf phoneblock.net freigegeben hast, werden trotzdem durchgestellt. Gesperrte Anrufe werden wie alle anderen an PhoneBlock gemeldet, das Adressbuch selbst wird nicht hochgeladen.",
   "@status.carddav.intro": {
     "description": "Dongle web UI: intro of the CardDAV block list section",
     "x-translated": "50473e8f"
   },
-  "status.carddav.url": "Adresse des Adressbuchs",
+  "status.carddav.url": "Adresse des Servers oder Adressbuchs",
   "@status.carddav.url": {
     "description": "Dongle web UI: label of the address book URL field",
-    "x-translated": "c5d75881"
+    "x-translated": "c7ad66e0"
   },
-  "status.carddav.url.help": "Vollständige URL des Adressbuchs, z. B. https://cloud.example.org/remote.php/dav/addressbooks/users/name/spam/. Leer = aus. Im Heimnetz geht auch http://, selbstsignierte Zertifikate werden nicht unterstützt.",
+  "status.carddav.url.help": "Adresse des CardDAV-Servers oder des Adressbuchs, z. B. https://cloud.example.org/. Das Adressbuch wird automatisch gefunden. Leer = aus. Im Heimnetz geht auch http://, selbstsignierte Zertifikate werden nicht unterstützt.",
   "@status.carddav.url.help": {
     "description": "Dongle web UI: help text below the address book URL field",
-    "x-translated": "df1846ce"
+    "x-translated": "85e40135"
   },
   "status.carddav.user": "Benutzername",
   "@status.carddav.user": {
@@ -1408,7 +1408,7 @@
   },
   "status.carddav.have": "{count} Einträge, Stand: {when}.",
   "@status.carddav.have": {
-    "description": "Dongle web UI: status line with the number of entries of the user's own block list (CardDAV address book) and when it was last fetched; {when} is a point in time such as 'heute 14:05' (status.time.today) or a date with time.",
+    "description": "Dongle web UI: status line with the number of entries of the user's additional block list (CardDAV address book) and when it was last fetched; {when} is a point in time such as 'heute 14:05' (status.time.today) or a date with time.",
     "x-translated": "d285bad6"
   },
   "status.carddav.skipped": "{n} Einträge ließen sich nicht als Rufnummer lesen und wurden übersprungen.",
@@ -1445,6 +1445,34 @@
   "@status.carddav.err.url": {
     "description": "Dongle web UI: validation message for the address book URL field",
     "x-translated": "d04a8a89"
+  },
+  "status.carddav.err.nobook": "Unter dieser Adresse wurde kein Adressbuch gefunden",
+  "@status.carddav.err.nobook": {
+    "description": "Dongle web UI: fetch error reason when the entered URL leads to no CardDAV address book (neither the URL itself, nor via the user's account on that server)",
+    "x-translated": "ac6ef455"
+  },
+  "status.carddav.choose": "Mehrere Adressbücher gefunden – bitte eines auswählen.",
+  "@status.carddav.choose": {
+    "description": "Dongle web UI: status line when the server has several address books and the user has to choose the one used as block list; nothing is fetched until then",
+    "x-translated": "6a762faf"
+  },
+  "status.carddav.choose.label": "Adressbuch",
+  "@status.carddav.choose.label": {
+    "description": "Dongle web UI: label of the drop-down listing the address books found on the server",
+    "x-translated": "59ee80a2"
+  },
+  "status.carddav.choose.apply": "Übernehmen",
+  "@status.carddav.choose.apply": {
+    "description": "Dongle web UI: button storing the address book chosen in the drop-down and fetching it",
+    "x-translated": "76039730"
+  },
+  "status.carddav.book": "Gefundenes Adressbuch: {name}",
+  "@status.carddav.book": {
+    "description": "Dongle web UI: the address book found from the entered server URL; {name} is its display name",
+    "placeholders": {
+      "name": {}
+    },
+    "x-translated": "f497a25"
   },
   "status.names.title": "Namensfilter",
   "@status.names.title": {

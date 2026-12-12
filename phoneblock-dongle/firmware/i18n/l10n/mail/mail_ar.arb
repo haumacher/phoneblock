@@ -26,7 +26,7 @@
   "verdict.scope.number": "الرقم",
   "verdict.spam_blacklist": "البريد العشوائي (القائمة السوداء، {scope})",
   "verdict.spam_blocklist": "البريد العشوائي (قائمة الحظر، {scope})",
-  "verdict.spam_own_list": "SPAM (قائمة الحظر الخاصة، {scope})",
+  "verdict.spam_own_list": "SPAM (قائمة الحظر الإضافية، {scope})",
   "verdict.spam_name_pattern": "البريد العشوائي (أنماط الأسماء)",
   "verdict.spam": "البريد العشوائي",
   "verdict.spam_votes": "البريد العشوائي ({direct} مباشر، {range} نطاق)",

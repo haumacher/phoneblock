@@ -1555,7 +1555,7 @@ static verdict_t check_invite_caller(const char *req, int req_len,
         result.source   = source;
         // A personal-list SPAM hit is the user's own blacklist; a
         // community-list or address-book hit is blocklist spam, told apart
-        // by `source` ("Eigene Blockliste" for the address book). None
+        // by `source` ("Zusätzliche Blockliste" for the address book). None
         // carries per-number vote counts, so the label uses the
         // (Nummer)/(Bereich) qualifier instead — this is what fixed the
         // misleading "SPAM (0 Stimmen)" the local cache used to log.
