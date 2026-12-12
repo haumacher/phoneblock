@@ -2666,6 +2666,15 @@ async function refreshAll(){
         anonAnnounce.checked = previous;
         return;
       }
+      // Leaving dialog mode deletes the set, an own one included: the same
+      // warning and download offer as the mode selector.
+      if (switchingToAnnouncement && $('annMode').dataset.ownSet){
+        if (!confirm(t('status.dialog.own.leave_confirm'))){
+          anonAnnounce.checked = previous;
+          return;
+        }
+        if (confirm(t('status.dialog.own.leave_download'))) await dlgDownloadDevice();
+      }
       anonAnnounce.disabled = true;
       const params = {anon_announce: want ? '1' : '0'};
       if (switchingToAnnouncement) params.ab_mode = 'announcement';

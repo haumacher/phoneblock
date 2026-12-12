@@ -1480,7 +1480,8 @@ static verdict_t check_invite_caller(const char *req, int req_len,
             pb_log_warn(TAG, "anonymous announcement unavailable before answer; "
                              "treating caller as unknown");
         }
-        pb_log_info(TAG, "anonymous caller without an available announcement → skip API");
+        pb_log_info(TAG, "anonymous caller%s → skip API",
+                    anon_effective ? " without an available announcement" : "");
         if (config_log_known_calls()) {
             stats_record_call_assessed("", display, VERDICT_LEGITIMATE,
                                        PB_ASSESS_UNKNOWN);
