@@ -1376,20 +1376,20 @@
     "description": "Dongle web UI: status.webhook.title",
     "x-translated": "da59c8b9"
   },
-  "status.webhook.intro": "Bei jedem Anruf, der in der Anrufliste erscheint, schickt der Dongle die Anrufdaten per HTTP POST an diese Adresse, z.B. an Home Assistant, ioBroker oder Node-RED. Der Inhalt ist ein Eintrag der Anrufliste als JSON, mit denselben Feldern wie /api/calls.",
+  "status.webhook.intro": "Bei jedem Anruf, der in der Anrufliste erscheint, schickt der Dongle die Anrufdaten per HTTP POST an jede dieser Adressen, z.B. an Home Assistant, ioBroker oder Node-RED. Der Inhalt ist ein Eintrag der Anrufliste als JSON, mit denselben Feldern wie /api/calls.",
   "@status.webhook.intro": {
     "description": "Dongle web UI: status.webhook.intro",
-    "x-translated": "105acbfd"
+    "x-translated": "33f95f2e"
   },
-  "status.webhook.url": "Webhook-Adresse",
+  "status.webhook.url": "Webhook-Adressen, eine pro Zeile",
   "@status.webhook.url": {
     "description": "Dongle web UI: status.webhook.url",
-    "x-translated": "44cfc761"
+    "x-translated": "b7c2cd4d"
   },
-  "status.webhook.help": "Nur http:// und nur an Adressen in Deinem Heimnetz, z.B. http://homeassistant.local:8123/api/webhook/phoneblock. Leer lassen schaltet den Webhook aus.",
+  "status.webhook.help": "Bis zu 3 Adressen, nur http:// und nur in Deinem Heimnetz, z.B. http://homeassistant.local:8123/api/webhook/phoneblock. Ein leeres Feld schaltet den Webhook aus. Das Test-Ereignis ist ein Beispielanruf mit einer erfundenen Nummer und dem zusätzlichen Feld \"test\": true.",
   "@status.webhook.help": {
     "description": "Dongle web UI: status.webhook.help",
-    "x-translated": "8722b9aa"
+    "x-translated": "9d73f7f"
   },
   "status.webhook.save": "Webhook speichern",
   "@status.webhook.save": {
@@ -1406,20 +1406,60 @@
     "description": "Dongle web UI: status.webhook.failed",
     "x-translated": "9a6e70be"
   },
-  "status.webhook.err.https": "https wird nicht unterstützt: Der Dongle sendet nur per http, und nur im Heimnetz.",
+  "status.webhook.err.https": "Zeile {line}: https wird nicht unterstützt. Der Dongle sendet nur per http, und nur im Heimnetz.",
   "@status.webhook.err.https": {
     "description": "Dongle web UI: status.webhook.err.https",
-    "x-translated": "6d63b69e"
+    "x-translated": "921c2541"
   },
-  "status.webhook.err.url": "Bitte eine gültige http-Adresse eingeben, z.B. http://homeassistant.local:8123/api/webhook/phoneblock.",
+  "status.webhook.err.url": "Zeile {line}: Bitte eine gültige http-Adresse eingeben, z.B. http://homeassistant.local:8123/api/webhook/phoneblock.",
   "@status.webhook.err.url": {
     "description": "Dongle web UI: status.webhook.err.url",
-    "x-translated": "dd3ae17c"
+    "x-translated": "96691789"
   },
-  "status.webhook.err.long": "Die Adresse darf höchstens {max} Zeichen lang sein.",
+  "status.webhook.err.long": "Zeile {line}: Die Adresse darf höchstens {max} Zeichen lang sein.",
   "@status.webhook.err.long": {
     "description": "Dongle web UI: status.webhook.err.long",
-    "x-translated": "f58b70f9"
+    "x-translated": "f928a647"
+  },
+  "status.webhook.err.many": "Zeile {line}: Höchstens {max} Adressen möglich.",
+  "@status.webhook.err.many": {
+    "description": "Dongle web UI: status.webhook.err.many",
+    "x-translated": "832f505b"
+  },
+  "status.webhook.test": "Test-Ereignis senden",
+  "@status.webhook.test": {
+    "description": "Dongle web UI: status.webhook.test",
+    "x-translated": "eedde052"
+  },
+  "status.webhook.test.none": "Bitte zuerst eine Adresse speichern.",
+  "@status.webhook.test.none": {
+    "description": "Dongle web UI: status.webhook.test.none",
+    "x-translated": "99a4f69d"
+  },
+  "status.webhook.test.accepted": "angenommen (HTTP {status})",
+  "@status.webhook.test.accepted": {
+    "description": "Dongle web UI: status.webhook.test.accepted",
+    "x-translated": "dedd664b"
+  },
+  "status.webhook.test.http": "abgelehnt mit HTTP {status}",
+  "@status.webhook.test.http": {
+    "description": "Dongle web UI: status.webhook.test.http",
+    "x-translated": "181854a6"
+  },
+  "status.webhook.test.unreachable": "nicht erreichbar",
+  "@status.webhook.test.unreachable": {
+    "description": "Dongle web UI: status.webhook.test.unreachable",
+    "x-translated": "9c8dfcfb"
+  },
+  "status.webhook.test.not_local": "nicht im Heimnetz, nicht gesendet",
+  "@status.webhook.test.not_local": {
+    "description": "Dongle web UI: status.webhook.test.not_local",
+    "x-translated": "8a98dfa9"
+  },
+  "status.webhook.test.failed": "Test konnte nicht gesendet werden.",
+  "@status.webhook.test.failed": {
+    "description": "Dongle web UI: status.webhook.test.failed",
+    "x-translated": "b20b0dfe"
   },
   "status.ann.title": "Spam-Ansage",
   "@status.ann.title": {

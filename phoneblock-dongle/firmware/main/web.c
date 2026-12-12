@@ -74,6 +74,7 @@
 #include "web_auth.h"
 #include "web_access.h"
 #include "webhook.h"
+#include "webhook_list.h"
 #ifdef ESP_PLATFORM
 #include "wifi.h"
 #else
@@ -846,8 +847,16 @@ static web_http_error_t handle_status(web_http_request_t *req)
     cJSON_AddBoolToObject  (ml,   "spam_only", config_mail_spam_only());
     cJSON_AddBoolToObject  (ml,   "on_update", config_mail_on_update());
 
+    // "url" is the first receiver, as before #843 (Home Assistant and other
+    // clients read it); "urls" lists all of them.
     cJSON *wh = cJSON_AddObjectToObject(root, "webhook");
-    cJSON_AddStringToObject(wh,   "url",      config_webhook_url());
+    char wh_url[WEBHOOK_URL_CAP];
+    webhook_list_get(config_webhook_urls(), 0, wh_url, sizeof(wh_url));
+    cJSON_AddStringToObject(wh,   "url",      wh_url);
+    cJSON *wh_urls = cJSON_AddArrayToObject(wh, "urls");
+    for (int i = 0; webhook_list_get(config_webhook_urls(), i, wh_url, sizeof(wh_url)); i++) {
+        cJSON_AddItemToArray(wh_urls, cJSON_CreateString(wh_url));
+    }
 
     // Call recordings (#663): only the S3 and the Linux service have them;
     // the web UI shows the option only where "available" is true.
@@ -1067,6 +1076,10 @@ static uint64_t sip_config_digest(void)
 static void send_fail_code(web_http_request_t *req, const char *status,
                            const char *code, const char *message);
 
+// The webhook field as the web UI sends it (#843): WEBHOOK_MAX_URLS URLs
+// and some room for blanks, CRLF and blank lines.
+#define WEBHOOK_FIELD_CAP 512
+
 static web_http_error_t handle_config_post(web_http_request_t *req)
 {
     REQUIRE_AUTH_API(req);
@@ -1092,10 +1105,12 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
     }
     body[got] = '\0';
 
-    // Call webhook URL, with one byte of slack like the lists below. On the
-    // heap: this handler runs on the httpd stack, which has little to spare
-    // on the ESP32-C3. Freed once config_update() has copied it.
-    char *webhook_url = calloc(1, CONFIG_WEBHOOK_URL_CAP + 1);
+    // Call webhook URLs (#843): the field as typed, one URL per line, with
+    // room for blanks and blank lines (a longer one arrives clipped and is
+    // refused), and the stored list. On the heap: this handler runs on the
+    // httpd stack, which has little to spare on the ESP32-C3. Freed once
+    // config_update() has copied it.
+    char *webhook_url = calloc(1, WEBHOOK_FIELD_CAP + WEBHOOK_LIST_CAP);
     if (!webhook_url) {
         free(body);
         web_http_send_error(req, WEB_HTTP_STATUS_INTERNAL_SERVER_ERROR, "oom");
@@ -1210,7 +1225,7 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
     bool have_smtp_pass  = form_get(body, "smtp_pass",     smtp_pass,   sizeof(smtp_pass));
     bool have_smtp_from  = form_get(body, "smtp_from",     smtp_from,   sizeof(smtp_from));
     bool have_smtp_to    = form_get(body, "smtp_to",       smtp_to,     sizeof(smtp_to));
-    bool have_webhook    = form_get(body, "webhook_url",   webhook_url, CONFIG_WEBHOOK_URL_CAP + 1);
+    bool have_webhook    = form_get(body, "webhook_url",   webhook_url, WEBHOOK_FIELD_CAP);
     bool have_mail_err   = form_get(body, "mail_on_error", mail_err_s,  sizeof(mail_err_s));
     bool have_mail_spam  = form_get(body, "mail_on_spam",  mail_spam_s, sizeof(mail_spam_s));
     bool have_mail_only  = form_get(body, "mail_spam_only", mail_only_s, sizeof(mail_only_s));
@@ -1328,18 +1343,6 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
             pb_log_warn(TAG, "spam_names rejected: pattern too long or too many patterns");
     }
 
-    // Call webhook: only a plain-http URL that fits in full (a clipped URL
-    // would post the household's calls somewhere else). Empty turns it off.
-    // Whether the host is in the home network needs DNS; webhook.c checks
-    // that on every delivery.
-    const char *webhook_val = NULL;
-    if (have_webhook) {
-        if (webhook_url_valid(webhook_url))
-            webhook_val = webhook_url;
-        else
-            pb_log_warn(TAG, "webhook_url rejected: not a plain http URL or too long");
-    }
-
     // UI/content locale: accept only a well-formed code (validated the same
     // way the getter clamps on read), so a malformed POST can never write a
     // value that the asset-URL / file-name builder would have to
@@ -1437,6 +1440,31 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
                    rej.len ? ", " : "", DISPLAY_DIM_ALWAYS_OK ? ", always" : "");
     }
 #endif
+    // Call webhook (#843): up to WEBHOOK_MAX_URLS plain-http URLs that fit
+    // in full (a clipped URL would post the household's calls somewhere
+    // else), one per line; empty turns it off. The refusal names the line,
+    // which the web UI reads back. Whether a host is in the home network
+    // needs DNS; webhook.c checks that on every delivery.
+    const char *webhook_val = NULL;
+    if (have_webhook) {
+        char *list = webhook_url + WEBHOOK_FIELD_CAP;
+        int line = 0;
+        webhook_list_result_t wr = strlen(webhook_url) >= WEBHOOK_FIELD_CAP - 1
+                ? WEBHOOK_LIST_BAD_URL
+                : webhook_list_normalize(webhook_url, list, &line);
+        if (wr == WEBHOOK_LIST_OK) {
+            webhook_val = list;
+        } else if (wr == WEBHOOK_LIST_TOO_MANY) {
+            sb_appendf(&rej, "%swebhook_url line %d (more than %d URLs)",
+                       rej.len ? ", " : "", line, WEBHOOK_MAX_URLS);
+        } else if (line) {
+            sb_appendf(&rej, "%swebhook_url line %d (a plain http URL, at most "
+                       "%d characters)", rej.len ? ", " : "", line,
+                       WEBHOOK_URL_CAP - 1);
+        } else {
+            sb_appendf(&rej, "%swebhook_url (too long)", rej.len ? ", " : "");
+        }
+    }
     if (rej.len) {
         // Clamped (sb.truncated) is fine: the first field names the problem.
         char msg[200];
@@ -1544,7 +1572,7 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
         .mail_on_spam  = have_mail_spam ? mail_spam_s : NULL,
         .mail_spam_only = have_mail_only ? mail_only_s : NULL,
         .mail_on_update = have_mail_upd ? mail_upd_s  : NULL,
-        .webhook_url   = webhook_val,
+        .webhook_urls  = webhook_val,
         .timezone      = timezone,
         .ui_lang       = ui_lang,
         .dial_prefix   = dial_prefix,
@@ -3220,6 +3248,41 @@ static web_http_error_t handle_mail_test(web_http_request_t *req)
 #endif
 }
 
+// POST /api/webhook/test, form "index=N" (#843) — sends a test event to the
+// saved webhook URL with this 0-based index and answers what the receiver
+// made of it: {ok, url, result: "accepted"|"http"|"unreachable"|"not_local",
+// status}. Only a saved URL, never one from the request, so the endpoint
+// cannot be used to post elsewhere. The web UI calls it once per URL, so a
+// request blocks this worker for one receiver's timeout at most.
+static web_http_error_t handle_webhook_test(web_http_request_t *req)
+{
+    REQUIRE_AUTH_API(req);
+    char body[32] = "", index_s[8] = "";
+    if (recv_body(req, body, sizeof(body)) < 0) body[0] = '\0';
+    char url[WEBHOOK_URL_CAP];
+    webhook_result_t result;
+    int status;
+    if (!form_get(body, "index", index_s, sizeof(index_s)) || !index_s[0]
+            || !webhook_test(atoi(index_s), url, &result, &status)) {
+        send_fail_code(req, "400 Bad Request", "no_url",
+                       "No webhook URL saved with this index.");
+        return WEB_HTTP_OK;
+    }
+    static const char *const names[] = {
+        [WEBHOOK_ACCEPTED]    = "accepted",
+        [WEBHOOK_HTTP_ERROR]  = "http",
+        [WEBHOOK_UNREACHABLE] = "unreachable",
+        [WEBHOOK_NOT_LOCAL]   = "not_local",
+    };
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddBoolToObject  (root, "ok",     result == WEBHOOK_ACCEPTED);
+    cJSON_AddStringToObject(root, "url",    url);
+    cJSON_AddStringToObject(root, "result", names[result]);
+    cJSON_AddNumberToObject(root, "status", status);
+    send_json(req, root);
+    return WEB_HTTP_OK;
+}
+
 // POST /api/errors/clear — drops all buffered error entries.
 static web_http_error_t handle_errors_clear(web_http_request_t *req)
 {
@@ -4433,6 +4496,7 @@ static const web_http_route_t URIS[] = {
     { .uri = "/api/whitelist",          .method = WEB_HTTP_POST, .handler = handle_whitelist },
     { .uri = "/api/blocklist-sync/run", .method = WEB_HTTP_POST, .handler = handle_blocklist_sync_run },
     { .uri = "/api/mail/test",          .method = WEB_HTTP_POST, .handler = handle_mail_test },
+    { .uri = "/api/webhook/test",       .method = WEB_HTTP_POST, .handler = handle_webhook_test },
     { .uri = "/api/config",             .method = WEB_HTTP_POST, .handler = handle_config_post },
     { .uri = "/api/fritzbox-setup",     .method = WEB_HTTP_POST, .handler = handle_fritzbox_setup },
     { .uri = "/api/fritzbox-2fa-status",.method = WEB_HTTP_GET,  .handler = handle_fritzbox_2fa_status },
