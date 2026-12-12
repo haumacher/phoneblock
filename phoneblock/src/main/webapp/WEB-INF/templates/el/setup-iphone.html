@@ -9,63 +9,34 @@
 	<div class="content">
 		<h1 data-tx="t0001:ab611ecc">Εγκατάσταση iPhone</h1>
 
-		<div class="notification is-info">
-			<p class="is-size-5"><strong data-tx="t0025:944f7a03">Νέο: Εφαρμογή iPhone PhoneBlock</strong></p>
-			<p class="mt-2" data-tx="t0026:41efd170">Αυτή τη στιγμή αναπτύσσεται μια εγγενής εφαρμογή PhoneBlock για iPhone! Η εφαρμογή θα προσφέρει σημαντικά περισσότερες λειτουργίες από την ενσωμάτωση CardDAV. Μπορείτε ήδη να συμμετάσχετε στη δοκιμή beta:</p>
-			<p class="mt-3">
-				<a class="button is-primary" href="https://testflight.apple.com/join/Xb2kpjDs" rel="noopener" target="_blank">
-					<span class="icon">
-						<i class="fa-brands fa-apple"></i>
-					</span>
-					<span data-tx="t0027:6c59829">Στην εγγραφή για τη δοκιμή beta (TestFlight)</span>
-				</a>
-			</p>
-		</div>
+		<h2 data-tx="t0002:1f88f618">Εφαρμογή Rufnummernsperre</h2>
 
-		<h2 data-tx="t0028:f6081a2d">Εγκατάσταση ως τηλεφωνικός κατάλογος CardDAV</h2>
+		<p data-tx="t0003:1716122e">Ο ευκολότερος τρόπος για να χρησιμοποιήσεις το PhoneBlock στο iPhone είναι μέσω της εφαρμογής «Rufnummernsperre» από το App Store. Η εφαρμογή συνδέεται με τον λογαριασμό σου στο PhoneBlock και διαβιβάζει τη λίστα αποκλεισμού στη λειτουργία αποκλεισμού κλήσεων του iOS. Οι διαφημιστικές κλήσεις από αριθμούς που περιλαμβάνονται στη βάση δεδομένων του PhoneBlock αποκλείονται στη συνέχεια.</p>
 
-		<p data-tx="t0002:2b88b172">Η εγκατάσταση προσθέτει το βιβλίο διευθύνσεων του PhoneBlock στις επαφές σας. Εάν λάβετε μια κλήση από έναν αριθμό ανεπιθύμητης αλληλογραφίας, αυτό θα εμφανίζεται αμέσως, π.χ. "SPAM: 03016637169". Μπορείτε επίσης να δείτε αμέσως στις αναπάντητες κλήσεις ότι δεν αξίζει να καλέσετε ξανά, χωρίς να χρειαστεί να γκουγκλάρετε πρώτα τον αριθμό.</p>
+		<p>
+			<a class="button is-primary" href="https://apps.apple.com/de/app/rufnummernsperre/id6832275076" id="appStoreLink" rel="noopener" target="_blank">
+				<span class="icon">
+					<i class="fa-brands fa-app-store-ios"></i>
+				</span>
+				<span data-tx="t0004:709c001f">Λήψη από το App Store</span>
+			</a>
+		</p>
 
-		<div class="notification is-warning">
-			<p data-tx="t0023:f940709d"><strong>Σημείωση:</strong> Με αυτή τη μέθοδο, όλοι οι αριθμοί SPAM στη λίστα αποκλεισμού (αρκετές χιλιάδες καταχωρήσεις) συγχρονίζονται ως επαφές στο βιβλίο διευθύνσεων του iPhone. Αυτό είναι φυσιολογικό και απαραίτητο για να λειτουργήσει η επισήμανση SPAM κατά την κλήση σας. Οι καταχωρήσεις SPAM εμφανίζονται στη λίστα επαφών σας, αλλά δεν μπορούν να διαγραφούν μεμονωμένα χωρίς να καταργηθεί ολόκληρος ο συγχρονισμός PhoneBlock.</p>
-			<p class="mt-2" data-tx="t0024:f5b69b15">Αν σας ενοχλούν οι πολλές καταχωρήσεις SPAM στο βιβλίο διευθύνσεών σας, μπορείτε να μειώσετε τον αριθμό των συγχρονισμένων καταχωρήσεων στις <a th:href="@{/settings}">ρυθμίσεις</a>. Σημειώστε, ωστόσο, ότι αυτό θα περιορίσει επίσης την προστασία από κλήσεις SPAM.</p>
-		</div>
+		<p data-tx="t0005:713fe762"><strong>Προϋπόθεση:</strong> iPhone με iOS 17 ή νεότερη έκδοση.</p>
 
-		<p data-tx="t0003:85b28045">Η εγκατάσταση εκτελείται με τα ακόλουθα βήματα:</p>
+		<h3 data-tx="t0006:ca1e9622">Εξοπλισμός</h3>
 
-   		<ol>
-   		<li><a data-tx="t0004:61875b8b" th:href="@{/login(location=${currentPage})}">Εγγραφείτε στο PhoneBlock.</a></li>
-   		<li data-tx="t0005:a31aa698">Ανοίξτε τις "Ρυθμίσεις" &gt; "Επαφές" &gt; "Λογαριασμοί".</li>
-   		<li data-tx="t0006:ab5dd94a">Πατήστε "Προσθήκη λογαριασμού" - "Άλλα" &gt; "Προσθήκη λογαριασμού CardDAV".</li>
-   		<li>
-   			<div data-tx="t0007:77f669c0">Εισάγετε τα δεδομένα πρόσβασης και πατήστε "Συνέχεια".</div>
-   			<dl>
-			<dt><b data-tx="t0016:e4287b86">Διακομιστής</b></dt>
-			<dd><code dir="ltr" id="url">https://phoneblock.net<th:block th:text="${contextPath}"></th:block>/contacts/</code><a class="copyToClipboard" data-tx="t0013:3f7efe41" href="#" id="url_" title="Αντιγραφή στο πρόχειρο."><i class="fa-solid fa-copy"></i></a></dd>
+		<ol>
+			<li data-tx="t0007:8917987f">Εγκαταστήστε την εφαρμογή «Rufnummernsperre» από το App Store.</li>
+			<li data-tx="t0008:e851de9c">Άνοιξε την εφαρμογή και σύνδεσέ την με τον λογαριασμό σου στο PhoneBlock.</li>
+			<li data-tx="t0009:d906a021">Στις ρυθμίσεις του iOS, επιτρέψτε στην εφαρμογή να αποκλείει κλήσεις.</li>
+		</ol>
 
-			<dt><b data-tx="t0017:548c40c1">Όνομα χρήστη</b></dt>
-			<dd>
-			<th:block th:if="${userName}"><code dir="ltr" id="login" th:text="${userName}"></code><a class="copyToClipboard" data-tx="t0014:3f7efe41" href="#" id="login_" title="Αντιγραφή στο πρόχειρο."><i class="fa-solid fa-copy"></i></a></th:block>
-			<span data-tx="t0018:ae0111da" th:unless="${userName}"><a th:href="@{/login(location=${currentPage})}">Συνδεθείτε</a> για να δείτε το όνομα χρήστη σας.</span>
-			</dd>
+		<p data-tx="t0010:f4f17955">Η εφαρμογή «Rufnummernsperre» έχει δημιουργηθεί από έναν ανεξάρτητο προγραμματιστή, ο οποίος παρέχει επίσης υποστήριξη για την εφαρμογή.</p>
 
-			<dt><b data-tx="t0019:e99dee32">κωδικός πρόσβασης</b></dt>
-			<dd>
-			<th:block th:if="${token}"><code dir="ltr" id="passwd" th:text="${token}"></code><a class="copyToClipboard" data-tx="t0015:3f7efe41" href="#" id="passwd_" title="Αντιγραφή στο πρόχειρο."><i class="fa-solid fa-copy"></i></a></th:block>
-			<span data-tx="t0020:aa45285a" th:unless="${token}">Εμφανίστηκε σε εσάς αμέσως μετά την πρώτη σύνδεση, μπορείτε να δημιουργήσετε ένα νέο <a th:href="@{/settings}">στις ρυθμίσεις</a>.</span>
-			</dd>
-
-			<dt><b data-tx="t0021:c1a59138">Περιγραφή του</b></dt>
-			<dd data-tx="t0022:88251796">PhoneBlock</dd>
-   			</dl>
-   		</li>
-   		<li data-tx="t0008:e822af69">Ενεργοποιήστε την επιλογή "Επαφές" και πατήστε "Αποθήκευση".</li>
-		<li data-tx="t0009:257d1868">Τώρα θα βλέπετε τις κλήσεις με "SPAM: ..." στο βιβλίο επαφών σας και όταν χτυπούν. Μπορείτε έτσι να δείτε αμέσως αν αξίζει να απαντήσετε ή να καλέσετε πίσω.</li>
-   		</ol>
-
-		<p data-tx="t0010:943e8468">Δεν έχετε πλέον τα δεδομένα πρόσβασής σας στο χέρι; Δεν πειράζει, απλά <a th:href="@{/settings}">επαναφέρετε τον κωδικό πρόσβασης</a> στις ρυθμίσεις.</p>
-
-   		<p data-tx="t0012:707461f9">Εάν χρησιμοποιείτε το PhoneBlock μόνο στο iPhone, μπορείτε επίσης να αυξήσετε τον αριθμό των καταχωρήσεων <a th:href="@{/settings}">στις ρυθμίσεις</a>. Εάν υπάρχουν προβλήματα με αυτό, παρακαλούμε ενημερώστε μας (βλ. <a th:href="@{/faq}">FAQ</a>).</p>
+		<p class="mt-5">
+			<a data-tx="t0011:8aab2da" id="carddavLink" th:href="@{/setup-iphone-carddav}">Παλαιότερη έκδοση χωρίς εφαρμογή: Κατάλογος επαφών CardDAV</a>
+		</p>
 	</div>
 </section>
 

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head th:replace="~{fragments/page :: head(titleKey='page.setup-iphone-carddav.title', descriptionKey='page.setup-iphone-carddav.description', titleText=null, descriptionText=null)}"></head>
+
+<body th:dir="${currentLang.direction}">
+<div th:replace="~{fragments/page :: header(location=${currentPage})}"></div>
+
+<section class="section">
+	<div class="content">
+		<h1 data-tx="t0001:ab611ecc">Встановлення iPhone</h1>
+
+		<div class="notification is-warning" id="deprecated">
+			<p data-tx="t0029:8e62e203"><strong>Застарілий варіант:</strong> Налаштування за допомогою телефонної книги CardDAV більше не рекомендується. Замість цього скористайтеся додатком «Rufnummernsperre».</p>
+			<p class="mt-2">
+				<a data-tx="t0030:6ec102c6" id="appLink" th:href="@{/setup-iphone}">Налаштування за допомогою додатка</a>
+			</p>
+		</div>
+
+		<h2 data-tx="t0028:f6081a2d">Встановлення як телефонної книги CardDAV</h2>
+
+		<p data-tx="t0002:2b88b172">Під час встановлення адресна книга PhoneBlock буде додана до ваших контактів. Якщо вам зателефонують зі спам-номера, це одразу ж відобразиться на екрані, наприклад, "СПАМ: 03016637169". Також у пропущених дзвінках можна одразу побачити, що не варто передзвонювати, не погугливши номер.</p>
+
+		<div class="notification is-warning">
+			<p data-tx="t0023:f940709d"><strong>Примітка:</strong> За допомогою цього методу всі номери зі списку блокування (кілька тисяч записів) синхронізуються як контакти в адресній книзі вашого iPhone. Це нормально і необхідно для того, щоб маркування спаму працювало, коли ви телефонуєте. Записи про СПАМ з'являються у вашому списку контактів, але не можуть бути видалені окремо без видалення всієї синхронізації PhoneBlock.</p>
+			<p class="mt-2" data-tx="t0024:f5b69b15">Якщо вас турбує велика кількість записів зі спамом у вашій адресній книзі, ви можете зменшити кількість синхронізованих записів у <a th:href="@{/settings}">налаштуваннях</a>. Однак зауважте, що це також обмежить захист від СПАМ-дзвінків.</p>
+		</div>
+
+		<p data-tx="t0003:85b28045">Встановлення виконується у наступні етапи:</p>
+
+   		<ol>
+   		<li><a data-tx="t0004:61875b8b" th:href="@{/login(location=${currentPage})}">Зареєструйтеся в PhoneBlock.</a></li>
+   		<li data-tx="t0005:a31aa698">Відкрийте "Налаштування" &gt; "Контакти" &gt; "Акаунти".</li>
+   		<li data-tx="t0006:ab5dd94a">Натисніть "Додати обліковий запис" - "Інше" &gt; "Додати обліковий запис CardDAV".</li>
+   		<li>
+   			<div data-tx="t0007:77f669c0">Введіть дані доступу та натисніть "Продовжити".</div>
+   			<dl>
+			<dt><b data-tx="t0016:e4287b86">Сервер</b></dt>
+			<dd><code dir="ltr" id="url">https://phoneblock.net<th:block th:text="${contextPath}"></th:block>/contacts/</code><a class="copyToClipboard" data-tx="t0013:3f7efe41" href="#" id="url_" title="Скопіювати в буфер обміну."><i class="fa-solid fa-copy"></i></a></dd>
+
+			<dt><b data-tx="t0017:548c40c1">Ім'я користувача</b></dt>
+			<dd>
+			<th:block th:if="${userName}"><code dir="ltr" id="login" th:text="${userName}"></code><a class="copyToClipboard" data-tx="t0014:3f7efe41" href="#" id="login_" title="Скопіювати в буфер обміну."><i class="fa-solid fa-copy"></i></a></th:block>
+			<span data-tx="t0018:ae0111da" th:unless="${userName}"><a th:href="@{/login(location=${currentPage})}">Увійдіть</a>, щоб побачити своє ім'я користувача.</span>
+			</dd>
+
+			<dt><b data-tx="t0019:e99dee32">пароль</b></dt>
+			<dd>
+			<th:block th:if="${token}"><code dir="ltr" id="passwd" th:text="${token}"></code><a class="copyToClipboard" data-tx="t0015:3f7efe41" href="#" id="passwd_" title="Скопіювати в буфер обміну."><i class="fa-solid fa-copy"></i></a></th:block>
+			<span data-tx="t0020:aa45285a" th:unless="${token}">Був показаний вам одразу після першого входу, ви можете згенерувати новий <a th:href="@{/settings}">в налаштуваннях</a>.</span>
+			</dd>
+
+			<dt><b data-tx="t0021:c1a59138">Опис проекту</b></dt>
+			<dd data-tx="t0022:88251796">PhoneBlock</dd>
+   			</dl>
+   		</li>
+   		<li data-tx="t0008:e822af69">Активуйте "Контакти" і натисніть "Зберегти".</li>
+		<li data-tx="t0009:257d1868">Тепер ви бачитимете дзвінки з позначкою "СПАМ: ..." у вашій контактній книзі та коли вони надходитимуть. Ви зможете одразу зрозуміти, чи варто відповідати або передзвонити.</li>
+   		</ol>
+
+		<p data-tx="t0010:943e8468">Ви більше не маєте під рукою своїх даних доступу? Не біда, просто <a th:href="@{/settings}">змініть пароль</a> у налаштуваннях.</p>
+
+   		<p data-tx="t0012:707461f9">Якщо ви використовуєте PhoneBlock тільки на iPhone, ви також можете збільшити кількість записів <a th:href="@{/settings}">в налаштуваннях</a>. Якщо з цим виникають проблеми, будь ласка, повідомте нам про це (див. <a th:href="@{/faq}">Запитання і відповіді</a>).</p>
+	</div>
+</section>
+
+<div th:replace="~{fragments/page :: footer}"></div>
+</body>
+</html>

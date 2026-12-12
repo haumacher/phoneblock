@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head th:replace="~{fragments/page :: head(titleKey='page.setup-iphone-carddav.title', descriptionKey='page.setup-iphone-carddav.description', titleText=null, descriptionText=null)}"></head>
+
+<body th:dir="${currentLang.direction}">
+<div th:replace="~{fragments/page :: header(location=${currentPage})}"></div>
+
+<section class="section">
+	<div class="content">
+		<h1 data-tx="t0001:ab611ecc">Εγκατάσταση iPhone</h1>
+
+		<div class="notification is-warning" id="deprecated">
+			<p data-tx="t0029:8e62e203"><strong>Παρωχημένη μέθοδος:</strong> Η ρύθμιση με τη χρήση του καταλόγου επαφών CardDAV δεν συνιστάται πλέον. Χρησιμοποίησε αντ’ αυτού την εφαρμογή «Rufnummernsperre».</p>
+			<p class="mt-2">
+				<a data-tx="t0030:6ec102c6" id="appLink" th:href="@{/setup-iphone}">Για τη ρύθμιση μέσω της εφαρμογής</a>
+			</p>
+		</div>
+
+		<h2 data-tx="t0028:f6081a2d">Εγκατάσταση ως τηλεφωνικός κατάλογος CardDAV</h2>
+
+		<p data-tx="t0002:2b88b172">Η εγκατάσταση προσθέτει το βιβλίο διευθύνσεων του PhoneBlock στις επαφές σας. Εάν λάβετε μια κλήση από έναν αριθμό ανεπιθύμητης αλληλογραφίας, αυτό θα εμφανίζεται αμέσως, π.χ. "SPAM: 03016637169". Μπορείτε επίσης να δείτε αμέσως στις αναπάντητες κλήσεις ότι δεν αξίζει να καλέσετε ξανά, χωρίς να χρειαστεί να γκουγκλάρετε πρώτα τον αριθμό.</p>
+
+		<div class="notification is-warning">
+			<p data-tx="t0023:f940709d"><strong>Σημείωση:</strong> Με αυτή τη μέθοδο, όλοι οι αριθμοί SPAM στη λίστα αποκλεισμού (αρκετές χιλιάδες καταχωρήσεις) συγχρονίζονται ως επαφές στο βιβλίο διευθύνσεων του iPhone. Αυτό είναι φυσιολογικό και απαραίτητο για να λειτουργήσει η επισήμανση SPAM κατά την κλήση σας. Οι καταχωρήσεις SPAM εμφανίζονται στη λίστα επαφών σας, αλλά δεν μπορούν να διαγραφούν μεμονωμένα χωρίς να καταργηθεί ολόκληρος ο συγχρονισμός PhoneBlock.</p>
+			<p class="mt-2" data-tx="t0024:f5b69b15">Αν σας ενοχλούν οι πολλές καταχωρήσεις SPAM στο βιβλίο διευθύνσεών σας, μπορείτε να μειώσετε τον αριθμό των συγχρονισμένων καταχωρήσεων στις <a th:href="@{/settings}">ρυθμίσεις</a>. Σημειώστε, ωστόσο, ότι αυτό θα περιορίσει επίσης την προστασία από κλήσεις SPAM.</p>
+		</div>
+
+		<p data-tx="t0003:85b28045">Η εγκατάσταση εκτελείται με τα ακόλουθα βήματα:</p>
+
+   		<ol>
+   		<li><a data-tx="t0004:61875b8b" th:href="@{/login(location=${currentPage})}">Εγγραφείτε στο PhoneBlock.</a></li>
+   		<li data-tx="t0005:a31aa698">Ανοίξτε τις "Ρυθμίσεις" &gt; "Επαφές" &gt; "Λογαριασμοί".</li>
+   		<li data-tx="t0006:ab5dd94a">Πατήστε "Προσθήκη λογαριασμού" - "Άλλα" &gt; "Προσθήκη λογαριασμού CardDAV".</li>
+   		<li>
+   			<div data-tx="t0007:77f669c0">Εισάγετε τα δεδομένα πρόσβασης και πατήστε "Συνέχεια".</div>
+   			<dl>
+			<dt><b data-tx="t0016:e4287b86">Διακομιστής</b></dt>
+			<dd><code dir="ltr" id="url">https://phoneblock.net<th:block th:text="${contextPath}"></th:block>/contacts/</code><a class="copyToClipboard" data-tx="t0013:3f7efe41" href="#" id="url_" title="Αντιγραφή στο πρόχειρο."><i class="fa-solid fa-copy"></i></a></dd>
+
+			<dt><b data-tx="t0017:548c40c1">Όνομα χρήστη</b></dt>
+			<dd>
+			<th:block th:if="${userName}"><code dir="ltr" id="login" th:text="${userName}"></code><a class="copyToClipboard" data-tx="t0014:3f7efe41" href="#" id="login_" title="Αντιγραφή στο πρόχειρο."><i class="fa-solid fa-copy"></i></a></th:block>
+			<span data-tx="t0018:ae0111da" th:unless="${userName}"><a th:href="@{/login(location=${currentPage})}">Συνδεθείτε</a> για να δείτε το όνομα χρήστη σας.</span>
+			</dd>
+
+			<dt><b data-tx="t0019:e99dee32">κωδικός πρόσβασης</b></dt>
+			<dd>
+			<th:block th:if="${token}"><code dir="ltr" id="passwd" th:text="${token}"></code><a class="copyToClipboard" data-tx="t0015:3f7efe41" href="#" id="passwd_" title="Αντιγραφή στο πρόχειρο."><i class="fa-solid fa-copy"></i></a></th:block>
+			<span data-tx="t0020:aa45285a" th:unless="${token}">Εμφανίστηκε σε εσάς αμέσως μετά την πρώτη σύνδεση, μπορείτε να δημιουργήσετε ένα νέο <a th:href="@{/settings}">στις ρυθμίσεις</a>.</span>
+			</dd>
+
+			<dt><b data-tx="t0021:c1a59138">Περιγραφή του</b></dt>
+			<dd data-tx="t0022:88251796">PhoneBlock</dd>
+   			</dl>
+   		</li>
+   		<li data-tx="t0008:e822af69">Ενεργοποιήστε την επιλογή "Επαφές" και πατήστε "Αποθήκευση".</li>
+		<li data-tx="t0009:257d1868">Τώρα θα βλέπετε τις κλήσεις με "SPAM: ..." στο βιβλίο επαφών σας και όταν χτυπούν. Μπορείτε έτσι να δείτε αμέσως αν αξίζει να απαντήσετε ή να καλέσετε πίσω.</li>
+   		</ol>
+
+		<p data-tx="t0010:943e8468">Δεν έχετε πλέον τα δεδομένα πρόσβασής σας στο χέρι; Δεν πειράζει, απλά <a th:href="@{/settings}">επαναφέρετε τον κωδικό πρόσβασης</a> στις ρυθμίσεις.</p>
+
+   		<p data-tx="t0012:707461f9">Εάν χρησιμοποιείτε το PhoneBlock μόνο στο iPhone, μπορείτε επίσης να αυξήσετε τον αριθμό των καταχωρήσεων <a th:href="@{/settings}">στις ρυθμίσεις</a>. Εάν υπάρχουν προβλήματα με αυτό, παρακαλούμε ενημερώστε μας (βλ. <a th:href="@{/faq}">FAQ</a>).</p>
+	</div>
+</section>
+
+<div th:replace="~{fragments/page :: footer}"></div>
+</body>
+</html>

@@ -66,6 +66,13 @@
    </url>
 
    <url>
+      <loc>https://phoneblock.net/phoneblock/setup-iphone-carddav</loc>
+      <lastmod>${maven.build.timestamp}</lastmod>
+      <changefreq>monthly</changefreq>
+      <priority>0.3</priority>
+   </url>
+
+   <url>
       <loc>https://phoneblock.net/phoneblock/setup-switchboard</loc>
       <lastmod>${maven.build.timestamp}</lastmod>
       <changefreq>monthly</changefreq>
