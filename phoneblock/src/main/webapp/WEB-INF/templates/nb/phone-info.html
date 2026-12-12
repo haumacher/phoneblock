@@ -159,12 +159,15 @@
 		<p data-tx="t0025:92a688">For å sikre at vurderingen din får umiddelbar innvirkning på blokkeringslisten din, må du <a th:href="@{/login(location=${currentPage})}">logge inn først</a>!</p>
 		
 		<p>
-			<label class="label" data-tx="t0041:10d7cfff">Sikkerhetskode</label>
+			<label class="label" data-tx="t0041:10d7cfff" for="rating-captcha">Sikkerhetskode</label>
 
-			<img alt="Captcha" data-tx="t0043:ccf7588c" th:src="${captchaSrc}"/>
+			<div class="is-flex is-flex-wrap-wrap is-align-items-center mb-2">
+				<img alt="Captcha" class="mr-3" data-tx="t0043:ccf7588c" th:src="${captchaSrc}"/>
+				<th:block th:replace="~{fragments/login-forms :: captchaAudio(audioId='rating-captcha-audio')}"></th:block>
+			</div>
 
 			<div class="control has-icons-left has-icons-right">
-			    <input autocomplete="off" class="input" data-tx="t0044:4be67cdf" name="captcha" placeholder="Tekst i bildet over" type="text"/>
+			    <input autocomplete="off" class="input" data-tx="t0044:7f870e47" id="rating-captcha" name="captcha" placeholder="Koden fra bildet eller talemeldingen" type="text"/>
  
 			    <span class="icon is-small is-left">
 			      <i class="fa-solid fa-key"></i>

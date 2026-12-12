@@ -46,7 +46,7 @@ public class ContentSecurityPolicyFilter implements Filter {
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain) throws IOException, ServletException {
         HttpServletResponse httpResponse = (HttpServletResponse) response;
         if (addWebsiteHeaders((HttpServletRequest) request)) {
-            httpResponse.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' http://fritz.box/favicon.ico https://fritz.box/favicon.ico data: w3.org/svg/2000; font-src 'self'; style-src 'self' '" + INSTALLER_CONSOLE_STYLE + "'; script-src 'self' https://cdn.phoneblock.net; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; connect-src 'self' https://cdn.phoneblock.net;");
+            httpResponse.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' http://fritz.box/favicon.ico https://fritz.box/favicon.ico data: w3.org/svg/2000; font-src 'self'; media-src 'self'; style-src 'self' '" + INSTALLER_CONSOLE_STYLE + "'; script-src 'self' https://cdn.phoneblock.net; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; connect-src 'self' https://cdn.phoneblock.net;");
         }
         chain.doFilter(request, response);
     }

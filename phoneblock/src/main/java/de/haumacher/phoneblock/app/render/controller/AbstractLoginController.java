@@ -1,15 +1,19 @@
 package de.haumacher.phoneblock.app.render.controller;
 
+import java.security.SecureRandom;
 import java.util.Base64;
 
 import org.thymeleaf.context.WebContext;
 
+import de.haumacher.phoneblock.app.CaptchaAudioServlet;
 import de.haumacher.phoneblock.app.EMailVerificationServlet;
 import de.haumacher.phoneblock.app.LoginServlet;
 import de.haumacher.phoneblock.app.oauth.PhoneBlockConfigFactory;
 import de.haumacher.phoneblock.app.render.DefaultController;
 import de.haumacher.phoneblock.captcha.Captcha;
+import de.haumacher.phoneblock.captcha.CaptchaChallenge;
 import de.haumacher.phoneblock.random.SecureRandomService;
+import de.haumacher.phoneblock.shared.Language;
 import jakarta.servlet.http.HttpServletRequest;
 
 public class AbstractLoginController extends DefaultController {
@@ -29,11 +33,18 @@ public class AbstractLoginController extends DefaultController {
 		addCaptcha(ctx, request);
 	}
 	
+	/**
+	 * Starts a new captcha in the request's session: the image and the spoken code
+	 * (#362), both accepted by {@link CaptchaChallenge#consume(jakarta.servlet.http.HttpSession, String)}.
+	 */
 	public static void addCaptcha(WebContext ctx, HttpServletRequest request) {
-		Captcha captcha = new Captcha(SecureRandomService.getInstance().getRnd());
-		request.getSession().setAttribute("captcha", captcha.getText());
+		SecureRandom rnd = SecureRandomService.getInstance().getRnd();
+		Captcha captcha = new Captcha(rnd);
+		Language lang = DefaultController.selectLanguage(request);
+		CaptchaChallenge.create(captcha.getText(), lang.tag, rnd).store(request.getSession());
 		
 		ctx.setVariable("captchaSrc", "data:image/png;base64, " + Base64.getEncoder().encodeToString(captcha.getPng()));
+		ctx.setVariable("captchaAudio", CaptchaAudioServlet.PATH);
 	}
 
 }

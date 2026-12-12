@@ -1,0 +1,18 @@
+{
+  "name": "Tiziana - Smart, Balanced and Credible",
+  "voice_id": "RXoaSpLaWTEckJgPUBG3",
+  "model": "eleven_v4",
+  "language_code": "it",
+  "words": [
+    "zero.",
+    "uno.",
+    "due.",
+    "tre.",
+    "quattro.",
+    "cinque.",
+    "sei.",
+    "sette.",
+    "otto.",
+    "nove."
+  ]
+}

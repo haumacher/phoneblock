@@ -68,6 +68,39 @@ document.addEventListener('DOMContentLoaded', () => {
 	}
 });
 
+/**
+ * The "listen to the code" buttons of the captcha (#362): play the spoken code of
+ * the session's captcha. Pressing again restarts the same recording.
+ */
+document.addEventListener('DOMContentLoaded', () => {
+	document.querySelectorAll('[data-captcha-audio]').forEach(button => {
+		const error = document.getElementById(button.id + '-error');
+		let audio = null;
+		button.addEventListener('click', () => {
+			if (error) {
+				error.hidden = true;
+			}
+			if (audio == null) {
+				audio = new Audio(button.dataset.src);
+				audio.addEventListener('error', () => {
+					audio = null;
+					if (error) {
+						error.hidden = false;
+					}
+				});
+			} else {
+				audio.pause();
+				audio.currentTime = 0;
+			}
+			const playing = audio.play();
+			if (playing) {
+				// A failed load is reported by the error event above.
+				playing.catch(() => {});
+			}
+		});
+	});
+});
+
 function displayNumber(number, link) {
   var location = document.location;
   var contextPath = getContextPath();

@@ -1,0 +1,18 @@
+{
+  "name": "Guillaume - Narrator",
+  "voice_id": "Qrl71rx6Yg8RvyPYRGCQ",
+  "model": "eleven_v4",
+  "language_code": "fr",
+  "words": [
+    "zéro.",
+    "un.",
+    "deux.",
+    "trois.",
+    "quatre.",
+    "cinq.",
+    "six.",
+    "sept.",
+    "huit.",
+    "neuf."
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "James Gao - Calm, Friendly and Warm",
+  "voice_id": "4VZIsMPtgggwNg7OXbPY",
+  "model": "eleven_v4",
+  "language_code": "zh",
+  "words": [
+    "零。",
+    "一。",
+    "二。",
+    "三。",
+    "四。",
+    "五。",
+    "六。",
+    "七。",
+    "八。",
+    "九。"
+  ]
+}

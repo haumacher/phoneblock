@@ -1,0 +1,18 @@
+{
+  "name": "Leonie - Clear and Engaging",
+  "voice_id": "uvysWDLbKpA4XvpD3GI6",
+  "model": "eleven_v4",
+  "language_code": "de",
+  "words": [
+    "null.",
+    "eins.",
+    "zwei.",
+    "drei.",
+    "vier.",
+    "fünf.",
+    "sechs.",
+    "sieben.",
+    "acht.",
+    "neun."
+  ]
+}

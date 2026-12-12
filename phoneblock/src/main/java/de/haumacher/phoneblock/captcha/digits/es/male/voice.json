@@ -1,0 +1,18 @@
+{
+  "name": "David Martin - Confident and Balanced",
+  "voice_id": "Nh2zY9kknu6z4pZy6FhD",
+  "model": "eleven_v4",
+  "language_code": "es",
+  "words": [
+    "cero.",
+    "uno.",
+    "dos.",
+    "tres.",
+    "cuatro.",
+    "cinco.",
+    "seis.",
+    "siete.",
+    "ocho.",
+    "nueve."
+  ]
+}

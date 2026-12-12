@@ -1,0 +1,18 @@
+{
+  "name": "Magdalena - Mighty and Calm Wordsmith",
+  "voice_id": "N0GCuK2B0qwWozQNTS8F",
+  "model": "eleven_v4",
+  "language_code": "pl",
+  "words": [
+    "zero.",
+    "jeden.",
+    "dwa.",
+    "trzy.",
+    "cztery.",
+    "pięć.",
+    "sześć.",
+    "siedem.",
+    "osiem.",
+    "dziewięć."
+  ]
+}

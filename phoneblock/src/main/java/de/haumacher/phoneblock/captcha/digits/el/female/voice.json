@@ -1,0 +1,18 @@
+{
+  "name": "Eleni - Soft, Narrational and Calm",
+  "voice_id": "aTP4J5SJLQl74WTSRXKW",
+  "model": "eleven_v4",
+  "language_code": "el",
+  "words": [
+    "μηδέν.",
+    "ένα.",
+    "δύο.",
+    "τρία.",
+    "τέσσερα.",
+    "πέντε.",
+    "έξι.",
+    "επτά.",
+    "οκτώ.",
+    "εννέα."
+  ]
+}

@@ -4,6 +4,7 @@
 package de.haumacher.phoneblock.app;
 
 import java.io.IOException;
+import java.util.OptionalLong;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,6 +16,7 @@ import org.xbill.DNS.Type;
 
 import de.haumacher.phoneblock.app.render.TemplateRenderer;
 import de.haumacher.phoneblock.app.render.controller.LoginController;
+import de.haumacher.phoneblock.captcha.CaptchaChallenge;
 import de.haumacher.phoneblock.db.DBService;
 import de.haumacher.phoneblock.mail.MailService;
 import de.haumacher.phoneblock.mail.MailServiceStarter;
@@ -68,6 +70,11 @@ public class EMailVerificationServlet extends HttpServlet {
 	
 	
 	private static final Logger LOG = LoggerFactory.getLogger(EMailVerificationServlet.class);
+
+	/**
+	 * Login mails sent per address (#362).
+	 */
+	private final LoginMailLimit _mailLimit = new LoginMailLimit();
 	
 	@Override
 	protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
@@ -95,9 +102,7 @@ public class EMailVerificationServlet extends HttpServlet {
 		}
 
 		HttpSession session = req.getSession();
-		String captchaExpected = (String) session.getAttribute("captcha");
-		session.removeAttribute("captcha");
-		if (!captcha.trim().equals(captchaExpected)) {
+		if (!CaptchaChallenge.consume(session, captcha)) {
 			sendCaptchaFailure(req, resp, I18N.getMessage(req, "error.email.verification.captcha-mismatch"));
 			return;
 		}
@@ -130,6 +135,25 @@ public class EMailVerificationServlet extends HttpServlet {
 		} catch (AddressException ex) {
 			req.removeAttribute("email");
 			sendEmailFailure(req, resp, I18N.getMessage(req, "error.email.verification.invalid", ex.getMessage()));
+			return;
+		}
+
+		// Limit per address, whether it has an account or not (#362).
+		OptionalLong retryAt;
+		try {
+			retryAt = _mailLimit.tryAcquire(email.trim());
+		} catch (AddressException ex) {
+			req.removeAttribute("email");
+			sendEmailFailure(req, resp, I18N.getMessage(req, "error.email.verification.invalid", ex.getMessage()));
+			return;
+		}
+		if (retryAt.isPresent()) {
+			LOG.info("Login mail limit reached, request rejected.");
+			// Not through MessageFormat: apostrophes in translations (e.g. French "d'inscription")
+			// would quote the placeholder away.
+			long minutes = LoginMailLimit.minutesUntil(retryAt.getAsLong(), System.currentTimeMillis());
+			sendEmailFailure(req, resp, I18N.getMessage(req, "error.email.verification.rate-limit")
+				.replace("{0}", Long.toString(minutes)));
 			return;
 		}
     	
