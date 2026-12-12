@@ -18,9 +18,9 @@
 
 		<p data-tx="t0005:1f03ef52">Sur cette page, tu peux voir tous les numéros que tu as exclus du blocage. Un numéro figurant sur ta liste blanche ne sera jamais bloqué, même s'il est signalé comme SPAM dans la base de données de la communauté.</p>
 
-		<div class="notification is-success" th:if="${settingsMessage}">
+		<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage}">
 			<button class="delete" type="button"></button>
-			<span th:text="${settingsMessage}"></span>
+			<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
 		</div>
 	</div>
 

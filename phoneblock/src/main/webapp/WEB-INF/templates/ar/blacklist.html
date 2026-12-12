@@ -18,21 +18,34 @@
 
 		<p data-tx="t0005:7a770612">في هذه الصفحة يمكنك رؤية جميع الأرقام التي قمت بحظرها شخصيًا. سيتم حظر الرقم الموجود في قائمتك السوداء دائمًا على أجهزتك، حتى لو لم يكن لديه تصنيف عالٍ في قاعدة بيانات المجتمع.</p>
 
-		<div class="notification is-success" th:if="${settingsMessage}">
+		<p data-tx="t0035:99432cc1">باستخدام حظر أحرف البدل، يمكنك حظر جميع الأرقام التي تبدأ ببادئة معينة - وفقط على أجهزتك الخاصة، دون تغيير تصنيف المجتمع. إذا التقط أحد أحرف البدل مكالمة، يقوم جهازك بإبلاغ المجتمع بالرقم؛ وكلما كانت البادئة أوسع، انخفض وزن هذه الرسالة.</p>
+
+		<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage}">
 			<button class="delete" type="button"></button>
-			<span th:text="${settingsMessage}"></span>
+			<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
 		</div>
 	</div>
 
 	<div class="content">
-		<p data-tx="t0006:4dc69521" th:if="${blacklist.empty}">لم تقم بحظر أي أرقام بشكل صريح. لحظر رقم ما، ابحث عن الرقم باستخدام حقل البحث أعلاه واكتب تعليقًا سلبيًا، أو قم بإدخال دليل الهاتف للرقم في قائمة الحظر في قائمة الحظر في FRITZ!</p>
+		<p data-tx="t0006:4dc69521" th:if="${blacklist.empty and wildcards.empty}">لم تقم بحظر أي أرقام بشكل صريح. لحظر رقم ما، ابحث عن الرقم باستخدام حقل البحث أعلاه واكتب تعليقًا سلبيًا، أو قم بإدخال دليل الهاتف للرقم في قائمة الحظر في قائمة الحظر في FRITZ!</p>
 
-		<th:block th:unless="${blacklist.empty}">
-			<p data-tx="t0007:7a2801d3">لقد قمت بحظر هذه الأرقام بشكل صريح. يمكنك إلغاء الحظر العرضي هنا:</p>
+		<th:block th:unless="${blacklist.empty and wildcards.empty}">
+			<p data-tx="t0007:35fc0d9e">لقد قمت بحظر هذه الأرقام وحالات الحظر باستخدام أحرف البدل بشكل صريح. يمكنك هنا إلغاء أي حظر تم إدخاله عن طريق الخطأ:</p>
 
 			<form id="bulkDelete" method="post" th:action="@{/update-settings(action='lists')}">
 				<input name="redirect" type="hidden" value="/blacklist"/>
 			</form>
+
+			<div class="field list-entry" th:each="wildcard : ${wildcards}">
+				<label class="checkbox">
+					<input form="bulkDelete" th:name="|wc-${wildcard.phone}|" type="checkbox"/>
+					<strong th:text="|${wildcard.display}*|"></strong>
+					<span class="tag is-light is-warning" data-tx="t0036:bee5b886" title="حظر الأحرف البدلية: يحظر جميع الأرقام التي تبدأ بهذه الأحرف">
+						<span class="icon"><i class="fa-solid fa-asterisk"></i></span>
+						<span data-tx="t0037:ee21126a">حرف البدل</span>
+					</span>
+				</label>
+			</div>
 
 			<div class="field list-entry" th:each="entry : ${blacklist}" th:with="phoneInfo=${#converters.analyze(entry.phone)}">
 				<label class="checkbox">
@@ -96,17 +109,17 @@
 			<input name="redirect" type="hidden" value="/blacklist"/>
 
 			<div class="field">
-				<label class="label" data-tx="t0011:7309300c">رقم المربع</label>
-				<p class="control has-icons-left">
-					<input class="input" data-tx="t0012:4e762f67" name="add-bl" placeholder="رقم الرسائل الاقتحامية الجديدة" type="tel"/>
-					<span class="icon is-small is-left">☎</span>
-				</p>
-				<p class="help" data-tx="t0013:7b65bad4">يمكنك إدخال رقم هاتف واحد أو أكثر من أرقام هواتف الرسائل الاقتحامية (SPAM) هنا، مفصولة بفواصل، بأي صيغة: 07041-123456789، +49171123456789، 0034 123456789. ستتم إضافة الأرقام بعد ذلك إلى قائمة الحظر الشخصية الخاصة بك.</p>
+				<label class="label" data-tx="t0011:c682fa04">حظر الأرقام أو أحرف البدل</label>
+				<div class="control">
+					<textarea class="textarea" data-tx="t0012:c0fde036" name="add-bl" placeholder="على سبيل المثال: 030 1234567 أو +49301234*" rows="3"></textarea>
+				</div>
+				<p class="help" data-tx="t0013:189fa1aa">يمكنك هنا إدخال إدخال واحد أو أكثر، مفصولة بفاصل أسطر أو فاصلة أو فاصلة منقوطة. سيتم إضافة رقم هاتف كامل بأي تنسيق (على سبيل المثال: 030 1234567 أو +49 40 1234567) إلى قائمة الحظر الشخصية الخاصة بك، وسيُحتسب كصوت لصالح المجتمع. أما الإدخال الذي ينتهي بعلامة * (مثل +49301234*) فهو حظر ببطاقة بديلة: فهو يحظر جميع الأرقام التي تبدأ بهذه البداية، على أجهزتك فقط ودون احتسابها كصوت للمجتمع. لا تنسَ علامة *: فبدونها، يُعتبر حتى البداية الطويلة للرقم رقم هاتف.</p>
 			</div>
 
 			<div class="field">
 				<label class="label" data-tx="t0019:b2ec7c34">نوع المكالمة</label>
 				<div th:replace="~{fragments/page :: ratingButtons(name='add-bl-rating', selected='B_MISSED', excludeLegitimate=true)}"></div>
+				<p class="help" data-tx="t0038:559cade">ينطبق نوع المكالمة والتعليق على أرقام الهواتف فقط، ولا ينطبقان على حالات الحظر باستخدام أحرف البدل.</p>
 			</div>
 
 			<div class="field">
@@ -121,58 +134,6 @@
 					<button class="button is-primary" type="submit">
 						<span class="icon"><i class="fa-solid fa-ban"></i></span>
 						<span data-tx="t0017:6464e726">إضافة قفل</span>
-					</button>
-				</p>
-			</div>
-		</form>
-	</div>
-
-	<div class="content">
-		<h2 data-tx="t0034:11a76919">حظر بطاقات البدل</h2>
-
-		<p data-tx="t0035:99432cc1">باستخدام حظر أحرف البدل، يمكنك حظر جميع الأرقام التي تبدأ ببادئة معينة - وفقط على أجهزتك الخاصة، دون تغيير تصنيف المجتمع. إذا التقط أحد أحرف البدل مكالمة، يقوم جهازك بإبلاغ المجتمع بالرقم؛ وكلما كانت البادئة أوسع، انخفض وزن هذه الرسالة.</p>
-
-		<th:block th:unless="${wildcards.empty}">
-			<p data-tx="t0036:363f6171">يمكنك حظر هذه البادئات باستخدام حرف بدل. يمكنك إزالة كتلة هنا:</p>
-
-			<form id="wildcardDelete" method="post" th:action="@{/update-settings(action='lists')}">
-				<input name="redirect" type="hidden" value="/blacklist"/>
-			</form>
-
-			<div class="field list-entry" th:each="wildcard : ${wildcards}">
-				<label class="checkbox">
-					<input form="wildcardDelete" th:name="|wc-${wildcard.phone}|" type="checkbox"/>
-					<strong th:text="|${wildcard.display}*|"></strong>
-				</label>
-			</div>
-
-			<div class="field is-grouped">
-				<p class="control">
-					<button class="button is-danger" form="wildcardDelete" type="submit">
-						<span class="icon"><i class="fa-solid fa-trash"></i></span>
-						<span data-tx="t0037:74d7495f">حذف</span>
-					</button>
-				</p>
-			</div>
-		</th:block>
-
-		<form method="post" th:action="@{/update-settings(action='lists')}">
-			<input name="redirect" type="hidden" value="/blacklist"/>
-
-			<div class="field">
-				<label class="label" data-tx="t0038:1cf90653">إضافة قفل حرفة البدل</label>
-				<p class="control has-icons-left">
-					<input class="input" data-tx="t0039:90bb03f9" name="add-wc" placeholder="z. B. +49301234" type="tel"/>
-					<span class="icon is-small is-left"><i class="fa-solid fa-asterisk"></i></span>
-				</p>
-				<p class="help" data-tx="t0040:32e878da">أدخل بادئة رقم (على سبيل المثال رمز منطقة مع حظر رقم). سيتم حظر جميع الأرقام التي تبدأ بهذه البادئة على أجهزتك.</p>
-			</div>
-
-			<div class="field is-grouped">
-				<p class="control">
-					<button class="button is-primary" type="submit">
-						<span class="icon"><i class="fa-solid fa-asterisk"></i></span>
-						<span data-tx="t0041:86dfe9e9">إضافة حرف البدل</span>
 					</button>
 				</p>
 			</div>

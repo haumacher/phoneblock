@@ -18,9 +18,9 @@
 
 		<p data-tx="t0005:1f03ef52">På denne siden kan du se alle numrene du har ekskludert fra blokkeringen. Et nummer på hvitelisten din vil aldri bli blokkert, selv om det blir rapportert som SPAM i fellesskapsdatabasen.</p>
 
-		<div class="notification is-success" th:if="${settingsMessage}">
+		<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage}">
 			<button class="delete" type="button"></button>
-			<span th:text="${settingsMessage}"></span>
+			<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
 		</div>
 	</div>
 

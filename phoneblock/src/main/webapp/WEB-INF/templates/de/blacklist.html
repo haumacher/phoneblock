@@ -22,25 +22,43 @@
 			wenn sie in der Community-Datenbank noch keine hohe Bewertung hat.
 		</p>
 
-		<div class="notification is-success" th:if="${settingsMessage}">
+		<p data-tx="t0035:99432cc1">
+			Mit einer Wildcard-Sperre blockierst Du alle Nummern, die mit einem bestimmten Präfix
+			beginnen — und das nur auf Deinen eigenen Geräten, ohne die Community-Bewertung zu ändern.
+			Fängt eine Wildcard einen Anruf, meldet Dein Gerät die Nummer an die Community; je breiter
+			der Präfix, desto geringer das Gewicht dieser Meldung.
+		</p>
+
+		<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage}">
 			<button class="delete" type="button"></button>
-			<span th:text="${settingsMessage}"></span>
+			<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
 		</div>
 	</div>
 
 	<div class="content">
-		<p data-tx="t0006:4dc69521" th:if="${blacklist.empty}">
+		<p data-tx="t0006:4dc69521" th:if="${blacklist.empty and wildcards.empty}">
 			Du hast keine Nummern explizit gesperrt. Um eine Nummer zu sperren, suche die Nummer über das Suchfeld oben und
 			schreibe einen negativen Kommentar, oder mach in Deiner FRITZ!Box einen Telefonbucheintrag für die Nummer in der
 			Blocklist.
 		</p>
 
-		<th:block th:unless="${blacklist.empty}">
-			<p data-tx="t0007:7a2801d3">Diese Nummern hast Du explizit gesperrt. Eine versehentlich eingetragene Sperre kannst Du hier aufheben:</p>
+		<th:block th:unless="${blacklist.empty and wildcards.empty}">
+			<p data-tx="t0007:35fc0d9e">Diese Nummern und Wildcard-Sperren hast Du explizit gesperrt. Eine versehentlich eingetragene Sperre kannst Du hier aufheben:</p>
 
 			<form id="bulkDelete" method="post" th:action="@{/update-settings(action='lists')}">
 				<input name="redirect" type="hidden" value="/blacklist"/>
 			</form>
+
+			<div class="field list-entry" th:each="wildcard : ${wildcards}">
+				<label class="checkbox">
+					<input form="bulkDelete" th:name="|wc-${wildcard.phone}|" type="checkbox"/>
+					<strong th:text="|${wildcard.display}*|"></strong>
+					<span class="tag is-light is-warning" data-tx="t0036:bee5b886" title="Wildcard-Sperre: blockiert alle Nummern mit diesem Anfang">
+						<span class="icon"><i class="fa-solid fa-asterisk"></i></span>
+						<span data-tx="t0037:ee21126a">Wildcard</span>
+					</span>
+				</label>
+			</div>
 
 			<div class="field list-entry" th:each="entry : ${blacklist}" th:with="phoneInfo=${#converters.analyze(entry.phone)}">
 				<label class="checkbox">
@@ -104,21 +122,25 @@
 			<input name="redirect" type="hidden" value="/blacklist"/>
 
 			<div class="field">
-				<label class="label" data-tx="t0011:7309300c">Nummer blockieren</label>
-				<p class="control has-icons-left">
-					<input class="input" data-tx="t0012:4e762f67" name="add-bl" placeholder="Neue SPAM-Nummer" type="tel"/>
-					<span class="icon is-small is-left">☎</span>
-				</p>
-				<p class="help" data-tx="t0013:7b65bad4">
-					Du kannst hier eine oder mehrere SPAM-Telefonnummern mit Komma getrennt in beliebigem
-					Format eingeben: 07041-123456789, +49171123456789, 0034 123456789. Die Nummer werden
-					dann zu Deiner persönlichen Blockliste hinzugefügt.
+				<label class="label" data-tx="t0011:c682fa04">Nummern oder Wildcards sperren</label>
+				<div class="control">
+					<textarea class="textarea" data-tx="t0012:c0fde036" name="add-bl" placeholder="z. B. 030 1234567 oder +49301234*" rows="3"></textarea>
+				</div>
+				<p class="help" data-tx="t0013:189fa1aa">
+					Du kannst hier einen oder mehrere Einträge eingeben, getrennt durch Zeilenumbruch, Komma
+					oder Semikolon. Eine vollständige Telefonnummer in beliebigem Format (z. B. 030 1234567
+					oder +49 40 1234567) wird zu Deiner persönlichen Blockliste hinzugefügt und zählt als
+					Stimme für die Community. Ein Eintrag mit * am Ende (z. B. +49301234*) ist eine
+					Wildcard-Sperre: Sie blockiert alle Nummern mit diesem Anfang, nur auf Deinen Geräten
+					und ohne Community-Stimme. Vergiss den * nicht: Ohne * wird auch ein langer
+					Nummernanfang als Telefonnummer gezählt.
 				</p>
 			</div>
 
 			<div class="field">
 				<label class="label" data-tx="t0019:b2ec7c34">Art des Anrufs</label>
 				<div th:replace="~{fragments/page :: ratingButtons(name='add-bl-rating', selected='B_MISSED', excludeLegitimate=true)}"></div>
+				<p class="help" data-tx="t0038:559cade">Art des Anrufs und Kommentar gelten nur für Telefonnummern, nicht für Wildcard-Sperren.</p>
 			</div>
 
 			<div class="field">
@@ -133,66 +155,6 @@
 					<button class="button is-primary" type="submit">
 						<span class="icon"><i class="fa-solid fa-ban"></i></span>
 						<span data-tx="t0017:6464e726">Sperre Hinzufügen</span>
-					</button>
-				</p>
-			</div>
-		</form>
-	</div>
-
-	<div class="content">
-		<h2 data-tx="t0034:11a76919">Wildcard-Sperren</h2>
-
-		<p data-tx="t0035:99432cc1">
-			Mit einer Wildcard-Sperre blockierst Du alle Nummern, die mit einem bestimmten Präfix
-			beginnen — und das nur auf Deinen eigenen Geräten, ohne die Community-Bewertung zu ändern.
-			Fängt eine Wildcard einen Anruf, meldet Dein Gerät die Nummer an die Community; je breiter
-			der Präfix, desto geringer das Gewicht dieser Meldung.
-		</p>
-
-		<th:block th:unless="${wildcards.empty}">
-			<p data-tx="t0036:363f6171">Diese Präfixe blockierst Du per Wildcard. Eine Sperre kannst Du hier wieder aufheben:</p>
-
-			<form id="wildcardDelete" method="post" th:action="@{/update-settings(action='lists')}">
-				<input name="redirect" type="hidden" value="/blacklist"/>
-			</form>
-
-			<div class="field list-entry" th:each="wildcard : ${wildcards}">
-				<label class="checkbox">
-					<input form="wildcardDelete" th:name="|wc-${wildcard.phone}|" type="checkbox"/>
-					<strong th:text="|${wildcard.display}*|"></strong>
-				</label>
-			</div>
-
-			<div class="field is-grouped">
-				<p class="control">
-					<button class="button is-danger" form="wildcardDelete" type="submit">
-						<span class="icon"><i class="fa-solid fa-trash"></i></span>
-						<span data-tx="t0037:74d7495f">Löschen</span>
-					</button>
-				</p>
-			</div>
-		</th:block>
-
-		<form method="post" th:action="@{/update-settings(action='lists')}">
-			<input name="redirect" type="hidden" value="/blacklist"/>
-
-			<div class="field">
-				<label class="label" data-tx="t0038:1cf90653">Wildcard-Sperre hinzufügen</label>
-				<p class="control has-icons-left">
-					<input class="input" data-tx="t0039:90bb03f9" name="add-wc" placeholder="z. B. +49301234" type="tel"/>
-					<span class="icon is-small is-left"><i class="fa-solid fa-asterisk"></i></span>
-				</p>
-				<p class="help" data-tx="t0040:32e878da">
-					Gib einen Nummern-Präfix ein (z. B. eine Vorwahl mit Rufnummernblock). Alle Nummern,
-					die mit diesem Präfix beginnen, werden auf Deinen Geräten blockiert.
-				</p>
-			</div>
-
-			<div class="field is-grouped">
-				<p class="control">
-					<button class="button is-primary" type="submit">
-						<span class="icon"><i class="fa-solid fa-asterisk"></i></span>
-						<span data-tx="t0041:86dfe9e9">Wildcard hinzufügen</span>
 					</button>
 				</p>
 			</div>

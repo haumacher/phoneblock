@@ -18,21 +18,34 @@
 
 		<p data-tx="t0005:7a770612">En esta página puedes ver todos los números que has bloqueado personalmente. Un número de tu lista negra siempre estará bloqueado en tus dispositivos, aunque aún no tenga una valoración alta en la base de datos de la comunidad.</p>
 
-		<div class="notification is-success" th:if="${settingsMessage}">
+		<p data-tx="t0035:99432cc1">Con un bloqueo con comodín, usted bloquea todos los números que empiecen por un prefijo determinado, y sólo en sus propios dispositivos, sin modificar la clasificación de la comunidad. Si un comodín capta una llamada, tu dispositivo informa del número a la comunidad; cuanto más amplio sea el prefijo, menor será el peso de este mensaje.</p>
+
+		<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage}">
 			<button class="delete" type="button"></button>
-			<span th:text="${settingsMessage}"></span>
+			<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
 		</div>
 	</div>
 
 	<div class="content">
-		<p data-tx="t0006:4dc69521" th:if="${blacklist.empty}">No ha bloqueado explícitamente ningún número. ¡Para bloquear un número, búsquelo utilizando el campo de búsqueda de arriba y escriba un comentario negativo, o haga una entrada para el número en la lista de bloqueados de su FRITZ!</p>
+		<p data-tx="t0006:4dc69521" th:if="${blacklist.empty and wildcards.empty}">No ha bloqueado explícitamente ningún número. ¡Para bloquear un número, búsquelo utilizando el campo de búsqueda de arriba y escriba un comentario negativo, o haga una entrada para el número en la lista de bloqueados de su FRITZ!</p>
 
-		<th:block th:unless="${blacklist.empty}">
-			<p data-tx="t0007:7a2801d3">Ha bloqueado explícitamente estos números. Puedes cancelar un bloqueo accidental aquí:</p>
+		<th:block th:unless="${blacklist.empty and wildcards.empty}">
+			<p data-tx="t0007:35fc0d9e">Estos números y bloqueos con comodín los has bloqueado tú expresamente. Si has introducido un bloqueo por error, puedes desactivarlo aquí:</p>
 
 			<form id="bulkDelete" method="post" th:action="@{/update-settings(action='lists')}">
 				<input name="redirect" type="hidden" value="/blacklist"/>
 			</form>
+
+			<div class="field list-entry" th:each="wildcard : ${wildcards}">
+				<label class="checkbox">
+					<input form="bulkDelete" th:name="|wc-${wildcard.phone}|" type="checkbox"/>
+					<strong th:text="|${wildcard.display}*|"></strong>
+					<span class="tag is-light is-warning" data-tx="t0036:bee5b886" title="Bloqueo con comodín: bloquea todos los números que empiecen así">
+						<span class="icon"><i class="fa-solid fa-asterisk"></i></span>
+						<span data-tx="t0037:ee21126a">Comodín</span>
+					</span>
+				</label>
+			</div>
 
 			<div class="field list-entry" th:each="entry : ${blacklist}" th:with="phoneInfo=${#converters.analyze(entry.phone)}">
 				<label class="checkbox">
@@ -96,17 +109,17 @@
 			<input name="redirect" type="hidden" value="/blacklist"/>
 
 			<div class="field">
-				<label class="label" data-tx="t0011:7309300c">Número de bloque</label>
-				<p class="control has-icons-left">
-					<input class="input" data-tx="t0012:4e762f67" name="add-bl" placeholder="Nuevo número SPAM" type="tel"/>
-					<span class="icon is-small is-left">☎</span>
-				</p>
-				<p class="help" data-tx="t0013:7b65bad4">Aquí puede introducir uno o varios números de teléfono de SPAM, separados por comas, en cualquier formato: 07041-123456789, +49171123456789, 0034 123456789. A continuación, los números se añadirán a su lista de bloqueo personal.</p>
+				<label class="label" data-tx="t0011:c682fa04">Bloquear números o comodines</label>
+				<div class="control">
+					<textarea class="textarea" data-tx="t0012:c0fde036" name="add-bl" placeholder="p. ej., 030 1234567 o +49301234*" rows="3"></textarea>
+				</div>
+				<p class="help" data-tx="t0013:189fa1aa">Aquí puedes introducir una o varias entradas, separadas por un salto de línea, una coma o un punto y coma. Un número de teléfono completo en cualquier formato (por ejemplo, 030 1234567 o +49 40 1234567) se añadirá a tu lista de números bloqueados personal y contará como un voto para la comunidad. Una entrada que termine en * (p. ej., +49301234*) es un bloqueo comodín: bloquea todos los números que empiecen así, solo en tus dispositivos y sin contar como voto de la comunidad. No te olvides del *: sin el *, incluso un prefijo largo se contabiliza como número de teléfono.</p>
 			</div>
 
 			<div class="field">
 				<label class="label" data-tx="t0019:b2ec7c34">Tipo de llamada</label>
 				<div th:replace="~{fragments/page :: ratingButtons(name='add-bl-rating', selected='B_MISSED', excludeLegitimate=true)}"></div>
+				<p class="help" data-tx="t0038:559cade">El tipo de llamada y el comentario solo se aplican a los números de teléfono, no a los bloqueos con comodines.</p>
 			</div>
 
 			<div class="field">
@@ -121,58 +134,6 @@
 					<button class="button is-primary" type="submit">
 						<span class="icon"><i class="fa-solid fa-ban"></i></span>
 						<span data-tx="t0017:6464e726">Añadir cerradura</span>
-					</button>
-				</p>
-			</div>
-		</form>
-	</div>
-
-	<div class="content">
-		<h2 data-tx="t0034:11a76919">Prohibiciones comodín</h2>
-
-		<p data-tx="t0035:99432cc1">Con un bloqueo con comodín, usted bloquea todos los números que empiecen por un prefijo determinado, y sólo en sus propios dispositivos, sin modificar la clasificación de la comunidad. Si un comodín capta una llamada, tu dispositivo informa del número a la comunidad; cuanto más amplio sea el prefijo, menor será el peso de este mensaje.</p>
-
-		<th:block th:unless="${wildcards.empty}">
-			<p data-tx="t0036:363f6171">Estos prefijos se bloquean mediante un comodín. Puede eliminar un bloqueo aquí:</p>
-
-			<form id="wildcardDelete" method="post" th:action="@{/update-settings(action='lists')}">
-				<input name="redirect" type="hidden" value="/blacklist"/>
-			</form>
-
-			<div class="field list-entry" th:each="wildcard : ${wildcards}">
-				<label class="checkbox">
-					<input form="wildcardDelete" th:name="|wc-${wildcard.phone}|" type="checkbox"/>
-					<strong th:text="|${wildcard.display}*|"></strong>
-				</label>
-			</div>
-
-			<div class="field is-grouped">
-				<p class="control">
-					<button class="button is-danger" form="wildcardDelete" type="submit">
-						<span class="icon"><i class="fa-solid fa-trash"></i></span>
-						<span data-tx="t0037:74d7495f">Borrar</span>
-					</button>
-				</p>
-			</div>
-		</th:block>
-
-		<form method="post" th:action="@{/update-settings(action='lists')}">
-			<input name="redirect" type="hidden" value="/blacklist"/>
-
-			<div class="field">
-				<label class="label" data-tx="t0038:1cf90653">Añadir bloqueo comodín</label>
-				<p class="control has-icons-left">
-					<input class="input" data-tx="t0039:90bb03f9" name="add-wc" placeholder="z. B. +49301234" type="tel"/>
-					<span class="icon is-small is-left"><i class="fa-solid fa-asterisk"></i></span>
-				</p>
-				<p class="help" data-tx="t0040:32e878da">Introduzca un prefijo de número (por ejemplo, un prefijo con un número bloqueado). Todos los números que empiecen por este prefijo se bloquearán en tus dispositivos.</p>
-			</div>
-
-			<div class="field is-grouped">
-				<p class="control">
-					<button class="button is-primary" type="submit">
-						<span class="icon"><i class="fa-solid fa-asterisk"></i></span>
-						<span data-tx="t0041:86dfe9e9">Añadir comodín</span>
 					</button>
 				</p>
 			</div>

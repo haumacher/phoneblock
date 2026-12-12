@@ -18,9 +18,9 @@
 
 		<p data-tx="t0005:1f03ef52">在此页面上，您可以看到所有已被排除在拦截范围之外的号码。白名单上的号码即使在社区数据库中被报告为垃圾邮件，也不会被阻止。</p>
 
-		<div class="notification is-success" th:if="${settingsMessage}">
+		<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage}">
 			<button class="delete" type="button"></button>
-			<span th:text="${settingsMessage}"></span>
+			<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
 		</div>
 	</div>
 

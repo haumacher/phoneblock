@@ -18,9 +18,9 @@
 
 		<p data-tx="t0005:1f03ef52">في هذه الصفحة يمكنك رؤية جميع الأرقام التي استبعدتها من الحظر. لن يتم حظر أي رقم في قائمتك البيضاء أبدًا، حتى لو تم الإبلاغ عنه كرسالة اقتحامية في قاعدة بيانات المجتمع.</p>
 
-		<div class="notification is-success" th:if="${settingsMessage}">
+		<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage}">
 			<button class="delete" type="button"></button>
-			<span th:text="${settingsMessage}"></span>
+			<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
 		</div>
 	</div>
 
