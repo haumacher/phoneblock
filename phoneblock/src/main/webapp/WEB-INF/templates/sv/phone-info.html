@@ -31,7 +31,7 @@
 	<p data-tx="t0007:46ce228a">Information om samtalsnummer <th:block th:text="${number.dial}"></th:block></p>
   </div>
   <div class="message-body">
-  	<p dir="ltr" lang="de" th:if="${searchResult.aiSummary}" th:text="${searchResult.aiSummary}"></p>
+  	<p th:dir="${currentLang.direction}" th:if="${searchResult.aiSummary}" th:lang="${currentLang.tag}" th:text="${searchResult.aiSummary}"></p>
   	
   	<th:block th:switch="${state}">
   	<p data-tx="t0035:32d87c4b" th:case="'whitelisted'">Telefonnumret finns på den vita listan och kan inte blockeras av PhoneBlock. Om du fortfarande känner dig trakasserad av det här numret, vänligen skapa en privat blockering för det här numret.</p>

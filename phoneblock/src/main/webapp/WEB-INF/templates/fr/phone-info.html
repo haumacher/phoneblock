@@ -31,7 +31,7 @@
 	<p data-tx="t0007:46ce228a">Information sur le numéro d'appel <th:block th:text="${number.dial}"></th:block></p>
   </div>
   <div class="message-body">
-  	<p dir="ltr" lang="de" th:if="${searchResult.aiSummary}" th:text="${searchResult.aiSummary}"></p>
+  	<p th:dir="${currentLang.direction}" th:if="${searchResult.aiSummary}" th:lang="${currentLang.tag}" th:text="${searchResult.aiSummary}"></p>
   	
   	<th:block th:switch="${state}">
   	<p data-tx="t0035:32d87c4b" th:case="'whitelisted'">Le numéro de téléphone figure sur la liste blanche et ne peut pas être bloqué par PhoneBlock. Si tu te sens tout de même harcelé par ce numéro, veuillez mettre en place un blocage privé pour ce numéro.</p>

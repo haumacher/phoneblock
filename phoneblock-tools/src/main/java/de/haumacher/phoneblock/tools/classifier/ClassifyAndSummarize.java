@@ -28,7 +28,9 @@ import de.haumacher.phoneblock.tools.classifier.ClassificationBatchResult.Verdic
  *       fewer than {@code goodThreshold} GOOD comments.</li>
  *   <li>Classifies them in mixed-number batches via Anthropic.</li>
  *   <li>For every phone number touched during classification, runs a summary request
- *       if at least {@code minGoodForSummary} GOOD comments remain.</li>
+ *       if at least {@code minGoodForSummary} GOOD comments remain. The summary is written in
+ *       German ({@code SUMMARY.LANG = 'de'}); phones that already have a German summary are
+ *       skipped.</li>
  * </ol>
  */
 public class ClassifyAndSummarize {
@@ -105,7 +107,7 @@ public class ClassifyAndSummarize {
 						continue;
 					}
 					if (mapper.hasSummary(phone) > 0) {
-						LOG.warn("Skipping {} — already has a SUMMARY row. Delete it to reprocess.", phone);
+						LOG.warn("Skipping {} — already has a German SUMMARY row. Delete it to reprocess.", phone);
 						continue;
 					}
 					List<PendingComment> pending = mapper.pendingForPhone(phone, 200);

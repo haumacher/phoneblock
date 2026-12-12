@@ -281,15 +281,16 @@ public class SearchServlet extends HttpServlet {
 				minVotes = settings.getMinVotes();
 			}
 			
+			Language pageLang = DefaultController.selectLanguage(req);
 			Set<String> langs = new HashSet<>();
-			langs.add(DefaultController.selectLanguage(req).tag);
+			langs.add(pageLang.tag);
 			for (Enumeration<Locale> locales = req.getLocales(); locales.hasMoreElements(); ) {
 				Locale locale = locales.nextElement();
 				Language language = DefaultController.selectLanguage(locale);
 				langs.add(language.tag);
 			}
 			
-			searchResult = analyzeDb(db, session, number, dialPrefix, isSeachHit, langs);
+			searchResult = analyzeDb(db, session, number, dialPrefix, isSeachHit, langs, pageLang);
 		}
 		
 		sendResult(req, resp, searchResult, minVotes);
@@ -299,9 +300,12 @@ public class SearchServlet extends HttpServlet {
 		DB db = DBService.getInstance();
 		try (SqlSession session = db.openSession()) {
 			Set<String> langs;
+			Language lang;
 			if (settings == null) {
-				langs = Collections.singleton(Language.getDefault().tag);
+				lang = Language.getDefault();
+				langs = Collections.singleton(lang.tag);
 			} else {
+				lang = Language.fromTag(settings.getLang());
 				langs = Collections.singleton(settings.getLang());
 				dialPrefix = settings.getDialPrefix();
 			}
@@ -311,11 +315,18 @@ public class SearchServlet extends HttpServlet {
 				return null;
 			}
 
-			return analyzeDb(db, session, number, dialPrefix, true, langs);
+			return analyzeDb(db, session, number, dialPrefix, true, langs, lang);
 		}
 	}
 
-	static SearchResult analyzeDb(DB db, SqlSession session, PhoneNumer number, String dialPrefix, boolean isSeachHit, Set<String> langs) {
+	/**
+	 * Collects the information about a number.
+	 *
+	 * @param langs The language tags of the comments to show.
+	 * @param summaryLang The language of the page or API client: the summary is shown only if it
+	 *        exists in this language, without a fallback to another one (#160).
+	 */
+	static SearchResult analyzeDb(DB db, SqlSession session, PhoneNumer number, String dialPrefix, boolean isSeachHit, Set<String> langs, Language summaryLang) {
 		SpamReports reports = session.getMapper(SpamReports.class);
 		
 		String phoneId = NumberAnalyzer.getPhoneId(number);
@@ -401,7 +412,7 @@ public class SearchServlet extends HttpServlet {
 		}
 		
 		searches = db.getNumberActivity(reports, phoneId, 7).stream().map(DBDayActivity::getSearches).collect(Collectors.toList());
-		aiSummary = reports.getSummary(phoneId);
+		aiSummary = reports.getSummary(phoneId, summaryLang);
 
 		// Navigate only between numbers that still display at least one vote;
 		// decayed numbers whose evidence has faded to a rounded 0 are skipped (#300).
