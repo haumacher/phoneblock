@@ -82,6 +82,7 @@
   "status.thresholds.saved": "Zapisano.",
   "status.thresholds.invalid": "Nieprawidłowa wartość.",
   "status.system.title": "System",
+  "status.system.device_id": "Identyfikator urządzenia: {id}",
   "status.system.heap": "Wolna pamięć: {free} (minimum: {min}, największy blok: {largest})",
   "status.system.fs": "Partcja danych: {free} wolnego miejsca z {total} ({used} zajętego)",
   "status.system.temp": "Temperatura układu scalonego: {temp} °C",
@@ -523,5 +524,13 @@
   "status.rec.delete": "Usuń nagranie",
   "status.rec.delete.confirm": "Czy chcesz usunąć to nagranie? Połączenie pozostanie na liście.",
   "status.rec.failed": "Nie udało się załadować nagrania.",
-  "status.system.device_id": "Identyfikator urządzenia: {id}"
+  "status.system.display.dim": "Wyłącz wyświetlacz po",
+  "status.system.display.dim.30": "30 sekund",
+  "status.system.display.dim.60": "60 sekund (domyślnie)",
+  "status.system.display.dim.120": "2 minuty",
+  "status.system.display.dim.300": "5 minut",
+  "status.system.display.dim.always": "Nigdy (zawsze włączone)",
+  "status.system.display.dim.hint": "Przez tyle czasu wyświetlacz pozostaje podświetlony po uruchomieniu urządzenia, odebraniu połączenia lub naciśnięciu przycisku.",
+  "status.system.display.wake": "Włącz wyświetlacz",
+  "status.system.display.dim.hint.buttons": "Za pomocą przycisków na urządzeniu możesz je ponownie włączyć i przeglądać ostatnie połączenia."
 }

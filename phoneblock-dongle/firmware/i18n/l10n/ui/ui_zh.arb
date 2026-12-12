@@ -82,6 +82,7 @@
   "status.thresholds.saved": "已保存。",
   "status.thresholds.invalid": "值无效。",
   "status.system.title": "系统",
+  "status.system.device_id": "设备 ID：{id}",
   "status.system.heap": "可用内存：{free}（最小值：{min}，最大块：{largest}）",
   "status.system.fs": "数据分区：{free} 可用空间为 {total}（{used} 已占用）",
   "status.system.temp": "芯片温度：{temp} °C",
@@ -523,5 +524,13 @@
   "status.rec.delete": "删除录音",
   "status.rec.delete.confirm": "要删除这条录音吗？该通话仍会保留在列表中。",
   "status.rec.failed": "无法加载该照片。",
-  "status.system.device_id": "设备 ID：{id}"
+  "status.system.display.dim": "屏幕将在",
+  "status.system.display.dim.30": "30 秒",
+  "status.system.display.dim.60": "60 秒（默认）",
+  "status.system.display.dim.120": "2分钟",
+  "status.system.display.dim.300": "5分钟",
+  "status.system.display.dim.always": "从不（始终开启）",
+  "status.system.display.dim.hint": "启动后、接听电话或按下按键后，显示屏会保持亮起状态。",
+  "status.system.display.wake": "打开显示屏",
+  "status.system.display.dim.hint.buttons": "使用设备上的按键，你可以重新开启设备并浏览最近的通话记录。"
 }

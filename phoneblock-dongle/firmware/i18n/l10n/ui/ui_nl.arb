@@ -82,6 +82,7 @@
   "status.thresholds.saved": "Opgeslagen.",
   "status.thresholds.invalid": "Ongeldige waarde.",
   "status.system.title": "Systeem",
+  "status.system.device_id": "Apparaat-ID: {id}",
   "status.system.heap": "Beschikbare opslagruimte: {free} (minimum: {min}, grootste blok: {largest})",
   "status.system.fs": "Gegevenspartitie: {free} vrij van {total} ({used} in gebruik)",
   "status.system.temp": "Chiptemperatuur: {temp} °C",
@@ -523,5 +524,13 @@
   "status.rec.delete": "Opname verwijderen",
   "status.rec.delete.confirm": "Deze opname verwijderen? Het gesprek blijft in de lijst staan.",
   "status.rec.failed": "Het bestand kon niet worden geladen.",
-  "status.system.device_id": "Apparaat-ID: {id}"
+  "status.system.display.dim": "Scherm uitschakelen na",
+  "status.system.display.dim.30": "30 seconden",
+  "status.system.display.dim.60": "60 seconden (standaard)",
+  "status.system.display.dim.120": "2 minuten",
+  "status.system.display.dim.300": "5 minuten",
+  "status.system.display.dim.always": "Nooit (altijd aan)",
+  "status.system.display.dim.hint": "Dit is hoe lang het scherm blijft branden na het opstarten, een inkomend gesprek of het indrukken van een toets.",
+  "status.system.display.wake": "Scherm inschakelen",
+  "status.system.display.dim.hint.buttons": "Met de knoppen op het apparaat kun je het weer inschakelen en door de laatste oproepen bladeren."
 }

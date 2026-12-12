@@ -82,6 +82,7 @@
   "status.thresholds.saved": "Saved.",
   "status.thresholds.invalid": "Invalid value.",
   "status.system.title": "System",
+  "status.system.device_id": "Device ID: {id}",
   "status.system.heap": "Free memory: {free} (minimum: {min}, largest block: {largest})",
   "status.system.fs": "Data partition: {free} free of {total} ({used} used)",
   "status.system.temp": "Chip temperature: {temp} °C",
@@ -523,5 +524,13 @@
   "status.rec.delete": "Delete Recording",
   "status.rec.delete.confirm": "Delete this recording? The call will remain in the list.",
   "status.rec.failed": "The recording could not be loaded.",
-  "status.system.device_id": "Device ID: {id}"
+  "status.system.display.dim": "Turn off display after",
+  "status.system.display.dim.30": "30 seconds",
+  "status.system.display.dim.60": "60 seconds (default)",
+  "status.system.display.dim.120": "2 minutes",
+  "status.system.display.dim.300": "5 minutes",
+  "status.system.display.dim.always": "Never (always on)",
+  "status.system.display.dim.hint": "This is how long the display stays on after booting, receiving a call, or pressing a button.",
+  "status.system.display.wake": "Turn on the display",
+  "status.system.display.dim.hint.buttons": "Use the buttons on the device to turn it back on and scroll through your recent calls."
 }
