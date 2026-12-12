@@ -341,7 +341,7 @@ public class SettingsServlet extends HttpServlet {
 			String phone = NumberAnalyzer.toId(rawPhone);
 			if (phone == null) {
 				// Safety: DB content may be inconsistent.
-				blocklist.removePersonalization(owner, rawPhone);
+				blocklist.removePersonalization(owner, rawPhone, System.currentTimeMillis());
 			} else {
 				removeWithEvidence(db, blocklist, spamReports, owner, phone, dialPrefix);
 			}
@@ -405,7 +405,7 @@ public class SettingsServlet extends HttpServlet {
 	 */
 	private static void updateOrCreateComment(SpamReports spamReports, Users users, long userId, String phoneId,
 			String comment, Rating defaultRating) {
-		int updated = spamReports.updateUserComment(userId, phoneId, comment);
+		int updated = spamReports.updateUserComment(userId, phoneId, comment, System.currentTimeMillis());
 		if (updated == 0) {
 			DBUserSettings settings = users.getSettingsById(userId);
 			spamReports.addComment(java.util.UUID.randomUUID().toString(), phoneId, defaultRating, comment,

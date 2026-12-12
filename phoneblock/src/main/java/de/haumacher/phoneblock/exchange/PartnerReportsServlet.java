@@ -4,7 +4,7 @@
 package de.haumacher.phoneblock.exchange;
 
 import java.io.IOException;
-import java.util.List;
+import java.io.PrintWriter;
 
 import javax.naming.Context;
 import javax.naming.InitialContext;
@@ -18,7 +18,7 @@ import de.haumacher.msgbuf.json.JsonWriter;
 import de.haumacher.msgbuf.server.io.WriterAdapter;
 import de.haumacher.phoneblock.app.LoginFilter;
 import de.haumacher.phoneblock.db.DBService;
-import de.haumacher.phoneblock.db.ExternalReports;
+import de.haumacher.phoneblock.db.FeedReports;
 import de.haumacher.phoneblock.db.settings.AuthToken;
 import de.haumacher.phoneblock.util.ServletUtil;
 import jakarta.servlet.ServletException;
@@ -28,7 +28,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * Partner report exchange feed: <code>GET /api/partner/reports?from=&lt;ms&gt;&amp;to=&lt;ms&gt;</code>.
+ * Partner report exchange feed:
+ * <code>GET /api/partner/reports?from=&lt;ms&gt;&amp;to=&lt;ms&gt;[&amp;includeDeleted=true]</code>.
+ *
+ * <p>
+ * The active reports of a response are marked as delivered once the response was written
+ * completely, so that a later removal of the block is reported as deletion (#863).
+ * </p>
  *
  * <p>
  * Delivers the spam reports of PhoneBlock users (never imported data) in the shape of the partner's
@@ -101,19 +107,36 @@ public class PartnerReportsServlet extends HttpServlet {
 			return;
 		}
 
+		boolean includeDeleted = Boolean.parseBoolean(req.getParameter("includeDeleted"));
+
 		PartnerExport.Window window = PartnerExport.window(from, to, System.currentTimeMillis());
-		List<PartnerReport> reports;
+		PartnerExport.Export export;
 		try (SqlSession session = DBService.getInstance().openSession()) {
-			reports = PartnerExport.export(session.getMapper(ExternalReports.class), _secret, window);
+			export = PartnerExport.export(session.getMapper(FeedReports.class), _secret, window, includeDeleted);
 		}
-		LOG.info("Partner feed for token {}: {} reports in [{}, {}).", auth.getId(), reports.size(),
-			window.from(), window.to());
+		LOG.info("Partner feed for token {}: {} entries ({} reports) in [{}, {}), includeDeleted={}.", auth.getId(),
+			export.reports().size(), export.delivered().size(), window.from(), window.to(), includeDeleted);
 
 		resp.setStatus(HttpServletResponse.SC_OK);
 		resp.setContentType("application/json");
 		resp.setCharacterEncoding("UTF-8");
-		try (JsonWriter json = new JsonWriter(new WriterAdapter(resp.getWriter()))) {
-			PartnerReport.writeFeed(json, reports);
+		PrintWriter writer = resp.getWriter();
+		JsonWriter json = new JsonWriter(new WriterAdapter(writer));
+		PartnerReport.writeFeed(json, export.reports());
+		json.flush();
+		resp.flushBuffer();
+		if (writer.checkError()) {
+			// The servlet writer swallows I/O errors, e.g. a client that is gone. The reports of this
+			// response stay undelivered.
+			LOG.warn("Partner feed for token {} could not be written completely.", auth.getId());
+			return;
+		}
+
+		if (!export.delivered().isEmpty()) {
+			try (SqlSession session = DBService.getInstance().openSession()) {
+				export.markDelivered(session.getMapper(FeedReports.class));
+				session.commit();
+			}
 		}
 	}
 

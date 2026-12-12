@@ -642,7 +642,7 @@ Configuration for the FTC (Federal Trade Commission) Do Not Call complaint data 
 **System Property Prefixes:** `exchange.`, `nize.`
 **Source:** `PartnerReportsServlet.java`, `NizeImportService.java`
 
-Mutual exchange of spam reports with a partner service (design: `docs/plans/2026-11-23-partner-report-exchange-design.md`). PhoneBlock offers the reports of its own users at `GET /api/partner/reports?from=<ms>&to=<ms>` and imports the partner Nize's feed once a day. Both directions carry only reports made directly by users, never imported data, so no report is echoed back.
+Mutual exchange of spam reports with a partner service (design: `docs/plans/2026-11-23-partner-report-exchange-design.md`). PhoneBlock offers the reports of its own users at `GET /api/partner/reports?from=<ms>&to=<ms>[&includeDeleted=true]` and imports the partner Nize's feed once a day. Both directions carry only reports made directly by users, never imported data, so no report is echoed back.
 
 ### Properties
 
@@ -678,9 +678,10 @@ Mutual exchange of spam reports with a partner service (design: `docs/plans/2026
 **Note:**
 - The partner's access to `/api/partner/reports` is an API token with the partner capability. It cannot be created through the settings UI: create an ordinary API token for the partner's account in the settings, then grant the capability by a DB update, e.g. `UPDATE TOKENS SET ACCESS_PARTNER = true WHERE LABEL = '<chosen label>' AND USERID = (SELECT ID FROM USERS WHERE LOGIN = '<partner login>');`.
 - Export source: the blocked personal block-list entries of PhoneBlock users (no wildcards), windowed on their creation time, for numbers with at least 2 votes.
-- Corroboration filter of the export: a user's report is only included if its number has at least 2 community votes (`NUMBERS.VOTES`, all sources including imports; constant `PartnerExport.MIN_VOTES`, not configurable), so that single test blocks (e.g. a user blocking the own number) never leave PhoneBlock — an exported report cannot be withdrawn. The filter is evaluated when the feed is requested; a report whose number has fewer than 2 votes at that time is simply not delivered.
+- Corroboration filter of the export: a user's report is only included if its number has at least 2 community votes (`NUMBERS.VOTES`, all sources including imports; constant `PartnerExport.MIN_VOTES`, not configurable), so that single test blocks (e.g. a user blocking the own number) never leave PhoneBlock. The filter is evaluated when the feed is requested; a report whose number has fewer than 2 votes at that time is simply not delivered.
 - The import fetches one full UTC day at a time, starting with the first day not yet imported (property `nize.sync.next_day`, first run: yesterday), at most 10 days back (the partner's history limit). A day whose fetch fails (non-200 status, or an `"error"` field in the response) is logged at WARN and retried with the next run.
-- Only spam reports are counted (score 1-2, or no score and a spam category); trustworthy and unrated reports are skipped and not stored. A counted report is recorded in `EXTERNAL_REPORTS` (deduplicated by the partner's id) and counts as one vote; it creates a `COMMENTS` row with `SERVICE = 'nize'` only when it has a text.
+- Only spam reports are counted (score 1-2, or no score and a spam category); trustworthy and unrated reports are skipped and not stored. A counted report is recorded in `EXTERNAL_REPORTS` (by the partner's id) and counts as one vote; it creates a `COMMENTS` row with `SERVICE = 'nize'` only when it has a text.
+- Deleted and edited reports (#863): the export keeps its own ledger `FEED_REPORTS`; a removed block whose report was delivered is offered as deletion (`includeDeleted=true`), an edit comes again with the same `id`. The import requests the partner's feed with `includeDeleted=true`, takes back deleted reports and replaces edited ones (known `id`, newer `created`).
 
 ---
 

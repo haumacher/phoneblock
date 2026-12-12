@@ -177,7 +177,7 @@ public class AddressResource extends Resource {
 						long now = System.currentTimeMillis();
 
 						// Replace an allow-list entry for the number.
-						blockList.removePersonalization(currentUser, phoneId);
+						blockList.removePersonalization(currentUser, phoneId, now);
 						if (blockList.addPersonalization(currentUser, phoneId, sha1, now) == 0) {
 							// A concurrent request blocked the number after it was read above
 							// (#520) and has already counted this user's vote.

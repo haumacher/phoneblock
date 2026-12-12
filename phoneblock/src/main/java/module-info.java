@@ -24,6 +24,9 @@ module de.haumacher.phoneblock {
 	exports de.haumacher.phoneblock.db to org.mybatis;
 	exports de.haumacher.phoneblock.db.settings to org.mybatis;
 	exports de.haumacher.phoneblock.diag to org.mybatis;
+	// Mapper default methods (e.g. the partner export ledger hooks in BlockList, #863) are invoked by
+	// MyBatis through a private method-handle lookup, which needs deep reflective access.
+	opens de.haumacher.phoneblock.db to org.mybatis;
 	
 	requires transitive de.haumacher.phoneblock.shared;
 	requires transitive de.haumacher.phoneblock.ab;

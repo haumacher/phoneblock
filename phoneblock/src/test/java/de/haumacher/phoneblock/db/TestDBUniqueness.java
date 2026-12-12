@@ -189,7 +189,7 @@ public class TestDBUniqueness {
 		// An allow-listed number gets no evidence and stays allowed.
 		try (SqlSession session = _db.openSession()) {
 			BlockList blocklist = session.getMapper(BlockList.class);
-			blocklist.removePersonalization(userId, phone);
+			blocklist.removePersonalization(userId, phone, 3000);
 			assertEquals(1, blocklist.addExclude(userId, phone, sha1, 3000));
 			assertEquals(0.0, _db.cappedCallSpamContribution(blocklist, userId, phone, sha1, 4000));
 			session.commit();
