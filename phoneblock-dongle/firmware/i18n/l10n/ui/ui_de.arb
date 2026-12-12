@@ -172,7 +172,7 @@
   },
   "status.counters.reset": "Alle Zähler zurücksetzen",
   "@status.counters.reset": {
-    "description": "Dongle web UI: button below the call counters that sets them back to zero",
+    "description": "Dongle web UI: button in the settings section of the call list that sets the call counters back to zero",
     "x-translated": "6871ea60"
   },
   "status.info": "Firmware {fw} · IP {ip} · Uptime {uptime} · API-Latenz {api}",
@@ -282,10 +282,15 @@
     "description": "Dongle web UI: status.calls.log_known",
     "x-translated": "680ba0d2"
   },
-  "status.calls.log_known.help": "Wenn deaktiviert, erscheinen Anrufe von Nummern aus dem Telefonbuch und interne Codes (**, *…) nicht in der Liste — die Zähler oben werden trotzdem aktualisiert.",
+  "status.calls.log_known.help": "Wenn deaktiviert, erscheinen Anrufe von Nummern aus dem Telefonbuch und interne Codes (**, *…) nicht in der Liste — die Zähler werden trotzdem aktualisiert.",
   "@status.calls.log_known.help": {
     "description": "Dongle web UI: status.calls.log_known.help",
-    "x-translated": "a098997d"
+    "x-translated": "2bd1e1fa"
+  },
+  "status.calls.settings": "Anrufliste und Zähler",
+  "@status.calls.settings": {
+    "description": "Dongle web UI: title of the collapsible settings section with the call-list logging switch and the counter reset",
+    "x-translated": "b69c9cc8"
   },
   "status.calls.verdict.spam": "SPAM ({direct} direkt, {range} Range)",
   "@status.calls.verdict.spam": {
@@ -2397,6 +2402,11 @@
   "@back.status": {
     "description": "Dongle web UI: back.status",
     "x-translated": "181f9ca0"
+  },
+  "nav.settings": "Einstellungen",
+  "@nav.settings": {
+    "description": "Dongle web UI: header link from the start page to the settings page",
+    "x-translated": "16468527"
   },
   "back.sip": "← zurück zur Auswahl",
   "@back.sip": {
