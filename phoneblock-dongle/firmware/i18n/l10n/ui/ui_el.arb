@@ -90,6 +90,12 @@
   "status.system.wifi.ok": "επαρκής",
   "status.system.wifi.weak": "αδύναμος",
   "status.system.wifi_tx": "Ισχύς εκπομπής: {tx} dBm",
+  "status.system.wifi_power": "Μέγιστη ισχύς εκπομπής Wi-Fi (dBm)",
+  "status.system.wifi_power.hint": "Μεταξύ 8 και 20 dBm. Εφαρμόζεται αμέσως και διατηρείται μετά την επανεκκίνηση.",
+  "status.system.wifi_power.save": "Εφαρμογή ισχύος εκπομπής",
+  "status.system.wifi_power.saved": "Η ισχύς εκπομπής αποθηκεύτηκε και εφαρμόστηκε.",
+  "status.system.wifi_power.invalid": "Παρακαλώ εισάγετε μια ακέραια τιμή από 8 έως 20 dBm.",
+  "status.system.wifi_power.failed": "Η ισχύς εκπομπής δεν εφαρμόστηκε: {reason}",
   "status.system.wifi_link": "Wi-Fi «{ssid}» μέσω του σημείου πρόσβασης {bssid}, κανάλι {channel}, συνδεδεμένο από {since}",
   "status.system.wifi_drops": "{drops} Διακοπές σύνδεσης από την έναρξη",
   "status.system.wifi.weak_hint": "Αδύναμο σήμα Wi-Fi: Τοποθετήστε το dongle πιο κοντά στο Fritz!Box ή σε έναν επαναλήπτη. Σε δίκτυο Mesh, η επισκόπηση δικτύου Mesh του Fritz!Box δείχνει σε ποιο box είναι συνδεδεμένο.",
@@ -517,10 +523,5 @@
   "status.rec.delete": "Διαγραφή εγγραφής",
   "status.rec.delete.confirm": "Να διαγραφεί αυτή η εγγραφή; Η κλήση θα παραμείνει στη λίστα.",
   "status.rec.failed": "Δεν ήταν δυνατή η φόρτωση της εικόνας.",
-  "status.system.wifi_power": "Μέγιστη ισχύς εκπομπής Wi-Fi (dBm)",
-  "status.system.wifi_power.hint": "Μεταξύ 8 και 20 dBm. Εφαρμόζεται αμέσως και διατηρείται μετά την επανεκκίνηση.",
-  "status.system.wifi_power.save": "Εφαρμογή ισχύος εκπομπής",
-  "status.system.wifi_power.saved": "Η ισχύς εκπομπής αποθηκεύτηκε και εφαρμόστηκε.",
-  "status.system.wifi_power.invalid": "Παρακαλώ εισάγετε μια ακέραια τιμή από 8 έως 20 dBm.",
-  "status.system.wifi_power.failed": "Η ισχύς εκπομπής δεν εφαρμόστηκε: {reason}"
+  "status.system.device_id": "Αναγνωριστικό συσκευής: {id}"
 }

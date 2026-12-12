@@ -90,6 +90,12 @@
   "status.system.wifi.ok": "كافية",
   "status.system.wifi.weak": "ضعيف",
   "status.system.wifi_tx": "قدرة الإرسال: {tx} ديسيبل ميليوات",
+  "status.system.wifi_power": "القدرة القصوى لإرسال إشارة الواي فاي (ديسيبل ميلي)",
+  "status.system.wifi_power.hint": "بين 8 و20 ديسيبل ميليوات. يتم تطبيق الإعدادات على الفور وتبقى سارية بعد إعادة التشغيل.",
+  "status.system.wifi_power.save": "تطبيق قوة الإرسال",
+  "status.system.wifi_power.saved": "تم حفظ قوة الإرسال وتطبيقها.",
+  "status.system.wifi_power.invalid": "يرجى إدخال قيمة عددية تتراوح بين 8 و20 ديسيبل ميليوات.",
+  "status.system.wifi_power.failed": "لم يتم تطبيق قوة الإرسال: {reason}",
   "status.system.wifi_link": "شبكة WLAN «{ssid}» عبر نقطة الوصول {bssid}، القناة {channel}، متصل منذ {since}",
   "status.system.wifi_drops": "{drops} حالات انقطاع الاتصال منذ بدء التشغيل",
   "status.system.wifi.weak_hint": "إشارة واي فاي ضعيفة: قم بتقريب الدونجل من جهاز Fritz!Box أو من مكرر الإشارة. في شبكة Mesh، تُظهر نظرة عامة على شبكة Fritz!Box الجهاز الذي تم تسجيله عليه.",
@@ -517,10 +523,5 @@
   "status.rec.delete": "حذف التسجيل",
   "status.rec.delete.confirm": "هل تريد حذف هذا التسجيل؟ ستبقى المكالمة في القائمة.",
   "status.rec.failed": "تعذر تحميل المقطع الصوتي.",
-  "status.system.wifi_power": "القدرة القصوى لإرسال إشارة الواي فاي (ديسيبل ميلي)",
-  "status.system.wifi_power.hint": "بين 8 و20 ديسيبل ميليوات. يتم تطبيق الإعدادات على الفور وتبقى سارية بعد إعادة التشغيل.",
-  "status.system.wifi_power.save": "تطبيق قوة الإرسال",
-  "status.system.wifi_power.saved": "تم حفظ قوة الإرسال وتطبيقها.",
-  "status.system.wifi_power.invalid": "يرجى إدخال قيمة عددية تتراوح بين 8 و20 ديسيبل ميليوات.",
-  "status.system.wifi_power.failed": "لم يتم تطبيق قوة الإرسال: {reason}"
+  "status.system.device_id": "معرف الجهاز: {id}"
 }

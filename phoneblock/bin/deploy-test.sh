@@ -13,10 +13,7 @@ set -e
 
 cd "$(dirname "$0")/../.."
 
-(
-    cd phoneblock_answerbot_ui/
-    flutter build web --base-href /ab/
-)
+phoneblock/bin/build-answerbot-ui.sh
 
 mvn -B clean install
 

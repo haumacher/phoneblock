@@ -2,7 +2,7 @@
 	"openapi": "3.0.3",
 	"info": {
 		"title": "PhoneBlock Admin API",
-		"description": "Internal admin/agent API for PhoneBlock, served under /admin/. It exposes diagnostics (/admin/diag): discover error signatures across sources, author and promote detection rules, grow the anonymizer (scrub rules), and audit the help-mail flow. Distinct from the public PhoneBlock API (/api/phoneblock.json). Every data endpoint requires a bearer token with the diagnostics capability; the few elevated transitions additionally require the admin capability (noted per operation). Mint such a token by flipping ACCESS_DIAGNOSTICS / ACCESS_ADMIN on an ordinary API key directly in the database.",
+		"description": "Internal admin/agent API for PhoneBlock, served under /admin/. It exposes diagnostics (/admin/diag): discover error signatures across sources, author and promote detection rules, grow the anonymizer (scrub rules), audit the help-mail flow, and fetch the core dumps crashed dongles uploaded. Distinct from the public PhoneBlock API (/api/phoneblock.json). Every data endpoint requires a bearer token with the diagnostics capability; the few elevated transitions additionally require the admin capability (noted per operation). Mint such a token by flipping ACCESS_DIAGNOSTICS / ACCESS_ADMIN on an ordinary API key directly in the database.",
 		"version": "v1"
 	},
 	"servers": [
@@ -261,6 +261,40 @@
 				}
 			}
 		},
+		"/admin/diag/coredumps": {
+			"get": {
+				"tags": ["read"],
+				"summary": "List the core dumps uploaded by dongles.",
+				"description": "Dongles upload the raw ESP-IDF core dump to /api/dongle/coredump on the boot after a panic. Newest first. 503 when core dump storage (JNDI coredump/dir) is not configured.",
+				"parameters": [
+					{ "name": "fw", "in": "query", "schema": { "type": "string" }, "description": "Restrict to one firmware version, e.g. 2.0.2." },
+					{ "name": "user", "in": "query", "schema": { "type": "string" }, "description": "Restrict to one uploading user (login name)." },
+					{ "name": "since", "in": "query", "schema": { "type": "integer", "format": "int64" }, "description": "Only dumps uploaded at or after this Unix-millis timestamp." },
+					{ "name": "limit", "in": "query", "schema": { "type": "integer", "default": 100 } }
+				],
+				"responses": {
+					"200": { "description": "The stored dumps.", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Coredump" } } } } },
+					"503": { "description": "Core dump storage not configured." }
+				}
+			}
+		},
+		"/admin/diag/coredumps/{fw}/{name}": {
+			"get": {
+				"tags": ["admin"],
+				"summary": "Download one raw core dump (admin).",
+				"description": "The verbatim flash image (24-byte ESP core dump header followed by the ELF). Requires the admin capability: a dump is an unscrubbed RAM image and may contain the device's credentials. Decode against the exact-version phoneblock_dongle.elf from the CDN.",
+				"parameters": [
+					{ "name": "fw", "in": "path", "required": true, "schema": { "type": "string" }, "description": "The firmware version (Coredump.fw)." },
+					{ "name": "name", "in": "path", "required": true, "schema": { "type": "string" }, "description": "The file name (Coredump.name)." }
+				],
+				"responses": {
+					"200": { "description": "The dump.", "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } } },
+					"403": { "description": "Missing the admin capability." },
+					"404": { "description": "No such core dump." },
+					"503": { "description": "Core dump storage not configured." }
+				}
+			}
+		},
 		"/admin/diag/killswitch": {
 			"post": {
 				"tags": ["admin"],
@@ -284,6 +318,17 @@
 			}
 		},
 		"schemas": {
+			"Coredump": {
+				"type": "object",
+				"properties": {
+					"id": { "type": "string", "description": "<fw>/<name>, the path to download it from /admin/diag/coredumps/." },
+					"fw": { "type": "string", "description": "Firmware version the dongle reported on upload." },
+					"name": { "type": "string", "description": "File name: <user>-<yyyyMMdd-HHmmss>.coredump (UTC)." },
+					"user": { "type": "string", "description": "The uploading user (login name)." },
+					"created": { "type": "integer", "format": "int64", "description": "Upload time, Unix millis." },
+					"size": { "type": "integer", "format": "int64", "description": "Size in bytes." }
+				}
+			},
 			"Signature": {
 				"type": "object",
 				"properties": {

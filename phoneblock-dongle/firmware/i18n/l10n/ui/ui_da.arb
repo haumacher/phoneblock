@@ -90,6 +90,12 @@
   "status.system.wifi.ok": "tilstrækkeligt",
   "status.system.wifi.weak": "svag",
   "status.system.wifi_tx": "Sendeeffekt: {tx} dBm",
+  "status.system.wifi_power": "Maksimal WiFi-sendeeffekt (dBm)",
+  "status.system.wifi_power.hint": "Mellem 8 og 20 dBm. Indstillingen træder i kraft med det samme og bevares efter en genstart.",
+  "status.system.wifi_power.save": "Overtag sendestyrke",
+  "status.system.wifi_power.saved": "Sendeeffekten er gemt og anvendt.",
+  "status.system.wifi_power.invalid": "Indtast venligst et heltal mellem 8 og 20 dBm.",
+  "status.system.wifi_power.failed": "Sendeeffekten blev ikke anvendt: {reason}",
   "status.system.wifi_link": "Wi-Fi „{ssid}“ via adgangspunkt {bssid}, kanal {channel}, forbundet siden {since}",
   "status.system.wifi_drops": "{drops} Afbrudte forbindelser siden opstart",
   "status.system.wifi.weak_hint": "Svagt WiFi-signal: Placer donglen tættere på Fritz!Boxen eller en repeater. I Mesh-netværket viser Fritz!Boxens Mesh-oversigt, hvilken boks den er tilkoblet til.",
@@ -517,10 +523,5 @@
   "status.rec.delete": "Slet optagelse",
   "status.rec.delete.confirm": "Skal denne optagelse slettes? Opkaldet forbliver på listen.",
   "status.rec.failed": "Optagelsen kunne ikke indlæses.",
-  "status.system.wifi_power": "Maksimal WiFi-sendeeffekt (dBm)",
-  "status.system.wifi_power.hint": "Mellem 8 og 20 dBm. Indstillingen træder i kraft med det samme og bevares efter en genstart.",
-  "status.system.wifi_power.save": "Overtag sendestyrke",
-  "status.system.wifi_power.saved": "Sendeeffekten er gemt og anvendt.",
-  "status.system.wifi_power.invalid": "Indtast venligst et heltal mellem 8 og 20 dBm.",
-  "status.system.wifi_power.failed": "Sendeeffekten blev ikke anvendt: {reason}"
+  "status.system.device_id": "Enheds-ID: {id}"
 }

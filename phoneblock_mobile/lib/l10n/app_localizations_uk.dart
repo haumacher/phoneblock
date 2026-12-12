@@ -689,10 +689,10 @@ class AppLocalizationsUk extends AppLocalizations {
   String get fritzboxTitle => 'Фріц! Коробка!';
 
   @override
-  String get fritzboxConnected => 'Підключено';
+  String get fritzboxConnected => 'Підключено та захищено';
 
   @override
-  String get fritzboxConnectedNotProtected => 'Підключено, але не захищено';
+  String get fritzboxConnectedPlain => 'Підключено';
 
   @override
   String get fritzboxOffline => 'Немає в наявності';
@@ -728,6 +728,59 @@ class AppLocalizationsUk extends AppLocalizations {
 
   @override
   String get fritzboxSyncDescription => 'Отримання списку викликів з Fritz!';
+
+  @override
+  String get fritzboxLogKnownCallers => 'Реєструвати відомих абонентів';
+
+  @override
+  String get fritzboxLogKnownCallersDescription =>
+      'Також відображати у списку дзвінків дзвінки з номерів із телефонної книги Fritz!Box';
+
+  @override
+  String get fritzboxCallFilter => 'Фільтрувати список дзвінків';
+
+  @override
+  String get fritzboxCallFilterAll => 'Усі дзвінки';
+
+  @override
+  String get fritzboxCallFilterTo => 'Дзвінки на';
+
+  @override
+  String get fritzboxCallFilterBy => 'Прийнято';
+
+  @override
+  String get fritzboxCallFilterMobile => 'Мобільний телефон';
+
+  @override
+  String get fritzboxCallFilterMissed => 'Пропущений';
+
+  @override
+  String get fritzboxCallFilterHint =>
+      'Якщо в групі нічого не відмічено, відображаються всі дзвінки.';
+
+  @override
+  String get fritzboxCallFilterGone => 'Більше немає у Fritz!Box';
+
+  @override
+  String get fritzboxCallFilterRefused =>
+      'Fritz!Box відмовився надати доступ до номерів та пристроїв.';
+
+  @override
+  String get fritzboxCallFilterFailed =>
+      'Не вдалося отримати номери телефонів та пристрої Fritz!Box.';
+
+  @override
+  String get fritzboxCallFilterFallback =>
+      'Пропонуються записи з попередніх дзвінків.';
+
+  @override
+  String get callListFiltered => 'Відфільтровані';
+
+  @override
+  String get callListChangeFilter => 'Змінити фільтр';
+
+  @override
+  String get callListNoMatchingCalls => 'Для цього фільтра немає дзвінків.';
 
   @override
   String fritzboxSyncComplete(int count) {
@@ -816,6 +869,30 @@ class AppLocalizationsUk extends AppLocalizations {
   String get fritzboxManualConnect => 'Підключіться';
 
   @override
+  String get fritzboxEnterAddressManually => 'Ввести адресу вручну';
+
+  @override
+  String get fritzboxInvalidAddress =>
+      'Неправильна адреса. Введіть IP-адресу або ім’я хосту.';
+
+  @override
+  String get fritzboxChooseDevice =>
+      'Виявлено кілька пристроїв. Будь ласка, виберіть свій Fritz!Box.';
+
+  @override
+  String get localNetworkRationale =>
+      'Щоб знайти Fritz!Box і встановити з ним зв’язок, PhoneBlock потребує доступу до вашої домашньої мережі.';
+
+  @override
+  String get localNetworkAllow => 'Дозволити доступ';
+
+  @override
+  String get localNetworkDenied => 'Доступ до домашньої мережі заборонено';
+
+  @override
+  String get localNetworkOpenSettings => 'Відкрити налаштування';
+
+  @override
   String get fritzboxLoginDescription =>
       'Введіть дані доступу до Fritz!Box. Ви можете знайти їх в інтерфейсі користувача Fritz!Box в розділі Система > Користувач Fritz!Box.';
 
@@ -898,6 +975,10 @@ class AppLocalizationsUk extends AppLocalizations {
   @override
   String get fritzboxBlocklistConfigFailed =>
       'Не вдалося налаштувати список блокування.';
+
+  @override
+  String get fritzboxNeedsSettingsRight =>
+      'Для цього користувачеві Fritz!Box необхідний дозвіл «Налаштування Fritz!Box».';
 
   @override
   String get fritzboxCardDavStatus => 'Статус CardDAV';
@@ -1095,6 +1176,14 @@ class AppLocalizationsUk extends AppLocalizations {
   String get wildcardRemoved => 'Видалено правило підстановки символів';
 
   @override
+  String get wildcardAddFailed =>
+      'Не вдалося заблокувати діапазон номерів: PhoneBlock недоступний. Спробуйте ще раз пізніше.';
+
+  @override
+  String get wildcardRemoveFailed =>
+      'Не вдалося видалити правило з підстановкою: PhoneBlock недоступний. Спробуйте ще раз пізніше.';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return 'Чи справді видалити правило підстановки $prefix*?';
   }
@@ -1180,4 +1269,130 @@ class AppLocalizationsUk extends AppLocalizations {
   String personalizedAddedDate(String date) {
     return 'Додано: $date';
   }
+
+  @override
+  String get countryFilterTitle => 'Блокування дзвінків з-за кордону';
+
+  @override
+  String get countryFilterDescription =>
+      'Пропускаються лише дзвінки з дозволених країн.';
+
+  @override
+  String get countryFilterOff => 'Вимкнено';
+
+  @override
+  String get allowedCountries => 'Дозволені країни';
+
+  @override
+  String get addCountry => 'Додати країну';
+
+  @override
+  String get searchCountry => 'Пошук країни або телефонного коду';
+
+  @override
+  String countrySharedCallingCode(String countries) {
+    return 'Це також стосується $countries';
+  }
+
+  @override
+  String get countryFilterKeepOne =>
+      'Принаймні одна країна має залишатися дозволеною.';
+
+  @override
+  String get countryFilterBlocked => 'Фільтр за країною';
+
+  @override
+  String get blockHiddenNumbers => 'Блокувати дзвінки з прихованим номером';
+
+  @override
+  String get blockHiddenNumbersDescription =>
+      'Дзвінки без передачі номера відхиляються.';
+
+  @override
+  String get hiddenNumber => 'Прихований номер';
+
+  @override
+  String get hiddenNumberBlocked => 'Анонімний';
+
+  @override
+  String get addContact => 'Створити контакт';
+
+  @override
+  String get addContactTitle => 'Створити контакт у Fritz!Box';
+
+  @override
+  String get addContactName => 'Ім\'я';
+
+  @override
+  String get addContactNameRequired => 'Будь ласка, введіть ім\'я.';
+
+  @override
+  String get addContactNumberType => 'Тип номера';
+
+  @override
+  String get numberTypeHome => 'Приватний';
+
+  @override
+  String get numberTypeMobile => 'Мобільний';
+
+  @override
+  String get numberTypeWork => 'Службовий';
+
+  @override
+  String get numberTypeFaxHome => 'Приватний факс';
+
+  @override
+  String get numberTypeFaxWork => 'Факс для ділових цілей';
+
+  @override
+  String get addContactVip => 'Важлива особа (VIP)';
+
+  @override
+  String get addContactPhonebook => 'Телефонна книга';
+
+  @override
+  String get addContactChangePhonebook => 'Змінити';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name (синхронізовано, захищено від запису)';
+  }
+
+  @override
+  String get addContactPickPhonebook =>
+      'Будь ласка, виберіть телефонну книгу, до якої буде додано контакт.';
+
+  @override
+  String get addContactNotWritable =>
+      'Ця телефонна книга синхронізована та захищена від запису. Будь ласка, виберіть іншу.';
+
+  @override
+  String get addContactPhonebookMoved =>
+      'Збереженої телефонної книги більше немає. Будь ласка, наберіть номер ще раз.';
+
+  @override
+  String get addContactNoWritablePhonebook =>
+      'Fritz!Box не має телефонної книги, до якої можна додавати контакти.';
+
+  @override
+  String get addContactPhonebooksUnreadable =>
+      'Не вдалося прочитати телефонні книги Fritz!Box. Спробуйте ще раз пізніше.';
+
+  @override
+  String addContactError(String error) {
+    return 'Не вдалося створити контакт: $error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return '$name було додано до телефонної книги Fritz!Box.';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      'Fritz!Box недоступний. Контакти для дзвінків через Fritz!Box можна створювати лише в домашній мережі.';
+
+  @override
+  String get noContactsApp =>
+      'Не знайдено додатка «Контакти», за допомогою якого можна створити контакт.';
 }

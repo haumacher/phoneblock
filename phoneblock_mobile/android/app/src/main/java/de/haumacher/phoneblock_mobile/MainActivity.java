@@ -7,7 +7,10 @@ import android.app.role.RoleManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import android.util.Log;
 import androidx.core.app.NotificationCompat;
 
@@ -47,6 +50,10 @@ public class MainActivity extends FlutterActivity {
         _instance = this;
         _channel = new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), CALL_CHECKER_CHANNEL);
         _channel.setMethodCallHandler(this::processMessage);
+
+        // Wildcard prefixes used to be mirrored here for CallChecker; it now reads them from the
+        // SQLite wildcard_blocks table (#487). Drop the stale copy of older versions.
+        getPreferences(this).edit().remove("wildcard_prefixes").apply();
 
         // Create notification channel for pending calls
         createNotificationChannel();
@@ -89,7 +96,10 @@ public class MainActivity extends FlutterActivity {
 
                 // Use label from API if available, otherwise format locally
                 String displayNumber = call.optString("label", null);
-                if (displayNumber == null || displayNumber.isEmpty()) {
+                if (CallChecker.HIDDEN_RATING.equals(call.optString("rating", null))) {
+                    // A call without a number (#806).
+                    displayNumber = context.getString(R.string.notification_hidden_number);
+                } else if (displayNumber == null || displayNumber.isEmpty()) {
                     displayNumber = android.telephony.PhoneNumberUtils.formatNumber(
                         phoneNumber, java.util.Locale.getDefault().getCountry());
                     if (displayNumber == null) {
@@ -278,6 +288,29 @@ public class MainActivity extends FlutterActivity {
                 result.success(checkPermission());
                 break;
 
+            case "checkLocalNetworkPermission":
+                result.success(checkLocalNetworkPermission());
+                break;
+
+            case "requestLocalNetworkPermission":
+                requestLocalNetworkPermission(result);
+                break;
+
+            case "addContact":
+                result.success(openNewContact(methodCall.argument("phoneNumber")));
+                break;
+
+            case "openAppSettings":
+                openAppSettings();
+                result.success(null);
+                break;
+
+            case "discoverFritzBoxes": {
+                Integer timeoutMs = methodCall.argument("timeoutMs");
+                FritzBoxNsdBrowser.search(this, timeoutMs == null ? 3000 : timeoutMs, result::success);
+                break;
+            }
+
             case "setAuthToken":
                 setAuthToken((String) methodCall.arguments);
                 result.success(null);
@@ -326,6 +359,36 @@ public class MainActivity extends FlutterActivity {
             case "setMinRangeVotes":
                 setMinRangeVotes((Integer) methodCall.arguments);
                 result.success(null);
+                break;
+
+            case "getCountryFilter":
+                result.success(getCountryFilter());
+                break;
+
+            case "setCountryFilter": {
+                Boolean enabled = methodCall.argument("enabled");
+                java.util.List<String> countries = methodCall.argument("countries");
+                CountryFilter.store(getPreferences(this), Boolean.TRUE.equals(enabled),
+                    countries != null ? countries : java.util.Collections.emptyList());
+                Log.d(MainActivity.class.getName(), "setCountryFilter: " + enabled + " " + countries);
+                result.success(null);
+                break;
+            }
+
+            case "getBlockHiddenNumbers":
+                result.success(getPreferences(this).getBoolean(CallChecker.KEY_BLOCK_HIDDEN, false));
+                break;
+
+            case "setBlockHiddenNumbers":
+                getPreferences(this).edit()
+                    .putBoolean(CallChecker.KEY_BLOCK_HIDDEN, Boolean.TRUE.equals(methodCall.arguments))
+                    .apply();
+                Log.d(MainActivity.class.getName(), "setBlockHiddenNumbers: " + methodCall.arguments);
+                result.success(null);
+                break;
+
+            case "getCountries":
+                result.success(CountryFilter.countries((String) methodCall.arguments));
                 break;
 
             case "getRetentionDays":
@@ -396,17 +459,6 @@ public class MainActivity extends FlutterActivity {
                 String normalized = PhoneNumberUtils.normalizeToInternationalFormat(rawNumber, countryCode);
                 result.success(normalized);
                 break;
-
-            case "setWildcardPrefixes": {
-                java.util.List<String> prefixes = methodCall.argument("prefixes");
-                setWildcardPrefixes(prefixes);
-                result.success(null);
-                break;
-            }
-            case "getWildcardPrefixes": {
-                result.success(getWildcardPrefixes());
-                break;
-            }
         }
     }
 
@@ -441,6 +493,9 @@ public class MainActivity extends FlutterActivity {
                 }
                 if (callJson.has("location")) {
                     data.put("location", callJson.getString("location"));
+                }
+                if (callJson.has("matchedWildcard")) {
+                    data.put("matchedWildcard", callJson.getString("matchedWildcard"));
                 }
                 if (callJson.optBoolean("blackListed", false)) {
                     data.put("blackListed", true);
@@ -481,6 +536,20 @@ public class MainActivity extends FlutterActivity {
         SharedPreferences prefs = getPreferences(this);
         prefs.edit().putString("query_url", queryUrl).apply();
         Log.d(MainActivity.class.getName(), "setQueryUrl: " + queryUrl);
+    }
+
+    /**
+     * The country filter settings (#709): {@code enabled}, the allowed {@code countries} (ISO
+     * region codes, the home country if none are stored yet) and the {@code home} country.
+     */
+    private java.util.Map<String, Object> getCountryFilter() {
+        SharedPreferences prefs = getPreferences(this);
+        String home = CountryFilter.homeCountry(this);
+        java.util.Map<String, Object> data = new java.util.HashMap<>();
+        data.put("enabled", prefs.getBoolean(CountryFilter.KEY_ENABLED, false));
+        data.put("countries", CountryFilter.allowedCountries(prefs, home));
+        data.put("home", home);
+        return data;
     }
 
     private int getMinVotes() {
@@ -648,33 +717,6 @@ public class MainActivity extends FlutterActivity {
         prefs.edit().putInt("suspicious_calls_count", current + 1).apply();
     }
 
-    /**
-     * Stores wildcard prefixes in SharedPreferences for CallChecker access.
-     */
-    private void setWildcardPrefixes(java.util.List<String> prefixes) {
-        SharedPreferences prefs = getPreferences(this);
-        JSONArray jsonArray = new JSONArray(prefixes);
-        prefs.edit().putString("wildcard_prefixes", jsonArray.toString()).apply();
-    }
-
-    /**
-     * Retrieves wildcard prefixes from SharedPreferences.
-     */
-    private java.util.List<String> getWildcardPrefixes() {
-        SharedPreferences prefs = getPreferences(this);
-        String json = prefs.getString("wildcard_prefixes", "[]");
-        try {
-            JSONArray jsonArray = new JSONArray(json);
-            java.util.List<String> result = new java.util.ArrayList<>();
-            for (int i = 0; i < jsonArray.length(); i++) {
-                result.add(jsonArray.getString(i));
-            }
-            return result;
-        } catch (JSONException e) {
-            return new java.util.ArrayList<>();
-        }
-    }
-
     public static SharedPreferences getPreferences(Context context) {
         return context.getSharedPreferences("de.haumacher.phoneblock_mobile.Preferences", Context.MODE_PRIVATE);
     }
@@ -703,6 +745,82 @@ public class MainActivity extends FlutterActivity {
         } else {
             result.success(Boolean.TRUE);
         }
+    }
+
+    /** API level of Android 17, from which on {@link #LOCAL_NETWORK_PERMISSION} is enforced. */
+    private static final int ANDROID_17 = 37;
+
+    private static final String LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK";
+
+    private static final int REQUEST_LOCAL_NETWORK_ID = 2;
+    private MethodChannel.Result _localNetworkResult;
+
+    /**
+     * Whether the app may talk to devices in the local network (the Fritz!Box). Before Android 17
+     * the access is granted implicitly (issue #660).
+     */
+    private boolean checkLocalNetworkPermission() {
+        if (Build.VERSION.SDK_INT < ANDROID_17) {
+            return true;
+        }
+        return checkSelfPermission(LOCAL_NETWORK_PERMISSION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /**
+     * Asks the user for access to the local network; reports whether it is granted.
+     */
+    private void requestLocalNetworkPermission(MethodChannel.Result result) {
+        if (checkLocalNetworkPermission()) {
+            result.success(Boolean.TRUE);
+            return;
+        }
+        if (_localNetworkResult != null) {
+            // A request is already showing; a second dialog is not possible.
+            result.success(Boolean.FALSE);
+            return;
+        }
+        _localNetworkResult = result;
+        requestPermissions(new String[] { LOCAL_NETWORK_PERMISSION }, REQUEST_LOCAL_NETWORK_ID);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_LOCAL_NETWORK_ID && _localNetworkResult != null) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            Log.d(MainActivity.class.getName(), "Local network access " + (granted ? "granted." : "denied."));
+            _localNetworkResult.success(granted);
+            _localNetworkResult = null;
+        }
+    }
+
+    /**
+     * Opens the contacts app's "new contact" screen with the given number pre-filled (issue #831).
+     *
+     * <p>The contacts app writes the contact, so this app needs no contacts permission.</p>
+     *
+     * @param phoneNumber the number to pre-fill
+     * @return false if no app handles the request
+     */
+    private boolean openNewContact(String phoneNumber) {
+        Intent intent = new Intent(android.provider.ContactsContract.Intents.Insert.ACTION);
+        intent.setType(android.provider.ContactsContract.RawContacts.CONTENT_TYPE);
+        intent.putExtra(android.provider.ContactsContract.Intents.Insert.PHONE, phoneNumber);
+        try {
+            startActivity(intent);
+            return true;
+        } catch (android.content.ActivityNotFoundException e) {
+            Log.w(MainActivity.class.getName(), "No app to create a contact.", e);
+            return false;
+        }
+    }
+
+    /** Opens the system settings page of this app, where permissions can be granted. */
+    private void openAppSettings() {
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", getPackageName(), null));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(intent);
     }
 
     @Override

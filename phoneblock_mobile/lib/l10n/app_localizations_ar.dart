@@ -685,10 +685,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get fritzboxTitle => 'فريتز!بوكس';
 
   @override
-  String get fritzboxConnected => 'متصل';
+  String get fritzboxConnected => 'متصل ومحمي';
 
   @override
-  String get fritzboxConnectedNotProtected => 'متصلة، غير محمية';
+  String get fritzboxConnectedPlain => 'متصل';
 
   @override
   String get fritzboxOffline => 'غير متوفر';
@@ -724,6 +724,59 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get fritzboxSyncDescription => 'استرداد قائمة المكالمات من فريتز!';
+
+  @override
+  String get fritzboxLogKnownCallers => 'تسجيل المتصلين المعروفين';
+
+  @override
+  String get fritzboxLogKnownCallersDescription =>
+      'عرض المكالمات الواردة من الأرقام الموجودة في دفتر هاتف Fritz!Box في قائمة المكالمات';
+
+  @override
+  String get fritzboxCallFilter => 'تصفية قائمة المكالمات';
+
+  @override
+  String get fritzboxCallFilterAll => 'جميع المكالمات';
+
+  @override
+  String get fritzboxCallFilterTo => 'المكالمات الواردة إلى';
+
+  @override
+  String get fritzboxCallFilterBy => 'تم الرد عليه من قبل';
+
+  @override
+  String get fritzboxCallFilterMobile => 'الهاتف المحمول';
+
+  @override
+  String get fritzboxCallFilterMissed => 'مكالمات فائتة';
+
+  @override
+  String get fritzboxCallFilterHint =>
+      'في حالة عدم تحديد أي خيار ضمن مجموعة ما، يتم عرض جميع المكالمات.';
+
+  @override
+  String get fritzboxCallFilterGone => 'لم يعد موجودًا في جهاز Fritz!Box';
+
+  @override
+  String get fritzboxCallFilterRefused =>
+      'رفض جهاز Fritz!Box الاستجابة لطلب الحصول على أرقام الهواتف والأجهزة.';
+
+  @override
+  String get fritzboxCallFilterFailed =>
+      'تعذر الاستعلام عن أرقام الهواتف وأجهزة جهاز Fritz!Box.';
+
+  @override
+  String get fritzboxCallFilterFallback =>
+      'يتم عرض الإدخالات من المكالمات السابقة.';
+
+  @override
+  String get callListFiltered => 'تم التصفية';
+
+  @override
+  String get callListChangeFilter => 'تغيير التصفية';
+
+  @override
+  String get callListNoMatchingCalls => 'لا توجد مكالمات لهذا الفلتر.';
 
   @override
   String fritzboxSyncComplete(int count) {
@@ -812,6 +865,30 @@ class AppLocalizationsAr extends AppLocalizations {
   String get fritzboxManualConnect => 'الاتصال';
 
   @override
+  String get fritzboxEnterAddressManually => 'إدخال العنوان يدويًّا';
+
+  @override
+  String get fritzboxInvalidAddress =>
+      'عنوان غير صالح. يرجى إدخال عنوان IP أو اسم مضيف.';
+
+  @override
+  String get fritzboxChooseDevice =>
+      'تم العثور على عدة أجهزة. يرجى اختيار جهاز Fritz!Box الخاص بك.';
+
+  @override
+  String get localNetworkRationale =>
+      'لكي يتمكن PhoneBlock من العثور على جهاز Fritz!Box والتواصل معه، فإنه يحتاج إلى الوصول إلى شبكتك المنزلية.';
+
+  @override
+  String get localNetworkAllow => 'السماح بالوصول';
+
+  @override
+  String get localNetworkDenied => 'الوصول إلى الشبكة المنزلية غير مسموح به';
+
+  @override
+  String get localNetworkOpenSettings => 'فتح الإعدادات';
+
+  @override
   String get fritzboxLoginDescription =>
       'أدخل بيانات وصولك إلى Fritz!Box. يمكنك العثور عليها في واجهة مستخدم Fritz!Box ضمن النظام > مستخدم Fritz!Box.';
 
@@ -891,6 +968,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get fritzboxBlocklistConfigFailed => 'تعذر إعداد قائمة الحظر.';
+
+  @override
+  String get fritzboxNeedsSettingsRight =>
+      'ولذلك، يحتاج مستخدم جهاز Fritz!Box إلى حق «إعدادات Fritz!Box».';
 
   @override
   String get fritzboxCardDavStatus => 'حالة CardDAV';
@@ -1082,6 +1163,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get wildcardRemoved => 'تمت إزالة قاعدة أحرف البدل';
 
   @override
+  String get wildcardAddFailed =>
+      'تعذر حظر نطاق الأرقام: PhoneBlock غير متاح. يرجى إعادة المحاولة لاحقًا.';
+
+  @override
+  String get wildcardRemoveFailed =>
+      'تعذر إزالة قاعدة البدل: PhoneBlock غير متاح. يرجى إعادة المحاولة لاحقًا.';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return 'حقًا إزالة قاعدة حرف البدل $prefix*؟';
   }
@@ -1191,4 +1280,130 @@ class AppLocalizationsAr extends AppLocalizations {
   String personalizedAddedDate(String date) {
     return 'تمت الإضافة: $date';
   }
+
+  @override
+  String get countryFilterTitle => 'حظر المكالمات الواردة من الخارج';
+
+  @override
+  String get countryFilterDescription =>
+      'لا يتم تمرير سوى المكالمات الواردة من البلدان المسموح بها.';
+
+  @override
+  String get countryFilterOff => 'إيقاف';
+
+  @override
+  String get allowedCountries => 'الدول المسموح بها';
+
+  @override
+  String get addCountry => 'إضافة بلد';
+
+  @override
+  String get searchCountry => 'البحث عن البلد أو الرمز الهاتفي';
+
+  @override
+  String countrySharedCallingCode(String countries) {
+    return 'ينطبق ذلك أيضًا على $countries';
+  }
+
+  @override
+  String get countryFilterKeepOne =>
+      'يجب أن يبقى بلد واحد على الأقل مسموحًا به.';
+
+  @override
+  String get countryFilterBlocked => 'مرشح البلدان';
+
+  @override
+  String get blockHiddenNumbers => 'حظر المكالمات ذات الأرقام المخفية';
+
+  @override
+  String get blockHiddenNumbersDescription =>
+      'يتم رفض المكالمات التي لا يتم إرسال رقم المتصل فيها.';
+
+  @override
+  String get hiddenNumber => 'رقم محجوب';
+
+  @override
+  String get hiddenNumberBlocked => 'مجهول';
+
+  @override
+  String get addContact => 'إنشاء جهة اتصال';
+
+  @override
+  String get addContactTitle => 'إنشاء جهة اتصال في جهاز Fritz!Box';
+
+  @override
+  String get addContactName => 'الاسم';
+
+  @override
+  String get addContactNameRequired => 'يرجى إدخال اسم.';
+
+  @override
+  String get addContactNumberType => 'نوع الرقم';
+
+  @override
+  String get numberTypeHome => 'خاص';
+
+  @override
+  String get numberTypeMobile => 'جوال';
+
+  @override
+  String get numberTypeWork => 'للأغراض التجارية';
+
+  @override
+  String get numberTypeFaxHome => 'فاكس خاص';
+
+  @override
+  String get numberTypeFaxWork => 'فاكس تجاري';
+
+  @override
+  String get addContactVip => 'شخص مهم (VIP)';
+
+  @override
+  String get addContactPhonebook => 'دليل الهاتف';
+
+  @override
+  String get addContactChangePhonebook => 'تغيير';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name (متزامن، محمي ضد الكتابة)';
+  }
+
+  @override
+  String get addContactPickPhonebook =>
+      'يرجى اختيار دفتر الهاتف الذي سيتم إدراج جهة الاتصال فيه.';
+
+  @override
+  String get addContactNotWritable =>
+      'دفتر العناوين هذا متزامن ومحمي ضد الكتابة. يرجى اختيار دفتر عناوين آخر.';
+
+  @override
+  String get addContactPhonebookMoved =>
+      'دفتر العناوين المخزن لم يعد موجودًا. يرجى إعادة الاتصال.';
+
+  @override
+  String get addContactNoWritablePhonebook =>
+      'لا يحتوي جهاز Fritz!Box على دليل هاتف يمكن إدخال جهات الاتصال فيه.';
+
+  @override
+  String get addContactPhonebooksUnreadable =>
+      'تعذر قراءة دفاتر الهاتف الخاصة بـ Fritz!Box. يرجى إعادة المحاولة لاحقًا.';
+
+  @override
+  String addContactError(String error) {
+    return 'تعذر إنشاء جهة الاتصال: $error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return 'تم إدراج $name في دفتر العناوين الخاص بجهاز Fritz!Box.';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      'Fritz!Box غير متاح. لا يمكن إنشاء جهات اتصال لمكالمات Fritz!Box إلا داخل الشبكة المنزلية.';
+
+  @override
+  String get noContactsApp =>
+      'لم يتم العثور على تطبيق \"جهات الاتصال\" الذي يمكن من خلاله إنشاء جهة الاتصال.';
 }
