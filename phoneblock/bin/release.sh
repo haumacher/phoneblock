@@ -34,10 +34,7 @@ if grep -q '^\*unreleased\*' "$NOTES"; then
     git commit -m "Release notes $VERSION: set the release date"
 fi
 
-(
-    cd phoneblock_answerbot_ui/
-    flutter build web --base-href /ab/
-)
+phoneblock/bin/build-answerbot-ui.sh
 
 mvn -B clean release:prepare
 mvn release:clean

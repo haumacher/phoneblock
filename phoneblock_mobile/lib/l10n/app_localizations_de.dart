@@ -691,7 +691,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get fritzboxConnected => 'Verbunden und geschützt';
 
   @override
-  String get fritzboxConnectedNotProtected => 'Verbunden, nicht geschützt';
+  String get fritzboxConnectedPlain => 'Verbunden';
 
   @override
   String get fritzboxOffline => 'Nicht erreichbar';
@@ -727,6 +727,59 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get fritzboxSyncDescription => 'Anrufliste von der Fritz!Box abrufen';
+
+  @override
+  String get fritzboxLogKnownCallers => 'Bekannte Anrufer protokollieren';
+
+  @override
+  String get fritzboxLogKnownCallersDescription =>
+      'Auch Anrufe von Nummern aus dem Fritz!Box-Telefonbuch in der Anrufliste anzeigen';
+
+  @override
+  String get fritzboxCallFilter => 'Anrufliste filtern';
+
+  @override
+  String get fritzboxCallFilterAll => 'Alle Anrufe';
+
+  @override
+  String get fritzboxCallFilterTo => 'Anrufe an';
+
+  @override
+  String get fritzboxCallFilterBy => 'Angenommen von';
+
+  @override
+  String get fritzboxCallFilterMobile => 'Handy';
+
+  @override
+  String get fritzboxCallFilterMissed => 'Verpasst';
+
+  @override
+  String get fritzboxCallFilterHint =>
+      'Ohne Auswahl in einer Gruppe werden alle Anrufe angezeigt.';
+
+  @override
+  String get fritzboxCallFilterGone => 'Nicht mehr in der Fritz!Box';
+
+  @override
+  String get fritzboxCallFilterRefused =>
+      'Die Fritz!Box hat die Abfrage der Rufnummern und Geräte abgelehnt.';
+
+  @override
+  String get fritzboxCallFilterFailed =>
+      'Rufnummern und Geräte der Fritz!Box konnten nicht abgefragt werden.';
+
+  @override
+  String get fritzboxCallFilterFallback =>
+      'Angeboten werden die Einträge aus bisherigen Anrufen.';
+
+  @override
+  String get callListFiltered => 'Gefiltert';
+
+  @override
+  String get callListChangeFilter => 'Filter ändern';
+
+  @override
+  String get callListNoMatchingCalls => 'Keine Anrufe für diesen Filter.';
 
   @override
   String fritzboxSyncComplete(int count) {
@@ -815,6 +868,30 @@ class AppLocalizationsDe extends AppLocalizations {
   String get fritzboxManualConnect => 'Verbinden';
 
   @override
+  String get fritzboxEnterAddressManually => 'Adresse manuell eingeben';
+
+  @override
+  String get fritzboxInvalidAddress =>
+      'Ungültige Adresse. Bitte eine IP-Adresse oder einen Hostnamen eingeben.';
+
+  @override
+  String get fritzboxChooseDevice =>
+      'Mehrere Geräte gefunden. Bitte wählen Sie Ihre Fritz!Box.';
+
+  @override
+  String get localNetworkRationale =>
+      'Um die Fritz!Box zu finden und mit ihr zu sprechen, braucht PhoneBlock Zugriff auf Ihr Heimnetz.';
+
+  @override
+  String get localNetworkAllow => 'Zugriff erlauben';
+
+  @override
+  String get localNetworkDenied => 'Zugriff aufs Heimnetz nicht erlaubt';
+
+  @override
+  String get localNetworkOpenSettings => 'Einstellungen öffnen';
+
+  @override
   String get fritzboxLoginDescription =>
       'Geben Sie Ihre Fritz!Box Zugangsdaten ein. Sie finden diese in der Fritz!Box Benutzeroberfläche unter System > Fritz!Box-Benutzer.';
 
@@ -897,6 +974,10 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get fritzboxBlocklistConfigFailed =>
       'Blockliste konnte nicht eingerichtet werden.';
+
+  @override
+  String get fritzboxNeedsSettingsRight =>
+      'Dafür braucht der Fritz!Box-Benutzer das Recht „FRITZ!Box Einstellungen“.';
 
   @override
   String get fritzboxCardDavStatus => 'CardDAV-Status';
@@ -1095,6 +1176,14 @@ class AppLocalizationsDe extends AppLocalizations {
   String get wildcardRemoved => 'Wildcard-Regel entfernt';
 
   @override
+  String get wildcardAddFailed =>
+      'Nummernbereich konnte nicht gesperrt werden: PhoneBlock nicht erreichbar. Bitte später erneut versuchen.';
+
+  @override
+  String get wildcardRemoveFailed =>
+      'Wildcard-Regel konnte nicht entfernt werden: PhoneBlock nicht erreichbar. Bitte später erneut versuchen.';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return 'Wildcard-Regel $prefix* wirklich entfernen?';
   }
@@ -1204,4 +1293,130 @@ class AppLocalizationsDe extends AppLocalizations {
   String personalizedAddedDate(String date) {
     return 'Hinzugefügt: $date';
   }
+
+  @override
+  String get countryFilterTitle => 'Anrufe aus dem Ausland blockieren';
+
+  @override
+  String get countryFilterDescription =>
+      'Nur Anrufe aus den erlaubten Ländern kommen durch.';
+
+  @override
+  String get countryFilterOff => 'Aus';
+
+  @override
+  String get allowedCountries => 'Erlaubte Länder';
+
+  @override
+  String get addCountry => 'Land hinzufügen';
+
+  @override
+  String get searchCountry => 'Land oder Vorwahl suchen';
+
+  @override
+  String countrySharedCallingCode(String countries) {
+    return 'Gilt auch für $countries';
+  }
+
+  @override
+  String get countryFilterKeepOne =>
+      'Mindestens ein Land muss erlaubt bleiben.';
+
+  @override
+  String get countryFilterBlocked => 'Länderfilter';
+
+  @override
+  String get blockHiddenNumbers => 'Anrufe mit unterdrückter Nummer blockieren';
+
+  @override
+  String get blockHiddenNumbersDescription =>
+      'Anrufe ohne übermittelte Rufnummer werden abgewiesen.';
+
+  @override
+  String get hiddenNumber => 'Unterdrückte Nummer';
+
+  @override
+  String get hiddenNumberBlocked => 'Anonym';
+
+  @override
+  String get addContact => 'Kontakt anlegen';
+
+  @override
+  String get addContactTitle => 'Kontakt in der Fritz!Box anlegen';
+
+  @override
+  String get addContactName => 'Name';
+
+  @override
+  String get addContactNameRequired => 'Bitte einen Namen eingeben.';
+
+  @override
+  String get addContactNumberType => 'Art der Nummer';
+
+  @override
+  String get numberTypeHome => 'Privat';
+
+  @override
+  String get numberTypeMobile => 'Mobil';
+
+  @override
+  String get numberTypeWork => 'Geschäftlich';
+
+  @override
+  String get numberTypeFaxHome => 'Fax privat';
+
+  @override
+  String get numberTypeFaxWork => 'Fax geschäftlich';
+
+  @override
+  String get addContactVip => 'Wichtige Person (VIP)';
+
+  @override
+  String get addContactPhonebook => 'Telefonbuch';
+
+  @override
+  String get addContactChangePhonebook => 'Ändern';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name (synchronisiert, schreibgeschützt)';
+  }
+
+  @override
+  String get addContactPickPhonebook =>
+      'Bitte das Telefonbuch wählen, in das der Kontakt eingetragen wird.';
+
+  @override
+  String get addContactNotWritable =>
+      'Dieses Telefonbuch ist synchronisiert und schreibgeschützt. Bitte ein anderes wählen.';
+
+  @override
+  String get addContactPhonebookMoved =>
+      'Das gespeicherte Telefonbuch gibt es nicht mehr. Bitte erneut wählen.';
+
+  @override
+  String get addContactNoWritablePhonebook =>
+      'Die Fritz!Box hat kein Telefonbuch, in das Kontakte eingetragen werden können.';
+
+  @override
+  String get addContactPhonebooksUnreadable =>
+      'Die Telefonbücher der Fritz!Box konnten nicht gelesen werden. Bitte später erneut versuchen.';
+
+  @override
+  String addContactError(String error) {
+    return 'Kontakt konnte nicht angelegt werden: $error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return '$name wurde ins Telefonbuch der Fritz!Box eingetragen.';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      'Fritz!Box nicht erreichbar. Kontakte für Fritz!Box-Anrufe können nur im Heimnetz angelegt werden.';
+
+  @override
+  String get noContactsApp =>
+      'Keine Kontakte-App gefunden, mit der der Kontakt angelegt werden kann.';
 }

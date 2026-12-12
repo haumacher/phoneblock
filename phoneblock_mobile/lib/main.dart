@@ -22,15 +22,25 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 import 'package:phoneblock_mobile/blocklist_sync_service.dart';
+import 'package:phoneblock_mobile/sync_catch_up.dart';
+import 'package:phoneblock_mobile/wildcard_sync_service.dart';
+import 'package:phoneblock_mobile/wildcard_edit.dart';
 import 'package:phoneblock_mobile/logging/app_logger.dart';
 import 'package:phoneblock_mobile/logging/crash_handler.dart';
 import 'package:phoneblock_mobile/logging/log_viewer_screen.dart';
 import 'package:phoneblock_mobile/mailbox_forwarding_screen.dart';
+import 'package:phoneblock_mobile/country_filter.dart';
 import 'package:phoneblock_mobile/number_input.dart';
+import 'package:phoneblock_mobile/unknown_call_actions.dart';
 import 'package:phoneblock_shared/phoneblock_shared.dart';
+import 'package:phoneblock_mobile/fritzbox/call_list_filter.dart';
+import 'package:phoneblock_mobile/fritzbox/fritzbox_contact.dart';
 import 'package:phoneblock_mobile/fritzbox/fritzbox_models.dart';
 import 'package:phoneblock_mobile/fritzbox/fritzbox_service.dart';
+import 'package:phoneblock_mobile/fritzbox/fritzbox_status.dart';
 import 'package:phoneblock_mobile/fritzbox/fritzbox_storage.dart';
+import 'package:phoneblock_mobile/fritzbox/screens/add_contact_dialog.dart';
+import 'package:phoneblock_mobile/fritzbox/screens/call_list_filter_screen.dart';
 import 'package:phoneblock_mobile/fritzbox/screens/fritzbox_settings.dart';
 import 'l10n/app_localizations.dart';
 import 'l10n/l10n_extensions.dart';
@@ -522,8 +532,9 @@ Future<bool> addWildcardToServer(String prefix, String authToken) async {
 
 /// Removes a personal wildcard-prefix block from the server (#377).
 ///
-/// Returns true on success (HTTP 204). Requires authentication via [authToken].
-Future<bool> removeWildcardFromServer(String prefix, String authToken) async {
+/// Distinguishes a rule the server no longer has from a failed request (#809), see
+/// [classifyWildcardRemoveResponse]. Requires authentication via [authToken].
+Future<WildcardRemoveResult> removeWildcardFromServer(String prefix, String authToken) async {
   try {
     final headers = <String, String>{
       "User-Agent": "PhoneBlockMobile/$appVersion",
@@ -534,14 +545,19 @@ Future<bool> removeWildcardFromServer(String prefix, String authToken) async {
     AppLogger.instance.info('api', 'DELETE $url');
     final response = await http.delete(Uri.parse(url), headers: headers);
 
-    if (response.statusCode == 204) {
-      return true;
+    final result = classifyWildcardRemoveResponse(response.statusCode, response.body);
+    switch (result) {
+      case WildcardRemoveResult.removed:
+        break;
+      case WildcardRemoveResult.notFound:
+        AppLogger.instance.info('api', 'Wildcard $prefix already gone on the server');
+      case WildcardRemoveResult.failed:
+        AppLogger.instance.error('api', 'Failed to remove wildcard: ${response.statusCode} - ${response.body}');
     }
-    AppLogger.instance.error('api', 'Failed to remove wildcard: ${response.statusCode} - ${response.body}');
-    return false;
+    return result;
   } catch (e, s) {
     AppLogger.instance.error('api', 'Error removing wildcard from server', e, s);
-    return false;
+    return WildcardRemoveResult.failed;
   }
 }
 
@@ -559,9 +575,19 @@ void callbackDispatcher() {
       if (task == 'blocklistSync') {
         final packageInfo = await PackageInfo.fromPlatform();
         appVersion = packageInfo.version;
-        return await BlocklistSyncService.instance.sync();
+        // Syncs the community blocklist and the personal wildcard rules. Always report success:
+        // false maps to Result.retry, and WorkManager's backoff then re-runs the expensive
+        // `?since=` query again and again (#388). The next periodic run retries anyway.
+        final success = await BlocklistSyncService.instance.sync();
+        final version = (await ScreenedCallsDatabase.instance.getBlocklistSyncInfo())['version'];
+        if (success) {
+          AppLogger.instance.info('app', 'workmanager task=$task finished: success, version=$version');
+        } else {
+          AppLogger.instance.warn('app', 'workmanager task=$task finished: sync failed, version=$version, retrying with the next periodic run');
+        }
+        return true;
       }
-      return Future.value(true);
+      return true;
     } catch (e, s) {
       AppLogger.instance.error('app', 'workmanager task=$task crashed', e, s);
       rethrow;
@@ -646,9 +672,16 @@ class PhoneBlockApp extends StatefulWidget {
 class _PhoneBlockAppState extends State<PhoneBlockApp> {
   ThemeMode _themeMode = ThemeMode.system;
 
+  /// Catches up on the blocklist sync when the app returns to the foreground (#503); the cold
+  /// start is handled by [AppLauncher].
+  late final AppLifecycleListener _lifecycleListener;
+
   @override
   void initState() {
     super.initState();
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () => SyncCatchUp.instance.check('resume'),
+    );
     _loadThemeMode();
     _initSharingIntent();
   }
@@ -673,6 +706,7 @@ class _PhoneBlockAppState extends State<PhoneBlockApp> {
 
   @override
   void dispose() {
+    _lifecycleListener.dispose();
     _sharingIntentSubscription?.cancel();
     super.dispose();
   }
@@ -744,6 +778,15 @@ class _PhoneBlockAppState extends State<PhoneBlockApp> {
     );
   }
 }
+
+/// Whether calls with a withheld or missing number are blocked (#806), off by default. Stored
+/// natively, where `CallChecker` reads it.
+Future<bool> loadBlockHiddenNumbers() async =>
+    await platform.invokeMethod<bool>('getBlockHiddenNumbers') ?? false;
+
+/// Stores whether calls with a withheld or missing number are blocked (#806).
+Future<void> saveBlockHiddenNumbers(bool value) =>
+    platform.invokeMethod('setBlockHiddenNumbers', value);
 
 /// Syncs screening results stored in SharedPreferences to the SQLite database.
 /// This is necessary because CallChecker can screen calls even when the Flutter
@@ -851,12 +894,20 @@ class _AppLauncherState extends State<AppLauncher> {
     // Check if permission is granted
     bool hasPermission = await checkPermission();
 
-    // Trigger blocklist sync if cache is empty (migration or first run)
     if (hasValidToken && hasPermission) {
       final syncInfo = await ScreenedCallsDatabase.instance.getBlocklistSyncInfo();
       if ((syncInfo['version'] as int) == 0) {
+        // Cache is empty (migration or first run): full sync, including the wildcard rules.
         BlocklistSyncService.instance.sync();
         registerBlocklistSync();
+      } else {
+        // Catch up if Android has not run the daily WorkManager task for a while (#503); the
+        // catch-up includes the wildcard rules. Otherwise bring just the personal wildcard
+        // rules up to date, so a rule created on the website or on another device blocks
+        // without opening the blacklist screen (#487).
+        SyncCatchUp.instance.check('app start').then((started) {
+          if (!started) WildcardSyncService.instance.sync();
+        });
       }
     }
 
@@ -1144,6 +1195,7 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   List<ScreenedCall> _screenedCalls = [];
+  CallListFilter _callFilter = CallListFilter.all;
   bool _isLoading = true;
   bool _answerbotEnabled = false;
   int _minVotes = 4;
@@ -1282,8 +1334,11 @@ class _MainScreenState extends State<MainScreen> {
 
     try {
       final calls = await ScreenedCallsDatabase.instance.getAllScreenedCalls();
+      final config = await FritzBoxStorage.instance.getConfig();
+      if (!mounted) return;
       setState(() {
         _screenedCalls = calls;
+        _callFilter = config?.callListFilter ?? CallListFilter.all;
         _isLoading = false;
       });
     } catch (e, s) {
@@ -1344,8 +1399,10 @@ class _MainScreenState extends State<MainScreen> {
             : Column(
                 children: [
                   // Fritz!Box offline banner
-                  if (_fritzboxState == FritzBoxConnectionState.offline)
+                  if (_fritzboxState == FritzBoxConnectionState.offline ||
+                      _fritzboxState == FritzBoxConnectionState.noLocalNetworkAccess)
                     _buildFritzBoxOfflineBanner(context),
+                  if (_callFilter.isActive) _buildFilterIndicator(context),
                   // Calls list
                   Expanded(
                     child: _screenedCalls.isEmpty
@@ -1365,8 +1422,10 @@ class _MainScreenState extends State<MainScreen> {
     );
   }
 
-  /// Builds the Fritz!Box offline banner.
+  /// Builds the Fritz!Box offline banner, naming a missing access to the
+  /// local network (issue #660) as the reason if so.
   Widget _buildFritzBoxOfflineBanner(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -1377,7 +1436,9 @@ class _MainScreenState extends State<MainScreen> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              AppLocalizations.of(context)!.fritzboxOfflineBanner,
+              _fritzboxState == FritzBoxConnectionState.noLocalNetworkAccess
+                  ? l10n.localNetworkDenied
+                  : l10n.fritzboxOfflineBanner,
               style: const TextStyle(fontSize: 12, color: Colors.orange),
             ),
           ),
@@ -1386,17 +1447,70 @@ class _MainScreenState extends State<MainScreen> {
     );
   }
 
+  /// Shows that the call list filter hides calls, with a link to change it
+  /// (issue #294).
+  Widget _buildFilterIndicator(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    return InkWell(
+      onTap: _openCallFilter,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Row(
+          children: [
+            Icon(Icons.filter_list, size: 18, color: color),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '${context.l10n.callListFiltered} · ${context.l10n.callListChangeFilter}',
+                style: TextStyle(fontSize: 12, color: color),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Opens the call list filter and applies the changes.
+  Future<void> _openCallFilter() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const CallListFilterScreen()),
+    );
+    if (mounted) await _loadScreenedCalls();
+  }
+
   /// Builds the calls list with source indicators.
   Widget _buildCallsList() {
+    final calls = _callFilter.apply(_screenedCalls);
+    if (calls.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _refreshCalls,
+        child: ListView(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(32),
+              child: Text(
+                context.l10n.callListNoMatchingCalls,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Colors.grey[600],
+                    ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return RefreshIndicator(
       onRefresh: _refreshCalls,
       child: ListView.builder(
         padding: EdgeInsets.only(
           bottom: 56 + 2 * kFloatingActionButtonMargin + MediaQuery.paddingOf(context).bottom,
         ),
-        itemCount: _screenedCalls.length,
+        itemCount: calls.length,
         itemBuilder: (context, index) {
-          final call = _screenedCalls[index];
+          final call = calls[index];
           return _buildCallListItem(call);
         },
       ),
@@ -1451,8 +1565,15 @@ class _MainScreenState extends State<MainScreen> {
   /// Builds a single call list item.
   Widget _buildCallListItem(ScreenedCall call) {
     final wasBlocked = call.wasBlocked;
+    // A call blocked by the country filter offers "legitimate" like a server-blocked one: that
+    // whitelists the number, which lets it through the country filter next time (#709).
     final serverBlocked = wasBlocked && !call.isWildcardBlocked;
     final source = call.source;
+    // A call without a number (#806) can only be deleted: there is nothing to report, copy or
+    // look up.
+    final hasNumber = call.hasNumber;
+    // A contact (#831) is known: neither "report as SPAM" nor "legitimate" applies.
+    final isContact = isContactCall(call);
 
     // Check if call is new (not yet seen by user)
     final bool isNew = call.id != null && newCallIds.contains(call.id);
@@ -1462,10 +1583,14 @@ class _MainScreenState extends State<MainScreen> {
     final bool hasApiRating = call.rating != null && call.rating != Rating.uNKNOWN;
     final bool hasSpamIndicators = call.votes > 0 || call.votesWildcard > 0;
     // A number should have been blocked if it meets the user's blocking criteria.
-    final bool shouldBeBlocked = wasBlocked
-        || call.isPersonallyBlocked
-        || call.votes >= _minVotes
-        || (_blockRanges && call.votesWildcard >= _minRangeVotes);
+    final bool shouldBeBlocked = callShouldBeBlocked(call,
+        minVotes: _minVotes, blockRanges: _blockRanges, minRangeVotes: _minRangeVotes);
+    // Inline buttons of an unknown call (#831).
+    final inlineActions = unknownCallActions(call,
+        minVotes: _minVotes,
+        blockRanges: _blockRanges,
+        minRangeVotes: _minRangeVotes,
+        fritzboxState: _fritzboxState);
     // Show "SPAM ?" only for numbers with some spam indicators that don't
     // meet the user's blocking threshold.
     final bool isPotentialSpam = !shouldBeBlocked && hasSpamIndicators;
@@ -1482,16 +1607,15 @@ class _MainScreenState extends State<MainScreen> {
       displayRating = Rating.aLEGITIMATE;
     }
 
-    final color = call.isWildcardBlocked ? Colors.orange : bgColor(displayRating);
+    final isLocalRule = call.isWildcardBlocked || call.isCountryBlocked || call.isHiddenNumber;
+    final color = isLocalRule ? Colors.orange : bgColor(displayRating);
     final String ratingText = labelText(context, displayRating);
 
     // Build the display text
     final String displayText;
-    if (call.isWildcardBlocked) {
-      final prefix = call.matchedWildcard;
-      displayText = (prefix != null && prefix.isNotEmpty)
-          ? context.l10n.matchedWildcardFilter('$prefix*')
-          : context.l10n.wildcardBlocked;
+    final localRule = localRuleBadgeText(context.l10n, call);
+    if (localRule != null) {
+      displayText = localRule;
     } else if (shouldBeBlocked) {
       // Show the rating for calls that meet the user's blocking criteria
       displayText = ratingText;
@@ -1505,7 +1629,9 @@ class _MainScreenState extends State<MainScreen> {
 
     return Dismissible(
       key: Key('call_${call.id}'),
-      direction: DismissDirection.horizontal,
+      // A call without a number has nothing to report, a contact is known: both can only be
+      // swiped away (deleted), not reported.
+      direction: hasNumber && !isContact ? DismissDirection.horizontal : DismissDirection.startToEnd,
       background: Container(
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.only(left: 20),
@@ -1584,10 +1710,16 @@ class _MainScreenState extends State<MainScreen> {
             leading: Stack(
               clipBehavior: Clip.none,
               children: [
-                call.isWildcardBlocked
+                isLocalRule
                     ? CircleAvatar(
                         backgroundColor: Colors.orange.withValues(alpha: 0.1),
-                        child: const Icon(Icons.filter_alt, color: Colors.orange),
+                        child: Icon(
+                            call.isHiddenNumber
+                                ? Icons.visibility_off
+                                : call.isCountryBlocked
+                                    ? Icons.public_off
+                                    : Icons.filter_alt,
+                            color: Colors.orange),
                       )
                     : buildRatingAvatar(displayRating),
                 if (isNew)
@@ -1646,7 +1778,9 @@ class _MainScreenState extends State<MainScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    call.label ?? call.phoneNumber,
+                    call.isHiddenNumber
+                        ? context.l10n.hiddenNumber
+                        : (call.label ?? call.phoneNumber),
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 16,
@@ -1755,11 +1889,25 @@ class _MainScreenState extends State<MainScreen> {
                     ),
                   ],
                 ),
+                if (!inlineActions.isEmpty)
+                  UnknownCallButtons(
+                    actions: inlineActions,
+                    onReportSpam: () {
+                      _markCallAsSeen(call);
+                      _reportAsSpam(context, call);
+                    },
+                    onAddContact: () {
+                      _markCallAsSeen(call);
+                      _addContact(context, call, inlineActions.addContact!);
+                    },
+                  ),
               ],
             ),
             onTap: () {
               _markCallAsSeen(call);
-              _viewOnPhoneBlock(call);
+              if (hasNumber) {
+                _viewOnPhoneBlock(call);
+              }
             },
             onLongPress: () => _showCallOptions(context, call),
           ),
@@ -1774,7 +1922,40 @@ class _MainScreenState extends State<MainScreen> {
 
     final items = <PopupMenuEntry<dynamic>>[];
 
-    // Always show both reporting options for all calls
+    // Calls without a number (#806) offer only "delete".
+    if (call.hasNumber) {
+      _addNumberOptions(context, call, items);
+    }
+
+    // Always show delete option
+    items.add(
+      PopupMenuItem(
+        child: Row(
+          children: [
+            Icon(Icons.delete, color: Colors.red),
+            SizedBox(width: 12),
+            Text(context.l10n.deleteCall),
+          ],
+        ),
+        onTap: () {
+          // Need to delay deletion slightly to allow menu to close
+          Future.delayed(Duration.zero, () => _deleteCall(call));
+        },
+      ),
+    );
+
+    showMenu(
+      context: context,
+      position: RelativeRect.fromRect(
+        _lastTapPosition & const Size(40, 40),
+        Offset.zero & overlay.size,
+      ),
+      items: items,
+    );
+  }
+
+  /// Adds "report as SPAM" and "report as legitimate" for [call].
+  void _addReportOptions(BuildContext context, ScreenedCall call, List<PopupMenuEntry<dynamic>> items) {
     items.add(
       PopupMenuItem(
         child: Row(
@@ -1811,6 +1992,13 @@ class _MainScreenState extends State<MainScreen> {
         },
       ),
     );
+  }
+
+  /// The call options that need the call's number: report, view on PhoneBlock, copy.
+  void _addNumberOptions(BuildContext context, ScreenedCall call, List<PopupMenuEntry<dynamic>> items) {
+    // Both reporting options for all calls with a number, except from a contact: a contact is
+    // known, there is nothing to report.
+    if (!isContactCall(call)) _addReportOptions(context, call, items);
 
     // View on PhoneBlock option
     items.add(
@@ -1847,36 +2035,92 @@ class _MainScreenState extends State<MainScreen> {
         },
       ),
     );
+  }
 
-    // Always show delete option
-    items.add(
-      PopupMenuItem(
-        child: Row(
-          children: [
-            Icon(Icons.delete, color: Colors.red),
-            SizedBox(width: 12),
-            Text(context.l10n.deleteCall),
-          ],
+  /// Adds the caller of [call] as contact to [target] (#831).
+  Future<void> _addContact(BuildContext context, ScreenedCall call, ContactTarget target) async {
+    switch (target) {
+      case ContactTarget.android:
+        await _addAndroidContact(context, call);
+      case ContactTarget.fritzbox:
+        await _addFritzBoxContact(context, call);
+    }
+  }
+
+  void _showError(BuildContext context, String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.red),
+    );
+  }
+
+  /// Opens Android's "new contact" screen with the number of [call]. The
+  /// contacts app writes the contact, so no contacts permission is needed.
+  /// Whether the user saves it cannot be known, so nothing is updated.
+  Future<void> _addAndroidContact(BuildContext context, ScreenedCall call) async {
+    bool opened;
+    try {
+      opened = await platform.invokeMethod<bool>('addContact', {
+            'phoneNumber': call.phoneNumber,
+          }) ??
+          false;
+    } on PlatformException catch (e, s) {
+      AppLogger.instance.error('contacts', 'Opening new contact screen failed', e, s);
+      opened = false;
+    }
+    if (!opened && context.mounted) {
+      _showError(context, context.l10n.noContactsApp);
+    }
+  }
+
+  /// Writes the caller of a Fritz!Box [call] into a Fritz!Box phonebook.
+  Future<void> _addFritzBoxContact(BuildContext context, ScreenedCall call) async {
+    final service = FritzBoxService.instance;
+    if (!service.isConnected) {
+      await service.checkConnection();
+      if (!context.mounted) return;
+      setState(() => _fritzboxState = service.connectionState);
+      if (!service.isConnected) {
+        _showError(
+            context,
+            service.connectionState == FritzBoxConnectionState.noLocalNetworkAccess
+                ? context.l10n.localNetworkDenied
+                : context.l10n.fritzboxNotReachableForContact);
+        return;
+      }
+    }
+
+    final config = await FritzBoxStorage.instance.getConfig();
+    if (!context.mounted) return;
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => AddFritzBoxContactDialog(
+        number: contactNumber(call.phoneNumber, call.label),
+        writer: service,
+        storedBookId: config?.contactPhonebookId,
+        storedBookName: config?.contactPhonebookName,
+        onBookPicked: (book) => FritzBoxStorage.instance.updateConfig(
+          contactPhonebookId: book.id,
+          contactPhonebookName: book.name,
         ),
-        onTap: () {
-          // Need to delay deletion slightly to allow menu to close
-          Future.delayed(Duration.zero, () => _deleteCall(call));
-        },
       ),
     );
+    if (name == null) return;
 
-    showMenu(
-      context: context,
-      position: RelativeRect.fromRect(
-        _lastTapPosition & const Size(40, 40),
-        Offset.zero & overlay.size,
+    // The row shows the name, and "add contact" disappears.
+    await ScreenedCallsDatabase.instance.updateLabelByPhoneNumber(call.phoneNumber, name);
+    await _loadScreenedCalls();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(context.l10n.contactAdded(name)),
+        backgroundColor: Colors.green,
       ),
-      items: items,
     );
   }
 
   /// Reports a call as legitimate.
   Future<void> _reportAsLegitimate(BuildContext context, ScreenedCall call) async {
+    if (!call.hasNumber) return;
     // Show comment dialog
     final comment = await _showCommentDialog(
       context,
@@ -1972,6 +2216,7 @@ class _MainScreenState extends State<MainScreen> {
 
   /// Shows rating selection dialog and reports the call as spam.
   Future<void> _reportAsSpam(BuildContext context, ScreenedCall call) async {
+    if (!call.hasNumber) return;
     final rating = await _showRatingDialog(context);
 
     if (rating == null) {
@@ -2489,6 +2734,7 @@ class _MainScreenState extends State<MainScreen> {
   /// Opens the phone number on PhoneBlock website in a WebView.
   /// Copies the call's phone number to the system clipboard.
   Future<void> _copyNumber(BuildContext context, ScreenedCall call) async {
+    if (!call.hasNumber) return;
     await Clipboard.setData(ClipboardData(text: call.phoneNumber));
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -2500,6 +2746,7 @@ class _MainScreenState extends State<MainScreen> {
   }
 
   Future<void> _viewOnPhoneBlock(ScreenedCall call) async {
+    if (!call.hasNumber) return;
     String? token = await getAuthToken();
     if (token == null) {
       if (mounted) {
@@ -2530,7 +2777,8 @@ class _MainScreenState extends State<MainScreen> {
   /// Marks all calls with the same phone number as seen.
   void _markCallAsSeen(ScreenedCall call) {
     final idsToRemove = _screenedCalls
-        .where((c) => c.id != null && c.phoneNumber == call.phoneNumber && newCallIds.contains(c.id))
+        .where((c) => c.id != null && newCallIds.contains(c.id)
+            && (call.hasNumber ? c.phoneNumber == call.phoneNumber : c.id == call.id))
         .map((c) => c.id!)
         .toList();
 
@@ -2541,14 +2789,12 @@ class _MainScreenState extends State<MainScreen> {
     }
   }
 
-  /// Gets the icon color for Fritz!Box based on connection state.
-  /// Builds the Fritz!Box drawer icon with shield badge for protection status.
+  /// Builds the Fritz!Box drawer icon, with a shield badge when protected.
   Widget _buildFritzBoxIcon() {
-    final routerColor = _getFritzBoxIconColor();
-    final isProtected = _cardDavStatus == CardDavStatus.synced;
-    final isConnected = _fritzboxState == FritzBoxConnectionState.connected;
+    final status = fritzBoxStatus(_fritzboxState, _cardDavStatus);
+    final routerColor = fritzBoxStatusColor(status);
 
-    if (isConnected) {
+    if (status == FritzBoxStatus.protected) {
       return Stack(
         clipBehavior: Clip.none,
         children: [
@@ -2562,10 +2808,10 @@ class _MainScreenState extends State<MainScreen> {
                 shape: BoxShape.circle,
               ),
               padding: const EdgeInsets.all(1),
-              child: Icon(
-                isProtected ? Icons.shield : Icons.shield_outlined,
+              child: const Icon(
+                Icons.shield,
                 size: 16,
-                color: isProtected ? Colors.green : Colors.grey,
+                color: Colors.green,
               ),
             ),
           ),
@@ -2576,39 +2822,19 @@ class _MainScreenState extends State<MainScreen> {
     return Icon(Icons.router, color: routerColor);
   }
 
-  Color _getFritzBoxIconColor() {
-    switch (_fritzboxState) {
-      case FritzBoxConnectionState.connected:
-        return _cardDavStatus == CardDavStatus.synced ? Colors.green : Colors.orange;
-      case FritzBoxConnectionState.offline:
-        return Colors.orange;
-      case FritzBoxConnectionState.error:
-        return Colors.red;
-      case FritzBoxConnectionState.notConfigured:
-        return Colors.grey;
-    }
-  }
-
   /// Gets the status text for Fritz!Box.
   String _getFritzBoxStatusText(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    switch (_fritzboxState) {
-      case FritzBoxConnectionState.connected:
-        if (_cardDavStatus == CardDavStatus.synced) {
-          return l10n.fritzboxConnected;
-        }
-        return l10n.fritzboxConnectedNotProtected;
-      case FritzBoxConnectionState.offline:
-        return l10n.fritzboxOffline;
-      case FritzBoxConnectionState.error:
-        return l10n.fritzboxError;
-      case FritzBoxConnectionState.notConfigured:
-        return l10n.fritzboxNotConfiguredShort;
-    }
+    return fritzBoxStatusText(AppLocalizations.of(context)!,
+        fritzBoxStatus(_fritzboxState, _cardDavStatus));
   }
 
   /// Builds the reports text showing votes and range votes.
   String _buildReportsText(ScreenedCall call) {
+    if (call.isHiddenNumber) {
+      // Nothing is looked up or reported for a call without a number (#806).
+      return '';
+    }
+
     if (call.isPersonallyBlocked) {
       final parts = <String>[context.l10n.onPersonalBlocklist];
       if (call.votes > 0) {
@@ -2893,12 +3119,6 @@ Future<void> registerBlocklistSync() async {
   );
 }
 
-/// Syncs wildcard prefixes from SQLite to SharedPreferences for CallChecker access.
-Future<void> syncWildcardPrefixesToNative() async {
-  final prefixes = await ScreenedCallsDatabase.instance.getWildcardPrefixes();
-  await platform.invokeMethod('setWildcardPrefixes', {'prefixes': prefixes});
-}
-
 Future<bool> checkPermission() async {
   try {
     return await platform.invokeMethod("checkPermission");
@@ -2984,6 +3204,24 @@ Rating _convertApiRating(api.Rating rating) {
 }
 
 /// Creates a CircleAvatar with rating-specific icon and colors.
+/// The call list label of a call blocked by a local rule (wildcard prefix, country filter or
+/// withheld number), or `null` if the call was decided by the PhoneBlock data.
+String? localRuleBadgeText(AppLocalizations l10n, ScreenedCall call) {
+  if (call.isHiddenNumber) {
+    return l10n.hiddenNumberBlocked;
+  }
+  if (call.isCountryBlocked) {
+    return l10n.countryFilterBlocked;
+  }
+  if (call.isWildcardBlocked) {
+    final prefix = call.matchedWildcard;
+    return (prefix != null && prefix.isNotEmpty)
+        ? l10n.matchedWildcardFilter('$prefix*')
+        : l10n.wildcardBlocked;
+  }
+  return null;
+}
+
 Widget buildRatingAvatar(Rating rating) {
   final color = bgColor(rating);
   return CircleAvatar(
@@ -3184,15 +3422,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _blocklistLastSync = 0;
   bool _isSyncing = false;
 
+  /// Summary of the country filter (#709): the allowed countries, or `null` if it is off.
+  String? _countryFilterSummary;
+
+  /// Whether calls with a withheld number are blocked (#806).
+  bool _blockHiddenNumbers = false;
+
+  /// Refreshes the sync date/version when a sync completes in the background (#503).
+  StreamSubscription<void>? _syncedSubscription;
+
   @override
   void initState() {
     super.initState();
     _loadSettings();
+    _loadCountryFilterSummary();
+    _loadBlockHiddenNumbers();
+    _syncedSubscription = BlocklistSyncService.instance.onSynced.listen((_) => _reloadSyncInfo());
   }
 
   @override
   void dispose() {
+    _syncedSubscription?.cancel();
     super.dispose();
+  }
+
+  Future<void> _reloadSyncInfo() async {
+    final syncInfo = await ScreenedCallsDatabase.instance.getBlocklistSyncInfo();
+    final blocklistCount = await ScreenedCallsDatabase.instance.getBlocklistCount();
+    if (!mounted) return;
+    setState(() {
+      _blocklistCount = blocklistCount;
+      _blocklistVersion = syncInfo['version'] as int;
+      _blocklistLastSync = syncInfo['lastSyncTime'] as int;
+    });
   }
 
   /// Load settings from SharedPreferences.
@@ -3234,6 +3496,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
       setState(() {
         _isLoading = false;
       });
+    }
+  }
+
+  Future<void> _loadCountryFilterSummary() async {
+    try {
+      final settings = await loadCountryFilter();
+      String? summary;
+      if (settings.enabled && mounted) {
+        final countries = await loadCountries(Localizations.localeOf(context).toLanguageTag());
+        summary = countryLabels(settings.countries, countries).join(', ');
+      }
+      if (!mounted) return;
+      setState(() => _countryFilterSummary = summary);
+    } catch (e, s) {
+      AppLogger.instance.error('settings', 'Error loading country filter', e, s);
+    }
+  }
+
+  Future<void> _loadBlockHiddenNumbers() async {
+    try {
+      final value = await loadBlockHiddenNumbers();
+      if (!mounted) return;
+      setState(() => _blockHiddenNumbers = value);
+    } catch (e, s) {
+      AppLogger.instance.error('settings', 'Error loading hidden number setting', e, s);
+    }
+  }
+
+  Future<void> _saveBlockHiddenNumbers(BuildContext context, bool value) async {
+    AppLogger.instance.info('settings', "Saving blockHiddenNumbers: $value");
+    try {
+      await saveBlockHiddenNumbers(value);
+      if (!mounted) return;
+      setState(() => _blockHiddenNumbers = value);
+    } catch (e, s) {
+      AppLogger.instance.error('settings', 'Error saving hidden number setting', e, s);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.l10n.errorSaving),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 
@@ -3577,6 +3883,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       },
                     ),
                   ),
+                const Divider(),
+                ListTile(
+                  title: Text(context.l10n.countryFilterTitle),
+                  subtitle: Text(_countryFilterSummary ?? context.l10n.countryFilterOff),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const CountryFilterScreen()),
+                    );
+                    _loadCountryFilterSummary();
+                  },
+                ),
+                SwitchListTile(
+                  title: Text(context.l10n.blockHiddenNumbers),
+                  subtitle: Text(context.l10n.blockHiddenNumbersDescription),
+                  value: _blockHiddenNumbers,
+                  onChanged: (value) => _saveBlockHiddenNumbers(context, value),
+                ),
                 const Divider(),
                 ListTile(
                   title: Text(context.l10n.mailboxForwardingTitle),
@@ -3970,8 +4295,7 @@ class _PersonalizedNumberListScreenState extends State<PersonalizedNumberListScr
 
         List<WildcardBlock> wildcards = [];
         if (_isBlacklist) {
-          await _syncWildcards(serverWildcards);
-          wildcards = await ScreenedCallsDatabase.instance.getAllWildcardBlocks();
+          wildcards = await WildcardSyncService.instance.reconcile(serverWildcards, widget.authToken);
         }
 
         setState(() {
@@ -3992,51 +4316,6 @@ class _PersonalizedNumberListScreenState extends State<PersonalizedNumberListScr
         _isLoading = false;
       });
     }
-  }
-
-  /// Reconciles local wildcard blocks with the server (#377).
-  ///
-  /// The server is the source of truth; the local copy exists only so the native
-  /// CallScreeningService can block offline. The app's pre-existing local-only wildcards are
-  /// lifted to the server once (migration); afterwards the local set mirrors the server, so
-  /// wildcards added or removed on any of the user's devices propagate here.
-  Future<void> _syncWildcards(List<api.PersonalizedNumber> serverWildcards) async {
-    final db = ScreenedCallsDatabase.instance;
-    final prefs = await SharedPreferences.getInstance();
-
-    // One-time migration of the app's existing local-only wildcards to the server.
-    if (!(prefs.getBool('wildcards_migrated') ?? false)) {
-      final onServer = serverWildcards.map((w) => w.phone).toSet();
-      for (final local in await db.getAllWildcardBlocks()) {
-        if (!onServer.contains(local.prefix) && await addWildcardToServer(local.prefix, widget.authToken)) {
-          serverWildcards.add(api.PersonalizedNumber(
-              phone: local.prefix, wildcard: true, created: local.created.millisecondsSinceEpoch));
-        }
-      }
-      await prefs.setBool('wildcards_migrated', true);
-    }
-
-    // Mirror the server set into the local store: add server-only, drop local-only.
-    final serverPrefixes = serverWildcards.map((w) => w.phone).toSet();
-    final local = await db.getAllWildcardBlocks();
-    final localPrefixes = local.map((w) => w.prefix).toSet();
-
-    for (final sw in serverWildcards) {
-      if (!localPrefixes.contains(sw.phone)) {
-        await db.insertWildcardBlock(WildcardBlock(
-          prefix: sw.phone,
-          comment: null,
-          created: sw.created > 0 ? DateTime.fromMillisecondsSinceEpoch(sw.created) : DateTime.now(),
-        ));
-      }
-    }
-    for (final lw in local) {
-      if (!serverPrefixes.contains(lw.prefix)) {
-        await db.deleteWildcardBlock(lw.id!);
-      }
-    }
-
-    await syncWildcardPrefixesToNative();
   }
 
   /// Edit the comment for a number in the list.
@@ -4246,7 +4525,7 @@ class _PersonalizedNumberListScreenState extends State<PersonalizedNumberListScr
     }
   }
 
-  /// Validates a wildcard prefix and stores it locally.
+  /// Validates a wildcard prefix and stores it on the server, then locally (#809).
   Future<void> _addWildcardNumber(BuildContext context, String phoneInput) async {
     final prefix = await _normalizeWildcardPrefix(phoneInput);
 
@@ -4285,17 +4564,22 @@ class _PersonalizedNumberListScreenState extends State<PersonalizedNumberListScr
       created: DateTime.now(),
     );
 
-    await ScreenedCallsDatabase.instance.insertWildcardBlock(block);
-    await syncWildcardPrefixesToNative();
-    // Sync the wildcard to the server (#377) so the user's other devices honor it too.
-    await addWildcardToServer(prefix, widget.authToken);
-    await _loadNumbers();
+    // Server first (#809): the local table mirrors the server (#377), so a rule stored only
+    // locally would be deleted again by the next sync.
+    final outcome = await addWildcardServerFirst(
+      addOnServer: () => addWildcardToServer(prefix, widget.authToken),
+      insertLocally: () => ScreenedCallsDatabase.instance.insertWildcardBlockIfAbsent(block),
+    );
+    if (outcome == WildcardEditOutcome.success) {
+      await _loadNumbers();
+    }
 
     if (context.mounted) {
+      final success = outcome == WildcardEditOutcome.success;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(context.l10n.wildcardAdded),
-          backgroundColor: Colors.green,
+          content: Text(success ? context.l10n.wildcardAdded : context.l10n.wildcardAddFailed),
+          backgroundColor: success ? Colors.green : Colors.red,
         ),
       );
     }
@@ -4767,21 +5051,24 @@ class _PersonalizedNumberListScreenState extends State<PersonalizedNumberListScr
 
         if (confirmed != true) return false;
 
-        await ScreenedCallsDatabase.instance.deleteWildcardBlock(block.id!);
-        await syncWildcardPrefixesToNative();
-        // Remove the wildcard on the server too (#377), so the deletion propagates.
-        await removeWildcardFromServer(block.prefix, widget.authToken);
+        // Server first (#809): a rule deleted only locally would come back with the next sync.
+        final outcome = await removeWildcardServerFirst(
+          removeOnServer: () => removeWildcardFromServer(block.prefix, widget.authToken),
+          deleteLocally: () => ScreenedCallsDatabase.instance.deleteWildcardBlock(block.id!),
+        );
+        final success = outcome == WildcardEditOutcome.success;
 
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(context.l10n.wildcardRemoved),
+              content: Text(success ? context.l10n.wildcardRemoved : context.l10n.wildcardRemoveFailed),
+              backgroundColor: success ? null : Colors.red,
               duration: const Duration(seconds: 2),
             ),
           );
         }
 
-        return true;
+        return success;
       },
       onDismissed: (direction) {
         setState(() {

@@ -689,10 +689,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get fritzboxTitle => 'Caja Fritz';
 
   @override
-  String get fritzboxConnected => 'Conectado';
+  String get fritzboxConnected => 'Conectado y protegido';
 
   @override
-  String get fritzboxConnectedNotProtected => 'Conectado, no protegido';
+  String get fritzboxConnectedPlain => 'Conectado';
 
   @override
   String get fritzboxOffline => 'No disponible';
@@ -729,6 +729,60 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get fritzboxSyncDescription =>
       '¡Recuperar la lista de llamadas del Fritz!';
+
+  @override
+  String get fritzboxLogKnownCallers =>
+      'Registrar las llamadas de contactos conocidos';
+
+  @override
+  String get fritzboxLogKnownCallersDescription =>
+      'Mostrar también en la lista de llamadas las llamadas procedentes de números de la agenda de la Fritz!Box';
+
+  @override
+  String get fritzboxCallFilter => 'Filtrar la lista de llamadas';
+
+  @override
+  String get fritzboxCallFilterAll => 'Todas las llamadas';
+
+  @override
+  String get fritzboxCallFilterTo => 'Llamadas a';
+
+  @override
+  String get fritzboxCallFilterBy => 'Atendida por';
+
+  @override
+  String get fritzboxCallFilterMobile => 'Móvil';
+
+  @override
+  String get fritzboxCallFilterMissed => 'Perdidas';
+
+  @override
+  String get fritzboxCallFilterHint =>
+      'Si no se selecciona nada en un grupo, se muestran todas las llamadas.';
+
+  @override
+  String get fritzboxCallFilterGone => 'Ya no está disponible en el Fritz!Box';
+
+  @override
+  String get fritzboxCallFilterRefused =>
+      'El Fritz!Box ha rechazado la solicitud de información sobre los números de teléfono y los dispositivos.';
+
+  @override
+  String get fritzboxCallFilterFailed =>
+      'No se han podido consultar los números de teléfono ni los dispositivos del Fritz!Box.';
+
+  @override
+  String get fritzboxCallFilterFallback =>
+      'Se muestran las entradas de llamadas anteriores.';
+
+  @override
+  String get callListFiltered => 'Filtrado';
+
+  @override
+  String get callListChangeFilter => 'Cambiar filtro';
+
+  @override
+  String get callListNoMatchingCalls => 'No hay llamadas para este filtro.';
 
   @override
   String fritzboxSyncComplete(int count) {
@@ -817,6 +871,31 @@ class AppLocalizationsEs extends AppLocalizations {
   String get fritzboxManualConnect => 'Conectar';
 
   @override
+  String get fritzboxEnterAddressManually =>
+      'Introducir la dirección manualmente';
+
+  @override
+  String get fritzboxInvalidAddress =>
+      'Dirección no válida. Introduce una dirección IP o un nombre de host.';
+
+  @override
+  String get fritzboxChooseDevice =>
+      'Se han detectado varios dispositivos. Seleccione su Fritz!Box.';
+
+  @override
+  String get localNetworkRationale =>
+      'Para encontrar el Fritz!Box y comunicarse con él, PhoneBlock necesita acceso a tu red doméstica.';
+
+  @override
+  String get localNetworkAllow => 'Permitir acceso';
+
+  @override
+  String get localNetworkDenied => 'No se permite el acceso a la red doméstica';
+
+  @override
+  String get localNetworkOpenSettings => 'Abrir ajustes';
+
+  @override
   String get fritzboxLoginDescription =>
       'Introduzca sus datos de acceso a Fritz!Box. Puede encontrarlos en la interfaz de usuario de Fritz!Box en Sistema > Usuario de Fritz!Box.';
 
@@ -899,6 +978,10 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get fritzboxBlocklistConfigFailed =>
       'No se ha podido configurar la lista de bloqueo.';
+
+  @override
+  String get fritzboxNeedsSettingsRight =>
+      'Para ello, el usuario de Fritz!Box necesita el derecho «Configuración de Fritz!Box».';
 
   @override
   String get fritzboxCardDavStatus => 'Estado de CardDAV';
@@ -1100,6 +1183,14 @@ class AppLocalizationsEs extends AppLocalizations {
   String get wildcardRemoved => 'Regla comodín eliminada';
 
   @override
+  String get wildcardAddFailed =>
+      'No se ha podido bloquear el rango de números: PhoneBlock no está disponible. Inténtalo de nuevo más tarde.';
+
+  @override
+  String get wildcardRemoveFailed =>
+      'No se ha podido eliminar la regla comodín: PhoneBlock no está disponible. Inténtalo de nuevo más tarde.';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return '¿Quitar realmente la regla comodín $prefix*?';
   }
@@ -1211,4 +1302,129 @@ class AppLocalizationsEs extends AppLocalizations {
   String personalizedAddedDate(String date) {
     return 'Añadido: $date';
   }
+
+  @override
+  String get countryFilterTitle => 'Bloquear llamadas desde el extranjero';
+
+  @override
+  String get countryFilterDescription =>
+      'Solo se permiten las llamadas procedentes de los países autorizados.';
+
+  @override
+  String get countryFilterOff => 'Desactivado';
+
+  @override
+  String get allowedCountries => 'Países permitidos';
+
+  @override
+  String get addCountry => 'Añadir país';
+
+  @override
+  String get searchCountry => 'Buscar país o prefijo telefónico';
+
+  @override
+  String countrySharedCallingCode(String countries) {
+    return 'También se aplica a $countries';
+  }
+
+  @override
+  String get countryFilterKeepOne => 'Debe quedar al menos un país permitido.';
+
+  @override
+  String get countryFilterBlocked => 'Filtro por país';
+
+  @override
+  String get blockHiddenNumbers => 'Bloquear llamadas con número oculto';
+
+  @override
+  String get blockHiddenNumbersDescription =>
+      'Se rechazan las llamadas sin número de teléfono.';
+
+  @override
+  String get hiddenNumber => 'Número oculto';
+
+  @override
+  String get hiddenNumberBlocked => 'Anónimo';
+
+  @override
+  String get addContact => 'Crear contacto';
+
+  @override
+  String get addContactTitle => 'Crear un contacto en el Fritz!Box';
+
+  @override
+  String get addContactName => 'Nombre';
+
+  @override
+  String get addContactNameRequired => 'Introduce un nombre, por favor.';
+
+  @override
+  String get addContactNumberType => 'Tipo de número';
+
+  @override
+  String get numberTypeHome => 'Particular';
+
+  @override
+  String get numberTypeMobile => 'Móvil';
+
+  @override
+  String get numberTypeWork => 'De empresa';
+
+  @override
+  String get numberTypeFaxHome => 'Fax privado';
+
+  @override
+  String get numberTypeFaxWork => 'Fax de empresa';
+
+  @override
+  String get addContactVip => 'Persona importante (VIP)';
+
+  @override
+  String get addContactPhonebook => 'Agenda telefónica';
+
+  @override
+  String get addContactChangePhonebook => 'Cambiar';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name (sincronizada, de solo lectura)';
+  }
+
+  @override
+  String get addContactPickPhonebook =>
+      'Selecciona la agenda en la que se va a guardar el contacto.';
+
+  @override
+  String get addContactNotWritable =>
+      'Esta agenda está sincronizada y protegida contra escritura. Por favor, elige otra.';
+
+  @override
+  String get addContactPhonebookMoved =>
+      'La agenda guardada ya no existe. Vuelve a marcar, por favor.';
+
+  @override
+  String get addContactNoWritablePhonebook =>
+      'El Fritz!Box no dispone de una agenda en la que se puedan añadir contactos.';
+
+  @override
+  String get addContactPhonebooksUnreadable =>
+      'No se han podido leer las agendas telefónicas de la Fritz!Box. Inténtalo de nuevo más tarde.';
+
+  @override
+  String addContactError(String error) {
+    return 'No se ha podido crear el contacto: $error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return '$name se ha añadido a la agenda de la Fritz!Box.';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      'No se puede acceder al Fritz!Box. Los contactos para llamadas del Fritz!Box solo se pueden crear en la red doméstica.';
+
+  @override
+  String get noContactsApp =>
+      'No se ha encontrado ninguna aplicación de contactos con la que se pueda crear el contacto.';
 }

@@ -1,4 +1,14 @@
-Version 1.3.2:
-* Help for blocked callers reaching the mailbox: Settings > call screening opens the dialer pre-filled with the codes to check, switch off and switch on again busy forwarding (#549)
-* Adding a number ending in * to the blocklist creates a range rule instead of failing with "Error 400"; invalid input is shown in the dialog (#481)
-* The add button no longer covers the last entry of the lists (#487)
+Version 1.4.0:
+* Country filter (#709)
+* Block withheld numbers (#806)
+* Call list filter (#294)
+* Unknown calls: report spam, add contact (#831)
+* Android 17: Fritz!Box discovery (#660, #819)
+* Mailbox help for blocked calls (#549)
+* Trailing * = range rule (#481)
+* Website range rules apply at once (#487)
+* Consistent protection status (#544)
+* No old call list after reinstall (#484)
+* No lost Fritz!Box calls (#361)
+* Blocklist catch-up (#503)
+* Restricted Fritz!Box user suffices (#268)

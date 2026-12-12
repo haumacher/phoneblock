@@ -1274,11 +1274,11 @@ abstract class AppLocalizations {
   /// **'Verbunden und geschützt'**
   String get fritzboxConnected;
 
-  /// Fritz!Box connected but CardDAV spam protection not active
+  /// Fritz!Box connected; the PhoneBlock blocklist phonebook is not (yet) synced, so no protection is claimed
   ///
   /// In de, this message translates to:
-  /// **'Verbunden, nicht geschützt'**
-  String get fritzboxConnectedNotProtected;
+  /// **'Verbunden'**
+  String get fritzboxConnectedPlain;
 
   /// Fritz!Box offline status
   ///
@@ -1345,6 +1345,102 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Anrufliste von der Fritz!Box abrufen'**
   String get fritzboxSyncDescription;
+
+  /// Switch on the Fritz!Box settings screen: also import calls from callers with a name in the Fritz!Box phonebook into the call list (same wording as the dongle UI)
+  ///
+  /// In de, this message translates to:
+  /// **'Bekannte Anrufer protokollieren'**
+  String get fritzboxLogKnownCallers;
+
+  /// Subtitle of the switch that also imports calls from known callers (Fritz!Box phonebook) into the call list
+  ///
+  /// In de, this message translates to:
+  /// **'Auch Anrufe von Nummern aus dem Fritz!Box-Telefonbuch in der Anrufliste anzeigen'**
+  String get fritzboxLogKnownCallersDescription;
+
+  /// Fritz!Box settings entry and title of the screen that selects which calls the call list shows
+  ///
+  /// In de, this message translates to:
+  /// **'Anrufliste filtern'**
+  String get fritzboxCallFilter;
+
+  /// Subtitle of the call list filter entry when no filter is set
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Anrufe'**
+  String get fritzboxCallFilterAll;
+
+  /// Group heading in the call list filter: the called number (the phone itself or an own number of the Fritz!Box)
+  ///
+  /// In de, this message translates to:
+  /// **'Anrufe an'**
+  String get fritzboxCallFilterTo;
+
+  /// Group heading in the call list filter: the device that answered the call
+  ///
+  /// In de, this message translates to:
+  /// **'Angenommen von'**
+  String get fritzboxCallFilterBy;
+
+  /// Filter entry for calls screened on the phone itself (not via the Fritz!Box)
+  ///
+  /// In de, this message translates to:
+  /// **'Handy'**
+  String get fritzboxCallFilterMobile;
+
+  /// Filter entry for Fritz!Box calls no device answered (missed or rejected)
+  ///
+  /// In de, this message translates to:
+  /// **'Verpasst'**
+  String get fritzboxCallFilterMissed;
+
+  /// Hint on the call list filter screen: a group with nothing checked does not restrict the list
+  ///
+  /// In de, this message translates to:
+  /// **'Ohne Auswahl in einer Gruppe werden alle Anrufe angezeigt.'**
+  String get fritzboxCallFilterHint;
+
+  /// Subtitle of a selected filter entry the Fritz!Box no longer has (it can still be unchecked)
+  ///
+  /// In de, this message translates to:
+  /// **'Nicht mehr in der Fritz!Box'**
+  String get fritzboxCallFilterGone;
+
+  /// Shown on the call list filter screen when the Fritz!Box refuses to list its numbers and devices (missing rights)
+  ///
+  /// In de, this message translates to:
+  /// **'Die Fritz!Box hat die Abfrage der Rufnummern und Geräte abgelehnt.'**
+  String get fritzboxCallFilterRefused;
+
+  /// Shown on the call list filter screen when the Fritz!Box is not reachable or a query failed
+  ///
+  /// In de, this message translates to:
+  /// **'Rufnummern und Geräte der Fritz!Box konnten nicht abgefragt werden.'**
+  String get fritzboxCallFilterFailed;
+
+  /// Second line after the refused/failed message: the entries come from already imported calls
+  ///
+  /// In de, this message translates to:
+  /// **'Angeboten werden die Einträge aus bisherigen Anrufen.'**
+  String get fritzboxCallFilterFallback;
+
+  /// Indicator above the call list when a call list filter is active
+  ///
+  /// In de, this message translates to:
+  /// **'Gefiltert'**
+  String get callListFiltered;
+
+  /// Link next to the 'filtered' indicator above the call list, opens the filter screen
+  ///
+  /// In de, this message translates to:
+  /// **'Filter ändern'**
+  String get callListChangeFilter;
+
+  /// Shown instead of the call list when calls exist but the filter hides all of them
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Anrufe für diesen Filter.'**
+  String get callListNoMatchingCalls;
 
   /// Sync complete message
   ///
@@ -1465,6 +1561,48 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Verbinden'**
   String get fritzboxManualConnect;
+
+  /// Fritz!Box setup: button to enter the Fritz!Box address (IP or host name) by hand instead of using the search result
+  ///
+  /// In de, this message translates to:
+  /// **'Adresse manuell eingeben'**
+  String get fritzboxEnterAddressManually;
+
+  /// Fritz!Box setup: error for a manually entered address that is neither an IP address nor a host name
+  ///
+  /// In de, this message translates to:
+  /// **'Ungültige Adresse. Bitte eine IP-Adresse oder einen Hostnamen eingeben.'**
+  String get fritzboxInvalidAddress;
+
+  /// Fritz!Box setup: shown above the list when several devices (e.g. Fritz!Box and mesh repeater) were found
+  ///
+  /// In de, this message translates to:
+  /// **'Mehrere Geräte gefunden. Bitte wählen Sie Ihre Fritz!Box.'**
+  String get fritzboxChooseDevice;
+
+  /// Explanation shown before Android asks for the local network permission (Android 17), needed to reach the Fritz!Box
+  ///
+  /// In de, this message translates to:
+  /// **'Um die Fritz!Box zu finden und mit ihr zu sprechen, braucht PhoneBlock Zugriff auf Ihr Heimnetz.'**
+  String get localNetworkRationale;
+
+  /// Button that opens the Android dialog asking for local network access
+  ///
+  /// In de, this message translates to:
+  /// **'Zugriff erlauben'**
+  String get localNetworkAllow;
+
+  /// Fritz!Box status/error: the app has no permission to access the local network, so the Fritz!Box cannot be reached
+  ///
+  /// In de, this message translates to:
+  /// **'Zugriff aufs Heimnetz nicht erlaubt'**
+  String get localNetworkDenied;
+
+  /// Button that opens the Android app settings to grant the local network permission
+  ///
+  /// In de, this message translates to:
+  /// **'Einstellungen öffnen'**
+  String get localNetworkOpenSettings;
 
   /// Login description
   ///
@@ -1609,6 +1747,12 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Blockliste konnte nicht eingerichtet werden.'**
   String get fritzboxBlocklistConfigFailed;
+
+  /// Shown when the Fritz!Box refuses a change (blocklist phonebook, answer bot, DynDNS) because the Fritz!Box user lacks the right 'FRITZ!Box Einstellungen' (keep that right's name as shown in the Fritz!Box user interface)
+  ///
+  /// In de, this message translates to:
+  /// **'Dafür braucht der Fritz!Box-Benutzer das Recht „FRITZ!Box Einstellungen“.'**
+  String get fritzboxNeedsSettingsRight;
 
   /// CardDAV status label in settings
   ///
@@ -1958,6 +2102,18 @@ abstract class AppLocalizations {
   /// **'Wildcard-Regel entfernt'**
   String get wildcardRemoved;
 
+  /// Error message when the server did not accept a new wildcard rule (offline or server error); the rule was not saved
+  ///
+  /// In de, this message translates to:
+  /// **'Nummernbereich konnte nicht gesperrt werden: PhoneBlock nicht erreichbar. Bitte später erneut versuchen.'**
+  String get wildcardAddFailed;
+
+  /// Error message when the server did not accept deleting a wildcard rule (offline or server error); the rule is kept
+  ///
+  /// In de, this message translates to:
+  /// **'Wildcard-Regel konnte nicht entfernt werden: PhoneBlock nicht erreichbar. Bitte später erneut versuchen.'**
+  String get wildcardRemoveFailed;
+
   /// Confirmation dialog text for removing a wildcard rule
   ///
   /// In de, this message translates to:
@@ -2095,6 +2251,222 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Hinzugefügt: {date}'**
   String personalizedAddedDate(String date);
+
+  /// Settings entry and switch of the country filter that blocks calls from countries not on the allowed list
+  ///
+  /// In de, this message translates to:
+  /// **'Anrufe aus dem Ausland blockieren'**
+  String get countryFilterTitle;
+
+  /// Subtitle of the country filter switch
+  ///
+  /// In de, this message translates to:
+  /// **'Nur Anrufe aus den erlaubten Ländern kommen durch.'**
+  String get countryFilterDescription;
+
+  /// Settings subtitle when the country filter is switched off
+  ///
+  /// In de, this message translates to:
+  /// **'Aus'**
+  String get countryFilterOff;
+
+  /// Heading of the list of countries the country filter lets through
+  ///
+  /// In de, this message translates to:
+  /// **'Erlaubte Länder'**
+  String get allowedCountries;
+
+  /// Button that opens the country picker of the country filter
+  ///
+  /// In de, this message translates to:
+  /// **'Land hinzufügen'**
+  String get addCountry;
+
+  /// Hint of the search field in the country picker
+  ///
+  /// In de, this message translates to:
+  /// **'Land oder Vorwahl suchen'**
+  String get searchCountry;
+
+  /// Picker hint for a calling code that several countries share (e.g. +1): allowing one country allows all of them
+  ///
+  /// In de, this message translates to:
+  /// **'Gilt auch für {countries}'**
+  String countrySharedCallingCode(String countries);
+
+  /// Message when the user tries to remove the last allowed country
+  ///
+  /// In de, this message translates to:
+  /// **'Mindestens ein Land muss erlaubt bleiben.'**
+  String get countryFilterKeepOne;
+
+  /// Call list label for a call blocked by the country filter
+  ///
+  /// In de, this message translates to:
+  /// **'Länderfilter'**
+  String get countryFilterBlocked;
+
+  /// Settings switch: reject calls whose caller number is withheld or missing
+  ///
+  /// In de, this message translates to:
+  /// **'Anrufe mit unterdrückter Nummer blockieren'**
+  String get blockHiddenNumbers;
+
+  /// Subtitle of the switch that blocks calls with a withheld number
+  ///
+  /// In de, this message translates to:
+  /// **'Anrufe ohne übermittelte Rufnummer werden abgewiesen.'**
+  String get blockHiddenNumbersDescription;
+
+  /// Call list title of a call that came without a caller number
+  ///
+  /// In de, this message translates to:
+  /// **'Unterdrückte Nummer'**
+  String get hiddenNumber;
+
+  /// Short call list label (badge) for a call blocked because its number was withheld
+  ///
+  /// In de, this message translates to:
+  /// **'Anonym'**
+  String get hiddenNumberBlocked;
+
+  /// Short button on an unknown call in the call list: save the caller as a contact
+  ///
+  /// In de, this message translates to:
+  /// **'Kontakt anlegen'**
+  String get addContact;
+
+  /// Title of the dialog that adds a caller to a Fritz!Box phonebook
+  ///
+  /// In de, this message translates to:
+  /// **'Kontakt in der Fritz!Box anlegen'**
+  String get addContactTitle;
+
+  /// Label of the contact name field
+  ///
+  /// In de, this message translates to:
+  /// **'Name'**
+  String get addContactName;
+
+  /// Error when saving a contact without a name
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte einen Namen eingeben.'**
+  String get addContactNameRequired;
+
+  /// Label of the number type selection (home, mobile, work, fax)
+  ///
+  /// In de, this message translates to:
+  /// **'Art der Nummer'**
+  String get addContactNumberType;
+
+  /// Phone number type: private landline
+  ///
+  /// In de, this message translates to:
+  /// **'Privat'**
+  String get numberTypeHome;
+
+  /// Phone number type: mobile phone
+  ///
+  /// In de, this message translates to:
+  /// **'Mobil'**
+  String get numberTypeMobile;
+
+  /// Phone number type: business landline
+  ///
+  /// In de, this message translates to:
+  /// **'Geschäftlich'**
+  String get numberTypeWork;
+
+  /// Phone number type: private fax
+  ///
+  /// In de, this message translates to:
+  /// **'Fax privat'**
+  String get numberTypeFaxHome;
+
+  /// Phone number type: business fax
+  ///
+  /// In de, this message translates to:
+  /// **'Fax geschäftlich'**
+  String get numberTypeFaxWork;
+
+  /// Checkbox: mark the new Fritz!Box contact as important person (VIP)
+  ///
+  /// In de, this message translates to:
+  /// **'Wichtige Person (VIP)'**
+  String get addContactVip;
+
+  /// Label of the Fritz!Box phonebook the contact is written to
+  ///
+  /// In de, this message translates to:
+  /// **'Telefonbuch'**
+  String get addContactPhonebook;
+
+  /// Button to choose another Fritz!Box phonebook for new contacts
+  ///
+  /// In de, this message translates to:
+  /// **'Ändern'**
+  String get addContactChangePhonebook;
+
+  /// Entry of a Fritz!Box phonebook that mirrors an online address book and cannot be written to
+  ///
+  /// In de, this message translates to:
+  /// **'{name} (synchronisiert, schreibgeschützt)'**
+  String phonebookReadOnly(String name);
+
+  /// Hint shown with the Fritz!Box phonebook picker
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte das Telefonbuch wählen, in das der Kontakt eingetragen wird.'**
+  String get addContactPickPhonebook;
+
+  /// Error: the Fritz!Box refused to write to the chosen phonebook because it mirrors an online address book
+  ///
+  /// In de, this message translates to:
+  /// **'Dieses Telefonbuch ist synchronisiert und schreibgeschützt. Bitte ein anderes wählen.'**
+  String get addContactNotWritable;
+
+  /// Error: the remembered Fritz!Box phonebook was deleted or renamed
+  ///
+  /// In de, this message translates to:
+  /// **'Das gespeicherte Telefonbuch gibt es nicht mehr. Bitte erneut wählen.'**
+  String get addContactPhonebookMoved;
+
+  /// Error: all Fritz!Box phonebooks are synchronized (read-only)
+  ///
+  /// In de, this message translates to:
+  /// **'Die Fritz!Box hat kein Telefonbuch, in das Kontakte eingetragen werden können.'**
+  String get addContactNoWritablePhonebook;
+
+  /// Error: the list of Fritz!Box phonebooks or online address books could not be read
+  ///
+  /// In de, this message translates to:
+  /// **'Die Telefonbücher der Fritz!Box konnten nicht gelesen werden. Bitte später erneut versuchen.'**
+  String get addContactPhonebooksUnreadable;
+
+  /// Error when writing a contact to the Fritz!Box failed
+  ///
+  /// In de, this message translates to:
+  /// **'Kontakt konnte nicht angelegt werden: {error}'**
+  String addContactError(String error);
+
+  /// Confirmation after a contact was written to the Fritz!Box
+  ///
+  /// In de, this message translates to:
+  /// **'{name} wurde ins Telefonbuch der Fritz!Box eingetragen.'**
+  String contactAdded(String name);
+
+  /// Error when adding a contact for a Fritz!Box call while the Fritz!Box cannot be reached
+  ///
+  /// In de, this message translates to:
+  /// **'Fritz!Box nicht erreichbar. Kontakte für Fritz!Box-Anrufe können nur im Heimnetz angelegt werden.'**
+  String get fritzboxNotReachableForContact;
+
+  /// Error when no app on the phone can create a new contact
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Kontakte-App gefunden, mit der der Kontakt angelegt werden kann.'**
+  String get noContactsApp;
 }
 
 class _AppLocalizationsDelegate

@@ -6,31 +6,19 @@ import 'package:flutter/foundation.dart';
 import 'package:fritz_tr064/fritz_tr064.dart';
 import 'package:http/http.dart' as http;
 import 'package:jsontool/jsontool.dart';
+import 'package:phoneblock_mobile/fritzbox/call_list_filter.dart';
+import 'package:phoneblock_mobile/fritzbox/call_list_import.dart';
+import 'package:phoneblock_mobile/fritzbox/fritzbox_contact.dart';
+import 'package:phoneblock_mobile/fritzbox/fritzbox_login.dart';
 import 'package:phoneblock_mobile/fritzbox/fritzbox_models.dart';
+import 'package:phoneblock_mobile/fritzbox/fritzbox_rights.dart';
+import 'package:phoneblock_mobile/fritzbox/fritzbox_status.dart';
 import 'package:phoneblock_mobile/fritzbox/fritzbox_storage.dart';
+import 'package:phoneblock_mobile/fritzbox/local_network_access.dart';
 import 'package:phoneblock_mobile/logging/app_logger.dart';
-import 'package:phoneblock_mobile/fritzbox/phone_number_utils.dart' as phone_utils;
 import 'package:phoneblock_mobile/main.dart';
 import 'package:phoneblock_mobile/storage.dart';
 import 'package:phoneblock_shared/phoneblock_shared.dart' hide getAuthToken;
-
-/// Status of CardDAV synchronization.
-enum CardDavStatus {
-  /// CardDAV is not configured.
-  notConfigured,
-
-  /// CardDAV is configured but disabled.
-  disabled,
-
-  /// CardDAV is synced successfully.
-  synced,
-
-  /// CardDAV sync is pending.
-  syncPending,
-
-  /// CardDAV sync failed.
-  error,
-}
 
 /// Normalizes a phone number to international E.164 format.
 /// Uses the native Android libphonenumber library via MethodChannel.
@@ -49,13 +37,20 @@ Future<String?> normalizePhoneNumber(String phoneNumber, {String? countryCode}) 
 }
 
 /// Service for communicating with Fritz!Box via TR-064 protocol.
-class FritzBoxService {
+class FritzBoxService implements PhonebookContactWriter {
   static final FritzBoxService instance = FritzBoxService._init();
 
   Tr64Client? _client;
   FritzBoxConnectionState _connectionState = FritzBoxConnectionState.notConfigured;
 
   FritzBoxService._init();
+
+  /// Creates a service talking to the given, already connected [client]
+  /// without stored credentials or configuration.
+  @visibleForTesting
+  FritzBoxService.forTest(Tr64Client client)
+      : _client = client,
+        _connectionState = FritzBoxConnectionState.connected;
 
   /// Current connection state.
   FritzBoxConnectionState get connectionState => _connectionState;
@@ -109,8 +104,25 @@ class FritzBoxService {
     return success;
   }
 
+  /// Whether the app may access the local network; if not, the connection
+  /// state becomes [FritzBoxConnectionState.noLocalNetworkAccess] and an
+  /// existing client is dropped.
+  ///
+  /// The central check before connecting to the Fritz!Box (issue #660):
+  /// without the access, every LAN call would run into a timeout.
+  Future<bool> _checkLocalNetworkAccess() async {
+    if (await LocalNetworkAccess.instance.isGranted()) return true;
+    AppLogger.instance.info('fritzbox',
+        'No access to the local network, not connecting to the Fritz!Box');
+    _client?.close();
+    _client = null;
+    _connectionState = FritzBoxConnectionState.noLocalNetworkAccess;
+    return false;
+  }
+
   /// Internal connect method.
   Future<bool> _connect(FritzBoxCredentials credentials) async {
+    if (!await _checkLocalNetworkAccess()) return false;
     try {
       // Close existing client if any
       _client?.close();
@@ -124,26 +136,12 @@ class FritzBoxService {
       // Connect to fetch device description
       await _client!.connect();
 
-      // Test connection by getting device info
-      final deviceInfo = await getDeviceInfo();
-      if (deviceInfo == null || (deviceInfo.modelName?.isEmpty ?? true)) {
-        AppLogger.instance.error('fritzbox', 'Fritz!Box auth failed: no device info returned');
+      // Verify the login and read model and FRITZ!OS version. Works for a
+      // Fritz!Box user that only has the call list right (issue #268).
+      final deviceInfo = await verifyLogin(_client!);
+      if (deviceInfo == null) {
         _connectionState = FritzBoxConnectionState.error;
         return false;
-      }
-
-      // Verify authentication by making a call that requires auth
-      // Getting the call list URL requires authentication
-      final onTelService = _client!.onTel();
-      if (onTelService != null) {
-        try {
-          // This call will fail with SoapFaultException if auth is invalid
-          await onTelService.getCallList();
-        } catch (e, s) {
-          AppLogger.instance.error('fritzbox', 'Fritz!Box auth verification failed', e, s);
-          _connectionState = FritzBoxConnectionState.error;
-          return false;
-        }
       }
 
       _connectionState = FritzBoxConnectionState.connected;
@@ -187,16 +185,24 @@ class FritzBoxService {
   ///
   /// If [action] throws (e.g. due to an HTTP 503 from a stale session),
   /// re-establishes the TR-064 connection and retries the action once.
+  ///
+  /// A refusal because the Fritz!Box user lacks the right "FRITZ!Box
+  /// Einstellungen" is thrown as [FritzBoxInsufficientRightsException]
+  /// without reconnecting - a new connection would be refused the same way.
   Future<T> _withReconnect<T>(Future<T> Function() action) async {
+    await LocalNetworkAccess.instance.ensureGranted();
     try {
-      return await action();
+      return await guardRights(action);
+    } on FritzBoxInsufficientRightsException catch (e) {
+      AppLogger.instance.warn('fritzbox', '_withReconnect: Refused, $e');
+      rethrow;
     } catch (e, s) {
       AppLogger.instance.error('fritzbox', '_withReconnect: Action failed, attempting reconnect', e, s);
       final credentials = await FritzBoxStorage.instance.getCredentials();
       if (credentials == null) rethrow;
       final success = await _connect(credentials);
       if (!success) rethrow;
-      return await action();
+      return await guardRights(action);
     }
   }
 
@@ -217,6 +223,7 @@ class FritzBoxService {
   /// LANConfigSecurity service for the default login username.
   /// Returns null if the username cannot be determined.
   Future<String?> getDefaultUsername(String host) async {
+    if (!await LocalNetworkAccess.instance.isGranted()) return null;
     final anonClient = Tr64Client(
       host: host,
       username: '',
@@ -241,277 +248,113 @@ class FritzBoxService {
     }
   }
 
-  /// Gets device information from Fritz!Box.
+  /// Gets device information from Fritz!Box (see [readDeviceInfo]).
+  ///
+  /// Returns null if the Fritz!Box could not be queried.
   Future<FritzBoxDeviceInfo?> getDeviceInfo() async {
     if (_client == null) return null;
 
     try {
-      final deviceInfoService = _client!.deviceInfo();
-      if (deviceInfoService == null) {
-        AppLogger.instance.warn('fritzbox', 'DeviceInfo service not available');
-        return null;
-      }
-      final info = await deviceInfoService.getInfo();
-      return FritzBoxDeviceInfo(
-        host: _client!.host,
-        modelName: info.modelName,
-        fritzosVersion: info.softwareVersion,
-        serialNumber: info.serialNumber,
-      );
+      return await readDeviceInfo(_client!);
     } catch (e, s) {
       AppLogger.instance.error('fritzbox', 'Error getting device info', e, s);
       return null;
     }
   }
 
-  /// Gets the call list from Fritz!Box.
+  /// Fetches the parsed call list from the Fritz!Box, limited to the last
+  /// [days] days (all entries if null).
   ///
-  /// Filters calls according to spec:
-  /// - Include calls with no name (unknown caller)
-  /// - Include calls with name starting with "SPAM: " (CardDAV blocklist)
-  /// - Exclude other named contacts
-  Future<List<ScreenedCall>> getCallList({DateTime? since, int? days}) async {
-    if (_client == null) return [];
+  /// Returns null if the list could not be fetched.
+  Future<List<CallListEntry>?> _fetchCallListEntries({int? days}) async {
+    if (_client == null) return null;
 
     try {
-      // Get call list entries using the onTel service
       final onTelService = _client!.onTel();
       if (onTelService == null) {
         AppLogger.instance.warn('fritzbox', 'OnTel service not available');
-        return [];
+        return null;
       }
-
-      // Get call list entries (already parsed), limited by days if specified
-      final entries = await onTelService.getCallListEntries(days: days);
-      if (entries.isEmpty) {
-        AppLogger.instance.info('fritzbox', 'No call list entries returned');
-        return [];
-      }
-
-      // Convert to ScreenedCall objects
-      final calls = _convertCallListEntries(entries, since);
-
-      return calls;
+      return await onTelService.getCallListEntries(days: days);
     } catch (e, s) {
       AppLogger.instance.error('fritzbox', 'Error getting call list', e, s);
-      return [];
-    }
-  }
-
-  /// Converts CallListEntry objects to ScreenedCall objects with filtering.
-  List<ScreenedCall> _convertCallListEntries(List<CallListEntry> entries, DateTime? since) {
-    final calls = <ScreenedCall>[];
-
-    for (final entry in entries) {
-      // Determine call type
-      final callType = _convertCallType(entry.type);
-
-      // Skip outgoing calls - they cannot be spam
-      if (callType == FritzBoxCallType.outgoing ||
-          callType == FritzBoxCallType.activeOutgoing) {
-        continue;
-      }
-
-      // Get caller phone number (incoming calls only at this point)
-      final phoneNumber = entry.caller;
-
-      // Skip if no phone number
-      if (phoneNumber.isEmpty) continue;
-
-      // Apply filtering rules per spec:
-      // - No name -> Include (unknown caller)
-      // - Name starts with "SPAM: " -> Include (CardDAV blocklist entry)
-      // - Other name -> Exclude (known contact)
-      final name = entry.name;
-      if (name.isNotEmpty && !name.startsWith('SPAM: ')) {
-        continue;
-      }
-
-      // Parse date (format: DD.MM.YY HH:MM)
-      final timestamp = _parseGermanDate(entry.date);
-      if (timestamp == null) continue;
-
-      // Filter by since date if provided
-      if (since != null && timestamp.isBefore(since)) continue;
-
-      // Parse duration (format: H:MM or M:SS)
-      final duration = _parseDuration(entry.duration);
-
-      // Determine if call was blocked (only rejected calls are actually blocked)
-      // missed = not answered, rejected = refused by call barring
-      final wasBlocked = callType == FritzBoxCallType.rejected;
-
-      calls.add(ScreenedCall(
-        phoneNumber: phoneNumber,
-        timestamp: timestamp,
-        wasBlocked: wasBlocked,
-        votes: 0, // Will be enriched later
-        source: CallSource.fritzbox,
-        duration: duration,
-        device: entry.device.isEmpty ? null : entry.device,
-        fritzboxId: entry.id.toString(),
-        callType: callType,
-        label: null,
-      ));
-    }
-
-    return calls;
-  }
-
-  /// Converts fritz_tr064 CallType to FritzBoxCallType.
-  FritzBoxCallType _convertCallType(CallType? type) {
-    if (type == null) return FritzBoxCallType.missed;
-    switch (type) {
-      case CallType.incoming:
-        return FritzBoxCallType.incoming;
-      case CallType.missed:
-        return FritzBoxCallType.missed;
-      case CallType.outgoing:
-        return FritzBoxCallType.outgoing;
-      case CallType.activeIncoming:
-        return FritzBoxCallType.activeIncoming;
-      case CallType.rejected:
-        return FritzBoxCallType.rejected;
-      case CallType.activeOutgoing:
-        return FritzBoxCallType.activeOutgoing;
-    }
-  }
-
-  /// Parses German date format (DD.MM.YY HH:MM).
-  DateTime? _parseGermanDate(String dateStr) {
-    try {
-      // Format: DD.MM.YY HH:MM
-      final parts = dateStr.split(' ');
-      if (parts.length != 2) return null;
-
-      final dateParts = parts[0].split('.');
-      if (dateParts.length != 3) return null;
-
-      final timeParts = parts[1].split(':');
-      if (timeParts.length != 2) return null;
-
-      final day = int.parse(dateParts[0]);
-      final month = int.parse(dateParts[1]);
-      var year = int.parse(dateParts[2]);
-
-      // Convert 2-digit year to 4-digit
-      if (year < 100) {
-        year += 2000;
-      }
-
-      final hour = int.parse(timeParts[0]);
-      final minute = int.parse(timeParts[1]);
-
-      return DateTime(year, month, day, hour, minute);
-    } catch (e) {
       return null;
-    }
-  }
-
-  /// Parses duration string (H:MM or M:SS) to seconds.
-  int _parseDuration(String durationStr) {
-    try {
-      final parts = durationStr.split(':');
-      if (parts.length != 2) return 0;
-
-      final first = int.parse(parts[0]);
-      final second = int.parse(parts[1]);
-
-      // Fritz!Box uses H:MM format for longer calls, M:SS for shorter
-      // We'll assume M:SS format (minutes:seconds)
-      return first * 60 + second;
-    } catch (e) {
-      return 0;
     }
   }
 
   /// Syncs call list from Fritz!Box with spam enrichment from PhoneBlock API.
   ///
+  /// New calls are recognized by their Fritz!Box call ID (see
+  /// [planCallListImport]), not by time: a call still running during a sync
+  /// and minute-rounded start times must not get lost (issue #361).
+  ///
   /// Returns the list of newly inserted call IDs.
   Future<List<int>> syncCallList() async {
+    if (_connectionState == FritzBoxConnectionState.noLocalNetworkAccess) {
+      AppLogger.instance.info('fritzbox',
+          'Call list sync skipped: no access to the local network');
+      return [];
+    }
     if (!isConnected) return [];
 
-    // Get retention days setting
     final retentionDays = await getRetentionDays();
 
-    // Get last sync timestamp
     final config = await FritzBoxStorage.instance.getConfig();
     final countryCode = config?.countryCode ?? '49';
     final intlPrefix = config?.intlPrefix ?? '00';
     final trunkPrefix = config?.trunkPrefix ?? '0';
-    final lastFetch = config?.lastFetchTimestamp;
-    DateTime? since;
-    if (lastFetch != null) {
-      since = DateTime.fromMillisecondsSinceEpoch(lastFetch);
-    }
+    final watermark = config?.lastCallId;
+    final logKnownCallers = config?.logKnownCallers ?? true;
 
     // Fetch calls from Fritz!Box, limited by retention period
     // Use null for days if retention is infinite
     final days = retentionDays == retentionInfinite ? null : retentionDays;
-    final calls = await getCallList(since: since, days: days);
-    if (calls.isEmpty) return [];
+    final entries = await _fetchCallListEntries(days: days);
+    if (entries == null) return [];
 
-    // Get auth token for PhoneBlock API
-    final authToken = await getAuthToken();
+    final plan = planCallListImport(
+      entries,
+      watermark: watermark,
+      logKnownCallers: logKnownCallers,
+      importedFritzboxIds:
+          await _existingFritzboxIds(entries.map((e) => e.id.toString())),
+      countryCode: countryCode,
+      intlPrefix: intlPrefix,
+      trunkPrefix: trunkPrefix,
+    );
 
-    // Get database instance
-    final db = ScreenedCallsDatabase.instance;
-
-    // Enrich calls with spam info from PhoneBlock
-    final enrichedCalls = <ScreenedCall>[];
-    for (final call in calls) {
-      // Check if call already exists by fritzboxId
-      final exists = await _callExistsByFritzboxId(call.fritzboxId!);
-      if (exists) continue;
-
-      // Normalize phone number to international format for API lookup
-      final normalizedNumber = phone_utils.toInternationalForm(
-        call.phoneNumber, countryCode, intlPrefix, trunkPrefix,
-      );
-      if (normalizedNumber == null) {
-        // If normalization fails, skip this call (invalid number)
-        AppLogger.instance.warn('fritzbox', 'Skipping call with invalid phone number: ${call.phoneNumber}');
-        continue;
-      }
-
-      // Create call with normalized phone number, keeping original as display label
-      final originalNumber = call.phoneNumber;
-      final normalizedCall = ScreenedCall(
-        id: call.id,
-        phoneNumber: normalizedNumber,
-        timestamp: call.timestamp,
-        wasBlocked: call.wasBlocked,
-        votes: call.votes,
-        votesWildcard: call.votesWildcard,
-        rating: call.rating,
-        label: originalNumber != normalizedNumber ? originalNumber : null,
-        location: call.location,
-        source: call.source,
-        duration: call.duration,
-        device: call.device,
-        fritzboxId: call.fritzboxId,
-        callType: call.callType,
-      );
-
-      // Enrich with spam info using normalized number
-      final enriched = await _enrichCallWithSpamInfo(normalizedCall, authToken);
-      enrichedCalls.add(enriched);
+    final log = AppLogger.instance;
+    if (plan.listReset) {
+      log.info('fritzbox', 'Call list on the Fritz!Box was reset '
+          '(all IDs below last handled ID $watermark), importing anew');
+    } else if (watermark == null && entries.isNotEmpty) {
+      log.info('fritzbox', 'No call ID watermark yet, '
+          'deduplicating ${entries.length} entries by Fritz!Box ID');
+    }
+    log.info('fritzbox', 'Call list: ${entries.length} entries, '
+        '${plan.belowWatermark} already handled, '
+        '${plan.toImport.length} to import, ${plan.skipped.length} skipped');
+    for (final skipped in plan.skipped) {
+      log.info('fritzbox', 'Skipping $skipped');
     }
 
-    if (enrichedCalls.isEmpty) return [];
+    final authToken = await getAuthToken();
+    final db = ScreenedCallsDatabase.instance;
 
-    // Store calls in database and collect inserted IDs
     final insertedIds = <int>[];
-    for (final call in enrichedCalls) {
+    for (final item in plan.toImport) {
+      final call = item.lookup
+          ? await _enrichCallWithSpamInfo(item.call, authToken)
+          : item.call;
       final insertedCall = await db.insertScreenedCall(call);
       if (insertedCall.id != null) {
         insertedIds.add(insertedCall.id!);
       }
     }
 
-    // Update last fetch timestamp
     await FritzBoxStorage.instance.updateConfig(
       lastFetchTimestamp: DateTime.now().millisecondsSinceEpoch,
+      lastCallId: plan.watermark,
     );
 
     // Clean up old calls based on retention period
@@ -520,16 +363,37 @@ class FritzBoxService {
     return insertedIds;
   }
 
-  /// Checks if a call with the given Fritz!Box ID already exists.
-  Future<bool> _callExistsByFritzboxId(String fritzboxId) async {
+  /// Reads the selection entries of the call list filter from the Fritz!Box
+  /// (see [queryCallFilterChoices]). Only called when the filter screen
+  /// opens, never during the sync.
+  Future<CallFilterChoices> loadCallFilterChoices() async {
+    if (!isConnected) await checkConnection();
+    final client = _client;
+    if (!isConnected || client == null) return CallFilterChoices.unreachable();
+    return queryCallFilterChoices(client);
+  }
+
+  /// Returns those of the given Fritz!Box call IDs that are already stored.
+  Future<Set<String>> _existingFritzboxIds(Iterable<String> fritzboxIds) async {
+    final ids = fritzboxIds.toList();
+    if (ids.isEmpty) return {};
     final db = await ScreenedCallsDatabase.instance.database;
-    final result = await db.query(
-      'screened_calls',
-      columns: ['id'],
-      where: 'fritzboxId = ?',
-      whereArgs: [fritzboxId],
-    );
-    return result.isNotEmpty;
+    final result = <String>{};
+    // Stay below SQLite's limit of bound parameters per statement.
+    const chunkSize = 500;
+    for (var i = 0; i < ids.length; i += chunkSize) {
+      final chunk = ids.sublist(i, min(i + chunkSize, ids.length));
+      final rows = await db.query(
+        'screened_calls',
+        columns: ['fritzboxId'],
+        where: 'fritzboxId IN (${List.filled(chunk.length, '?').join(',')})',
+        whereArgs: chunk,
+      );
+      for (final row in rows) {
+        result.add(row['fritzboxId'] as String);
+      }
+    }
+    return result;
   }
 
   /// Enriches a call with spam information from PhoneBlock API.
@@ -569,6 +433,8 @@ class FritzBoxService {
       return false;
     }
 
+    if (!await _checkLocalNetworkAccess()) return false;
+
     if (_client != null) {
       try {
         final deviceInfo = await getDeviceInfo();
@@ -587,41 +453,58 @@ class FritzBoxService {
 
   // -- CardDAV Configuration Methods --
 
-  /// Minimum FRITZ!OS version required for CardDAV support.
-  static const String _minCardDavVersion = '7.20';
-
   /// Checks if the connected Fritz!Box supports CardDAV (FRITZ!OS 7.20+).
   Future<bool> supportsCardDav() async {
     final config = await FritzBoxStorage.instance.getConfig();
     if (config?.fritzosVersion == null) return false;
-    return _compareVersion(config!.fritzosVersion!, _minCardDavVersion) >= 0;
+    return supportsCardDavVersion(config!.fritzosVersion!);
   }
 
-  /// Compares two version strings (e.g., "7.50" vs "7.20").
-  ///
-  /// Returns negative if v1 < v2, 0 if equal, positive if v1 > v2.
-  int _compareVersion(String v1, String v2) {
-    final parts1 = v1.split('.').map((e) => int.tryParse(e) ?? 0).toList();
-    final parts2 = v2.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+  // -- Contacts (issue #831) --
 
-    for (int i = 0; i < max(parts1.length, parts2.length); i++) {
-      final p1 = i < parts1.length ? parts1[i] : 0;
-      final p2 = i < parts2.length ? parts2[i] : 0;
-      if (p1 != p2) return p1 - p2;
-    }
-    return 0;
+  OnTelService _onTel() {
+    final onTel = _client?.onTel();
+    if (onTel == null) throw StateError('OnTel service not available');
+    return onTel;
+  }
+
+  @override
+  Future<List<PhonebookChoice>> loadPhonebooks() =>
+      _withReconnect(() => readPhonebookChoices(_onTel()));
+
+  @override
+  Future<ContactWriteStatus> addContact({
+    required int phonebookId,
+    String? expectedName,
+    required String name,
+    required String number,
+    required ContactNumberType type,
+    required bool vip,
+  }) async {
+    final status = await _withReconnect(() => writeContact(
+          _onTel(),
+          phonebookId: phonebookId,
+          expectedName: expectedName,
+          name: name,
+          number: number,
+          type: type,
+          vip: vip,
+        ));
+    AppLogger.instance.info('fritzbox', 'addContact: phonebook $phonebookId: ${status.name}');
+    return status;
   }
 
   /// Gets all configured online phonebooks from Fritz!Box.
   ///
-  /// Returns a list of (onlineIndex, info) tuples for all online phonebooks.
+  /// Returns the (onlineIndex, info) tuples of all online phonebooks that
+  /// could be read; `complete` is false if reading any entry failed.
   /// The online index is 1-based and used with index-based methods like
   /// [OnTelService.getInfoByIndex], [OnTelService.setConfigByIndex], and
   /// [OnTelService.deleteByIndex].
   ///
   /// Note: Online phonebook indices are separate from phonebook IDs.
   /// See [OnTelService] documentation for details.
-  Future<List<(int, OnlinePhonebookInfo)>> _getOnlinePhonebooks() async {
+  Future<OnlinePhonebooks> _getOnlinePhonebooks() async {
     final onTelService = _client?.onTel();
     if (onTelService == null) {
       throw Exception('OnTel service not available');
@@ -632,6 +515,7 @@ class FritzBoxService {
 
     // Online phonebook indices are 1-based
     final List<(int, OnlinePhonebookInfo)> phonebooks = [];
+    var complete = true;
     for (int index = 1; index <= numberOfEntries; index++) {
       try {
         final info = await onTelService.getInfoByIndex(index);
@@ -639,9 +523,10 @@ class FritzBoxService {
         phonebooks.add((index, info));
       } catch (e, s) {
         AppLogger.instance.error('fritzbox', '_getOnlinePhonebooks: [$index] error', e, s);
+        complete = false;
       }
     }
-    return phonebooks;
+    return (entries: phonebooks, complete: complete);
   }
 
   /// Finds an existing PhoneBlock CardDAV configuration on the Fritz!Box.
@@ -690,7 +575,12 @@ class FritzBoxService {
 
       // Check for existing PhoneBlock configuration
       final phonebooks = await _getOnlinePhonebooks();
-      final existingIndex = _findExistingCardDavConfig(phonebooks);
+      final existingIndex = _findExistingCardDavConfig(phonebooks.entries);
+      if (existingIndex == null && !phonebooks.complete) {
+        // An unreadable entry may be the PhoneBlock phonebook; creating a
+        // new one could duplicate it.
+        throw Exception('Not all online phonebooks could be read');
+      }
 
       // Determine which online phonebook index to use
       int onlineIndex;
@@ -737,6 +627,10 @@ class FritzBoxService {
   }
 
   /// Removes CardDAV configuration from Fritz!Box.
+  ///
+  /// Throws [FritzBoxInsufficientRightsException] if the Fritz!Box refuses
+  /// to delete the phonebook; the local configuration is kept then, since
+  /// the phonebook is still on the Fritz!Box.
   Future<void> removeCardDav() async {
     final config = await FritzBoxStorage.instance.getConfig();
     if (config?.blocklistMode != BlocklistMode.cardDav) {
@@ -752,15 +646,19 @@ class FritzBoxService {
 
           // Find the PhoneBlock online phonebook by URL
           final phonebooks = await _getOnlinePhonebooks();
-          final onlineIndex = _findExistingCardDavConfig(phonebooks);
+          final onlineIndex = _findExistingCardDavConfig(phonebooks.entries);
 
           if (onlineIndex != null) {
             await onTelService.deleteByIndex(onlineIndex);
             AppLogger.instance.info('fritzbox', 'Removed CardDAV phonebook at online index $onlineIndex');
+          } else if (!phonebooks.complete) {
+            throw Exception('Not all online phonebooks could be read, PhoneBlock phonebook not removed');
           } else {
             AppLogger.instance.info('fritzbox', 'PhoneBlock phonebook not found, nothing to delete');
           }
         });
+      } on FritzBoxInsufficientRightsException {
+        rethrow;
       } catch (e, s) {
         AppLogger.instance.error('fritzbox', 'Error removing CardDAV config', e, s);
         // Continue anyway to clear local config
@@ -780,6 +678,8 @@ class FritzBoxService {
   ///   updates local config to [BlocklistMode.cardDav].
   /// - If CardDAV is not configured on Fritz!Box but local config says
   ///   [BlocklistMode.cardDav], updates local config to [BlocklistMode.none].
+  /// - If the online phonebooks could not be queried, the local config is
+  ///   left unchanged.
   ///
   /// Returns the [CardDavStatus] from the Fritz!Box.
   Future<CardDavStatus> syncBlocklistMode() async {
@@ -787,18 +687,9 @@ class FritzBoxService {
     final config = await FritzBoxStorage.instance.getConfig();
     final localMode = config?.blocklistMode ?? BlocklistMode.none;
 
-    if (cardDavStatus == CardDavStatus.notConfigured &&
-        localMode == BlocklistMode.cardDav) {
-      // Fritz!Box says not configured, but local thinks it is → reset local
-      await FritzBoxStorage.instance.updateConfig(
-        blocklistMode: BlocklistMode.none,
-      );
-    } else if (cardDavStatus != CardDavStatus.notConfigured &&
-        localMode == BlocklistMode.none) {
-      // Fritz!Box has CardDAV configured, but local doesn't know → update local
-      await FritzBoxStorage.instance.updateConfig(
-        blocklistMode: BlocklistMode.cardDav,
-      );
+    final newMode = reconcileBlocklistMode(cardDavStatus, localMode);
+    if (newMode != null) {
+      await FritzBoxStorage.instance.updateConfig(blocklistMode: newMode);
     }
 
     return cardDavStatus;
@@ -808,49 +699,14 @@ class FritzBoxService {
   ///
   /// Checks Fritz!Box directly for PhoneBlock phonebook (may have been
   /// configured manually via Fritz!Box UI).
-  /// Returns the current sync status.
+  /// Returns the current sync status, [CardDavStatus.unknown] if the online
+  /// phonebooks could not be queried.
   Future<CardDavStatus> verifyCardDav() async {
     if (!isConnected) {
       return CardDavStatus.notConfigured;
     }
 
-    try {
-      // Find PhoneBlock phonebook by URL (may be configured manually)
-      final phonebooks = await _getOnlinePhonebooks();
-      final onlineIndex = _findExistingCardDavConfig(phonebooks);
-
-      if (onlineIndex == null) {
-        return CardDavStatus.notConfigured;
-      }
-
-      final info = phonebooks.firstWhere((p) => p.$1 == onlineIndex).$2;
-
-      AppLogger.instance.info('fritzbox', 'verifyCardDav: [$onlineIndex] enable=${info.enable} status=${info.status} lastConnect="${info.lastConnect}"');
-
-      if (!info.enable) {
-        return CardDavStatus.disabled;
-      }
-
-      // Use OnlinePhonebookStatus constants for status interpretation
-      if (info.status == OnlinePhonebookStatus.ok) {
-        return CardDavStatus.synced;
-      } else if (info.status == OnlinePhonebookStatus.synchronizing) {
-        return CardDavStatus.syncPending;
-      } else if (info.status > 0) {
-        // Positive non-zero status is an error code
-        // (e.g. authenticationFailure=11, resourceNotFound=20)
-        return CardDavStatus.error;
-      } else if (info.lastConnect.isEmpty) {
-        // No status yet and no lastConnect means sync hasn't happened
-        return CardDavStatus.syncPending;
-      } else {
-        // Has lastConnect but no definitive status - consider it synced
-        return CardDavStatus.synced;
-      }
-    } catch (e, s) {
-      AppLogger.instance.error('fritzbox', 'verifyCardDav: ERROR', e, s);
-      return CardDavStatus.error;
-    }
+    return resolveCardDavStatus(_getOnlinePhonebooks, _findExistingCardDavConfig);
   }
 
   /// Gets detailed information about the current CardDAV configuration.
@@ -864,7 +720,7 @@ class FritzBoxService {
     }
 
     try {
-      final phonebooks = await _getOnlinePhonebooks();
+      final phonebooks = (await _getOnlinePhonebooks()).entries;
       final onlineIndex = _findExistingCardDavConfig(phonebooks);
 
       if (onlineIndex == null) {
@@ -1093,6 +949,12 @@ class FritzBoxService {
 
       String? internalNumber;
       try {
+        // Creating a SIP device needs the right "FRITZ!Box Einstellungen",
+        // which the web session lists (issue #268).
+        final session = await webClient.httpClient.get(Uri.parse(
+            'http://${credentials.host}/login_sid.lua?version=2&sid=${webClient.sid}'));
+        checkWebSessionRights(session.body);
+
         final ipPhone = IpPhoneService(webClient);
         final twoFactor = WebTwoFactor(webClient);
 
@@ -1266,6 +1128,9 @@ class FritzBoxService {
   }
 
   /// Removes the PhoneBlock answer bot from Fritz!Box and the server.
+  ///
+  /// Throws [FritzBoxInsufficientRightsException] after the cleanup if the
+  /// Fritz!Box refused to delete the SIP device.
   Future<void> removeAnswerBot() async {
     final config = await FritzBoxStorage.instance.getConfig();
     final botId = config?.answerbotId;
@@ -1286,21 +1151,12 @@ class FritzBoxService {
 
     // Remove SIP device from Fritz!Box
     final sipUsername = config?.sipUsername;
+    FritzBoxInsufficientRightsException? refused;
     if (isConnected && _client != null && sipUsername != null) {
       try {
-        await _withReconnect(() async {
-          final voipService = _client!.voip();
-          if (voipService == null) return;
-          final numberOfClients = await voipService.getNumberOfClients();
-          for (int i = 0; i < numberOfClients; i++) {
-            final client = await voipService.getClient3(i);
-            if (client.clientUsername == sipUsername) {
-              await voipService.deleteClient(i);
-              AppLogger.instance.info('fritzbox', 'removeAnswerBot: Removed SIP device at index $i (username: $sipUsername)');
-              break;
-            }
-          }
-        });
+        await deleteSipClient(sipUsername);
+      } on FritzBoxInsufficientRightsException catch (e) {
+        refused = e;
       } catch (e, s) {
         AppLogger.instance.error('fritzbox', 'removeAnswerBot: Error removing SIP device', e, s);
       }
@@ -1319,14 +1175,45 @@ class FritzBoxService {
         answerbotEnabled: false,
         answerbotId: null,
         lastFetchTimestamp: existing.lastFetchTimestamp,
+        lastCallId: existing.lastCallId,
+        logKnownCallers: existing.logKnownCallers,
+        callListFilter: existing.callListFilter,
         blocklistVersion: existing.blocklistVersion,
         phonebookId: existing.phonebookId,
+        contactPhonebookId: existing.contactPhonebookId,
+        contactPhonebookName: existing.contactPhonebookName,
         sipDeviceId: null,
         sipUsername: null,
+        countryCode: existing.countryCode,
+        intlPrefix: existing.intlPrefix,
+        trunkPrefix: existing.trunkPrefix,
         createdAt: existing.createdAt,
         updatedAt: DateTime.now().millisecondsSinceEpoch,
       ));
     }
+
+    if (refused != null) throw refused;
+  }
+
+  /// Deletes the SIP device with the given user name from the Fritz!Box.
+  ///
+  /// Throws [FritzBoxInsufficientRightsException] if the Fritz!Box user may
+  /// not change the telephony configuration.
+  @visibleForTesting
+  Future<void> deleteSipClient(String sipUsername) async {
+    await _withReconnect(() async {
+      final voipService = _client!.voip();
+      if (voipService == null) return;
+      final numberOfClients = await voipService.getNumberOfClients();
+      for (int i = 0; i < numberOfClients; i++) {
+        final client = await voipService.getClient3(i);
+        if (client.clientUsername == sipUsername) {
+          await voipService.deleteClient(i);
+          AppLogger.instance.info('fritzbox', 'removeAnswerBot: Removed SIP device at index $i (username: $sipUsername)');
+          break;
+        }
+      }
+    });
   }
 }
 
