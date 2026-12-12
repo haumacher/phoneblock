@@ -82,6 +82,7 @@
   "status.thresholds.saved": "Enregistré.",
   "status.thresholds.invalid": "Valeur non valide.",
   "status.system.title": "Système",
+  "status.system.device_id": "ID de l'appareil : {id}",
   "status.system.heap": "Mémoire libre : {free} (minimum : {min}, plus grand bloc : {largest})",
   "status.system.fs": "Partition de données : {free} libres sur {total} ({used} utilisés)",
   "status.system.temp": "Température de la puce : {temp} °C",
@@ -523,5 +524,13 @@
   "status.rec.delete": "Supprimer l'enregistrement",
   "status.rec.delete.confirm": "Supprimer cet enregistrement ? L'appel reste dans la liste.",
   "status.rec.failed": "L'enregistrement n'a pas pu être chargé.",
-  "status.system.device_id": "ID de l'appareil : {id}"
+  "status.system.display.dim": "Éteindre l'écran après",
+  "status.system.display.dim.30": "30 secondes",
+  "status.system.display.dim.60": "60 secondes (par défaut)",
+  "status.system.display.dim.120": "2 minutes",
+  "status.system.display.dim.300": "5 minutes",
+  "status.system.display.dim.always": "Jamais (toujours allumé)",
+  "status.system.display.dim.hint": "Durée pendant laquelle l'écran reste allumé après le démarrage, un appel ou une pression sur une touche.",
+  "status.system.display.wake": "Allumer l'écran",
+  "status.system.display.dim.hint.buttons": "Les boutons de l'appareil te permettent de le rallumer et de faire défiler les derniers appels."
 }

@@ -82,6 +82,7 @@
   "status.thresholds.saved": "Αποθηκεύτηκε.",
   "status.thresholds.invalid": "Μη έγκυρη τιμή.",
   "status.system.title": "Σύστημα",
+  "status.system.device_id": "Αναγνωριστικό συσκευής: {id}",
   "status.system.heap": "Ελεύθερος χώρος αποθήκευσης: {free} (Ελάχιστο: {min}, μεγαλύτερο μπλοκ: {largest})",
   "status.system.fs": "Διαμέρισμα δεδομένων: {free} ελεύθερο από {total} ({used} χρησιμοποιημένο)",
   "status.system.temp": "Θερμοκρασία τσιπ: {temp} °C",
@@ -523,5 +524,13 @@
   "status.rec.delete": "Διαγραφή εγγραφής",
   "status.rec.delete.confirm": "Να διαγραφεί αυτή η εγγραφή; Η κλήση θα παραμείνει στη λίστα.",
   "status.rec.failed": "Δεν ήταν δυνατή η φόρτωση της εικόνας.",
-  "status.system.device_id": "Αναγνωριστικό συσκευής: {id}"
+  "status.system.display.dim": "Απενεργοποίηση οθόνης μετά από",
+  "status.system.display.dim.30": "30 δευτερόλεπτα",
+  "status.system.display.dim.60": "60 δευτερόλεπτα (προεπιλογή)",
+  "status.system.display.dim.120": "2 λεπτά",
+  "status.system.display.dim.300": "5 λεπτά",
+  "status.system.display.dim.always": "Ποτέ (πάντα ενεργοποιημένος)",
+  "status.system.display.dim.hint": "Για πόσο χρόνο παραμένει αναμμένη η οθόνη μετά την εκκίνηση, μια κλήση ή το πάτημα ενός πλήκτρου.",
+  "status.system.display.wake": "Ενεργοποίηση οθόνης",
+  "status.system.display.dim.hint.buttons": "Με τα πλήκτρα της συσκευής μπορείς να την ενεργοποιήσεις ξανά και να περιηγηθείς στις τελευταίες κλήσεις."
 }

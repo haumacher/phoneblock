@@ -82,6 +82,7 @@
   "status.thresholds.saved": "Guardado.",
   "status.thresholds.invalid": "Valor no válido.",
   "status.system.title": "Sistema",
+  "status.system.device_id": "ID del dispositivo: {id}",
   "status.system.heap": "Memoria libre: {free} (mínimo: {min}, bloque mayor: {largest})",
   "status.system.fs": "Partición de datos: {free} libres de {total} ({used} usados)",
   "status.system.temp": "Temperatura del chip: {temp} °C",
@@ -523,5 +524,13 @@
   "status.rec.delete": "Borrar grabación",
   "status.rec.delete.confirm": "¿Quieres borrar esta grabación? La llamada seguirá apareciendo en la lista.",
   "status.rec.failed": "No se ha podido cargar la grabación.",
-  "status.system.device_id": "ID del dispositivo: {id}"
+  "status.system.display.dim": "Apagar la pantalla tras",
+  "status.system.display.dim.30": "30 segundos",
+  "status.system.display.dim.60": "60 segundos (por defecto)",
+  "status.system.display.dim.120": "2 minutos",
+  "status.system.display.dim.300": "5 minutos",
+  "status.system.display.dim.always": "Nunca (siempre encendida)",
+  "status.system.display.dim.hint": "El tiempo que permanece iluminada la pantalla tras el arranque, una llamada o al pulsar una tecla.",
+  "status.system.display.wake": "Encender la pantalla",
+  "status.system.display.dim.hint.buttons": "Con los botones del dispositivo puedes volver a encenderlo y consultar el historial de llamadas recientes."
 }

@@ -82,6 +82,7 @@
   "status.thresholds.saved": "Збережено.",
   "status.thresholds.invalid": "Неправильне значення.",
   "status.system.title": "Система",
+  "status.system.device_id": "Ідентифікатор пристрою: {id}",
   "status.system.heap": "Вільний простір: {free} (мінімум: {min}, найбільший блок: {largest})",
   "status.system.fs": "Розділ даних: {free} вільного місця з {total} ({used} зайнято)",
   "status.system.temp": "Температура мікросхеми: {temp} °C",
@@ -523,5 +524,13 @@
   "status.rec.delete": "Видалити запис",
   "status.rec.delete.confirm": "Видалити цей запис? Дзвінок залишиться у списку.",
   "status.rec.failed": "Не вдалося завантажити запис.",
-  "status.system.device_id": "Ідентифікатор пристрою: {id}"
+  "status.system.display.dim": "Вимкнути дисплей через",
+  "status.system.display.dim.30": "30 секунд",
+  "status.system.display.dim.60": "60 секунд (за замовчуванням)",
+  "status.system.display.dim.120": "2 хвилини",
+  "status.system.display.dim.300": "5 хвилин",
+  "status.system.display.dim.always": "Ніколи (завжди увімкнено)",
+  "status.system.display.dim.hint": "Саме стільки часу дисплей залишається увімкненим після завантаження системи, дзвінка або натискання клавіші.",
+  "status.system.display.wake": "Увімкнути дисплей",
+  "status.system.display.dim.hint.buttons": "За допомогою кнопок на пристрої ти можеш знову увімкнути його та переглянути останні дзвінки."
 }

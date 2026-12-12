@@ -295,6 +295,7 @@ static void set_backlight(bool full)
 }
 
 static void redraw(void *arg);
+static bool dim_always_on(void);
 
 static void dim_backlight(void *arg)
 {
@@ -315,19 +316,31 @@ static void dim_backlight(void *arg)
     if (held) redraw(NULL);
     xSemaphoreTake(s_state, portMAX_DELAY);
     // A call or a new hold may have arrived while drawing the idle screen.
-    if (!s_call_shown && esp_timer_get_time() >= s_dim_due_us - 1000) {
+    // With "always on" the hold only ends the caller screen: the light stays.
+    if (!s_call_shown && esp_timer_get_time() >= s_dim_due_us - 1000
+        && !dim_always_on()) {
         set_backlight(false);
     }
     xSemaphoreGive(s_state);
 }
 
-// The dim timeout in microseconds, NEVER_US for "always on". The setting is
-// resolved by dm_dim_seconds() for this board, so a stored value it does not
-// offer (a forged "always" on the T-Dongle-S3) is the default.
+// Whether the light stays on ("always on"). The setting is resolved by
+// dm_dim_seconds() for this board, so a stored value it does not offer (a
+// forged "always" on the T-Dongle-S3) is the default.
+static bool dim_always_on(void)
+{
+    return dm_dim_seconds(config_display_dim(), DISPLAY_DIM_ALWAYS_OK) == DM_DIM_ALWAYS;
+}
+
+// How long a held or paged caller stays on screen, in microseconds: the dim
+// timeout. With "always on" the light never dims, but the caller screen
+// still goes back to the logo after the default timeout, or it would hide
+// the connection warning (#775) for good.
 static int64_t dim_after_us(void)
 {
     int seconds = dm_dim_seconds(config_display_dim(), DISPLAY_DIM_ALWAYS_OK);
-    return seconds == DM_DIM_ALWAYS ? NEVER_US : (int64_t)seconds * 1000 * 1000;
+    if (seconds == DM_DIM_ALWAYS) seconds = DM_DIM_DEFAULT_S;
+    return (int64_t)seconds * 1000 * 1000;
 }
 
 // Publishes the hold until `after_us` from now (caller holds s_state), so a
@@ -346,8 +359,8 @@ static void arm_dim_timer(int64_t after_us)
 }
 
 // Full brightness now, dimmed the dim timeout later (unless a call is on
-// screen by then; never with "always on"); a held caller screen goes back to
-// the idle screen then.
+// screen by then; with "always on" the light stays); a held caller screen
+// goes back to the idle screen then.
 static void brighten_for_a_while(void)
 {
     int64_t after = dim_after_us();
@@ -844,7 +857,10 @@ static bool buttons_start(void)
     };
     esp_err_t err = gpio_config(&io);
     if (err == ESP_OK) {
-        esp_timer_create_args_t args = { .callback = poll_buttons, .name = "lcd_btn" };
+        // A frame drawn in the esp_timer task delays the poll; catching up
+        // with back-to-back calls would sample a bounce as a second press.
+        esp_timer_create_args_t args = { .callback = poll_buttons, .name = "lcd_btn",
+                                         .skip_unhandled_events = true };
         err = esp_timer_create(&args, &s_button_timer);
     }
     if (err == ESP_OK) err = esp_timer_start_periodic(s_button_timer, BUTTON_POLL_US);
