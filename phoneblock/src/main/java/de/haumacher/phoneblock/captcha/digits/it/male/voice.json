@@ -1,0 +1,18 @@
+{
+  "name": "MarcoTrox - Warm, Balanced and Polished",
+  "voice_id": "W71zT1VwIFFx3mMGH2uZ",
+  "model": "eleven_v4",
+  "language_code": "it",
+  "words": [
+    "zero.",
+    "uno.",
+    "due.",
+    "tre.",
+    "quattro.",
+    "cinque.",
+    "sei.",
+    "sette.",
+    "otto.",
+    "nove."
+  ]
+}

@@ -13,6 +13,7 @@ import de.haumacher.phoneblock.analysis.NumberAnalyzer;
 import de.haumacher.phoneblock.app.api.model.PhoneNumer;
 import de.haumacher.phoneblock.app.api.model.Rating;
 import de.haumacher.phoneblock.app.render.DefaultController;
+import de.haumacher.phoneblock.captcha.CaptchaChallenge;
 import de.haumacher.phoneblock.db.DB;
 import de.haumacher.phoneblock.db.DBService;
 import de.haumacher.phoneblock.location.LocationService;
@@ -56,10 +57,7 @@ public class RatingServlet extends HttpServlet {
     			return;
     		}
 
-    		HttpSession session = req.getSession();
-    		String captchaExpected = (String) session.getAttribute("captcha");
-    		session.removeAttribute("captcha");
-    		if (!captcha.trim().equals(captchaExpected)) {
+    		if (!CaptchaChallenge.consume(req.getSession(), captcha)) {
     			sendFailure(req, resp, phoneText, ratingName, comment, I18N.getMessage(req, "error.rating.captcha-mismatch"));
     			return;
     		}

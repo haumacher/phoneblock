@@ -159,12 +159,15 @@
 		<p data-tx="t0025:92a688">Per assicurarvi che la vostra valutazione abbia un impatto immediato sulla vostra blocklist, <a th:href="@{/login(location=${currentPage})}">registratevi per primi</a>!</p>
 		
 		<p>
-			<label class="label" data-tx="t0041:10d7cfff">Codice di sicurezza</label>
+			<label class="label" data-tx="t0041:10d7cfff" for="rating-captcha">Codice di sicurezza</label>
 
-			<img alt="Captcha" data-tx="t0043:ccf7588c" th:src="${captchaSrc}"/>
+			<div class="is-flex is-flex-wrap-wrap is-align-items-center mb-2">
+				<img alt="Captcha" class="mr-3" data-tx="t0043:ccf7588c" th:src="${captchaSrc}"/>
+				<th:block th:replace="~{fragments/login-forms :: captchaAudio(audioId='rating-captcha-audio')}"></th:block>
+			</div>
 
 			<div class="control has-icons-left has-icons-right">
-			    <input autocomplete="off" class="input" data-tx="t0044:4be67cdf" name="captcha" placeholder="Testo nell'immagine sopra" type="text"/>
+			    <input autocomplete="off" class="input" data-tx="t0044:7f870e47" id="rating-captcha" name="captcha" placeholder="Codice riportato nell'immagine o nel messaggio vocale" type="text"/>
  
 			    <span class="icon is-small is-left">
 			      <i class="fa-solid fa-key"></i>

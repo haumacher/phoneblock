@@ -72,10 +72,22 @@
 				<div>
 					<label class="label" data-tx="t0019:10d7cfff" for="login-captcha">安全代码</label>
 
-					<img alt="验证码" data-tx="t0021:ccf7588c" th:src="${captchaSrc}"/>
+					<div class="is-flex is-flex-wrap-wrap is-align-items-center mb-2">
+						<img alt="验证码" class="mr-3" data-tx="t0021:ccf7588c" th:src="${captchaSrc}"/>
+						<div th:fragment="captchaAudio(audioId)" th:with="buttonId=${audioId} ?: 'login-captcha-audio'">
+							<button class="button" data-captcha-audio="" th:data-src="${contextPath} + ${captchaAudio}" th:id="${buttonId}" type="button">
+								<span class="icon">
+									<i aria-hidden="true" class="fa-solid fa-volume-high"></i>
+								</span>
+								<span data-tx="t0028:aa63be54">收听代码</span>
+							</button>
+							<noscript><a data-tx="t0029:2b35e4d3" target="_blank" th:href="${contextPath} + ${captchaAudio}">收听该代码的音频文件</a></noscript>
+							<p class="help is-danger" data-tx="t0030:748d5290" hidden="" role="alert" th:id="${buttonId} + '-error'">无法加载音频代码。请刷新页面。</p>
+						</div>
+					</div>
 
 					<div class="control has-icons-left has-icons-right">
-					    <input autocomplete="off" data-tx="t0022:4be67cdf" id="login-captcha" name="captcha" placeholder="上图中的文字" th:class="'input' + (${captchaMessage} ? ' is-danger' : '')" type="text"/>
+					    <input autocomplete="off" data-tx="t0022:7f870e47" id="login-captcha" name="captcha" placeholder="图片或语音提示中的验证码" th:class="'input' + (${captchaMessage} ? ' is-danger' : '')" type="text"/>
 					    <span class="icon is-small is-left">
 					      <i class="fa-solid fa-key"></i>
 					    </span>

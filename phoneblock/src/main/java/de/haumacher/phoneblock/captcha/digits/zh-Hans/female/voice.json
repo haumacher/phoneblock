@@ -1,0 +1,18 @@
+{
+  "name": "Coco Li - Calm, Young and Trustworthy",
+  "voice_id": "Ca5bKgudqKJzq8YRFoAz",
+  "model": "eleven_v4",
+  "language_code": "zh",
+  "words": [
+    "零。",
+    "一。",
+    "二。",
+    "三。",
+    "四。",
+    "五。",
+    "六。",
+    "七。",
+    "八。",
+    "九。"
+  ]
+}

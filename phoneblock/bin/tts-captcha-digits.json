@@ -1,0 +1,90 @@
+{
+  "_comment": "Voices and digit words for the audio captcha (#362), read by tts-captcha-digits.py. Keys are the web site's language tags; elevenlabs is the model's language_code. Every voice is a voice ID from the ElevenLabs voice library (shared voices are usable without adding them to the account).",
+  "model": "eleven_v4",
+  "languages": {
+    "ar": {
+      "elevenlabs": "ar",
+      "female": {"name": "Sara - Soft, Expressive, and Warm", "voice": "XTa3iQyMA6f1qrI4F6kZ"},
+      "male": {"name": "Chaouki - Deep, Clear and Engaging", "voice": "G1HOkzin3NMwRHSq60UI"},
+      "digits": ["صفر", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة"]
+    },
+    "da": {
+      "elevenlabs": "da",
+      "female": {"name": "Camilla - Engaging, Clear and Calm", "voice": "4RklGmuxoAskAbGXplXN"},
+      "male": {"name": "Søren - Clear, Confident and Versatile", "voice": "xj6X4BCUsv9oxohm1E8o"},
+      "digits": ["nul", "en", "to", "tre", "fire", "fem", "seks", "syv", "otte", "ni"]
+    },
+    "de": {
+      "elevenlabs": "de",
+      "female": {"name": "Leonie - Clear and Engaging", "voice": "uvysWDLbKpA4XvpD3GI6"},
+      "male": {"name": "Christian Plasa - Conversational v2 Clean", "voice": "z1EhmmPwF0ENGYE8dBE6"},
+      "digits": ["null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun"]
+    },
+    "el": {
+      "elevenlabs": "el",
+      "female": {"name": "Eleni - Soft, Narrational and Calm", "voice": "aTP4J5SJLQl74WTSRXKW"},
+      "male": {"name": "Theos - Narrational, Assertive and Warm", "voice": "n0vzWypeCK1NlWPVwhOc"},
+      "digits": ["μηδέν", "ένα", "δύο", "τρία", "τέσσερα", "πέντε", "έξι", "επτά", "οκτώ", "εννέα"]
+    },
+    "en-US": {
+      "elevenlabs": "en",
+      "female": {"name": "Sarah - Mature, Reassuring, Confident", "voice": "EXAVITQu4vr4xnSDxMaL"},
+      "male": {"name": "Roger - Laid-Back, Casual, Resonant", "voice": "CwhRBWXzGAHq8TQ4Fs17"},
+      "digits": ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+    },
+    "es": {
+      "elevenlabs": "es",
+      "female": {"name": "Carolina - Natural, Neutral and Clear", "voice": "UOIqAnmS11Reiei1Ytkc"},
+      "male": {"name": "David Martin - Confident and Balanced", "voice": "Nh2zY9kknu6z4pZy6FhD"},
+      "digits": ["cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve"]
+    },
+    "fr": {
+      "elevenlabs": "fr",
+      "female": {"name": "Lucie - Support Agent", "voice": "YxrwjAKoUKULGd0g8K9Y"},
+      "male": {"name": "Guillaume - Narrator", "voice": "Qrl71rx6Yg8RvyPYRGCQ"},
+      "digits": ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf"]
+    },
+    "it": {
+      "elevenlabs": "it",
+      "female": {"name": "Tiziana - Smart, Balanced and Credible", "voice": "RXoaSpLaWTEckJgPUBG3"},
+      "male": {"name": "MarcoTrox - Warm, Balanced and Polished", "voice": "W71zT1VwIFFx3mMGH2uZ"},
+      "digits": ["zero", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove"]
+    },
+    "nb": {
+      "elevenlabs": "no",
+      "female": {"name": "Mia Starset - Clear and Friendly", "voice": "uNsWM1StCcpydKYOjKyu"},
+      "male": {"name": "Olaf - Clear and Natural", "voice": "xF681s0UeE04gsf0mVsJ"},
+      "digits": ["null", "en", "to", "tre", "fire", "fem", "seks", "sju", "åtte", "ni"]
+    },
+    "nl": {
+      "elevenlabs": "nl",
+      "female": {"name": "Roos - Kind, Articulate and Confident", "voice": "7qdUFMklKPaaAVMsBTBt"},
+      "male": {"name": "Ido - Informal, Friendly Narrator", "voice": "dLPO5AsXc3FZDbTh1IKa"},
+      "digits": ["nul", "een", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen"]
+    },
+    "pl": {
+      "elevenlabs": "pl",
+      "female": {"name": "Magdalena - Mighty and Calm Wordsmith", "voice": "N0GCuK2B0qwWozQNTS8F"},
+      "male": {"name": "Pawel - Optimistic, Silky and Clear", "voice": "zzBTsLBFM6AOJtkr1e9b"},
+      "digits": ["zero", "jeden", "dwa", "trzy", "cztery", "pięć", "sześć", "siedem", "osiem", "dziewięć"]
+    },
+    "sv": {
+      "elevenlabs": "sv",
+      "female": {"name": "Elin - Neutral and Clear", "voice": "4Ct5uMEndw4cJ7q0Jx0l"},
+      "male": {"name": "Tommy Thunstroem - Warm and Informative", "voice": "6eknYWL7D5Z4nRkDy15t"},
+      "digits": ["noll", "ett", "två", "tre", "fyra", "fem", "sex", "sju", "åtta", "nio"]
+    },
+    "uk": {
+      "elevenlabs": "uk",
+      "female": {"name": "Anna Stepanenko - Bright and Distinct", "voice": "2o2uQnlGaNuV3ObRpxXt"},
+      "male": {"name": "Alex Nekrasov - Confident and Clear", "voice": "9Sj8ugvpK1DmcAXyvi3a"},
+      "digits": ["нуль", "один", "два", "три", "чотири", "пʼять", "шість", "сім", "вісім", "девʼять"]
+    },
+    "zh-Hans": {
+      "elevenlabs": "zh",
+      "female": {"name": "Coco Li - Calm, Young and Trustworthy", "voice": "Ca5bKgudqKJzq8YRFoAz"},
+      "male": {"name": "James Gao - Calm, Friendly and Warm", "voice": "4VZIsMPtgggwNg7OXbPY"},
+      "digits": ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"]
+    }
+  }
+}

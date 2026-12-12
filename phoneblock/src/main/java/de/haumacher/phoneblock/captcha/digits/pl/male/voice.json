@@ -1,0 +1,18 @@
+{
+  "name": "Pawel - Optimistic, Silky and Clear",
+  "voice_id": "zzBTsLBFM6AOJtkr1e9b",
+  "model": "eleven_v4",
+  "language_code": "pl",
+  "words": [
+    "zero.",
+    "jeden.",
+    "dwa.",
+    "trzy.",
+    "cztery.",
+    "pięć.",
+    "sześć.",
+    "siedem.",
+    "osiem.",
+    "dziewięć."
+  ]
+}

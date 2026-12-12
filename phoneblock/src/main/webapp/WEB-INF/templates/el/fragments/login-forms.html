@@ -72,10 +72,22 @@
 				<div>
 					<label class="label" data-tx="t0019:10d7cfff" for="login-captcha">Κωδικός ασφαλείας</label>
 
-					<img alt="Captcha" data-tx="t0021:ccf7588c" th:src="${captchaSrc}"/>
+					<div class="is-flex is-flex-wrap-wrap is-align-items-center mb-2">
+						<img alt="Captcha" class="mr-3" data-tx="t0021:ccf7588c" th:src="${captchaSrc}"/>
+						<div th:fragment="captchaAudio(audioId)" th:with="buttonId=${audioId} ?: 'login-captcha-audio'">
+							<button class="button" data-captcha-audio="" th:data-src="${contextPath} + ${captchaAudio}" th:id="${buttonId}" type="button">
+								<span class="icon">
+									<i aria-hidden="true" class="fa-solid fa-volume-high"></i>
+								</span>
+								<span data-tx="t0028:aa63be54">Ακούστε τον κώδικα</span>
+							</button>
+							<noscript><a data-tx="t0029:2b35e4d3" target="_blank" th:href="${contextPath} + ${captchaAudio}">Ακούστε τον κώδικα ως αρχείο ήχου</a></noscript>
+							<p class="help is-danger" data-tx="t0030:748d5290" hidden="" role="alert" th:id="${buttonId} + '-error'">Δεν ήταν δυνατή η φόρτωση του κώδικα αναπαραγωγής. Παρακαλώ, ανανέωσε τη σελίδα.</p>
+						</div>
+					</div>
 
 					<div class="control has-icons-left has-icons-right">
-					    <input autocomplete="off" data-tx="t0022:4be67cdf" id="login-captcha" name="captcha" placeholder="Κείμενο στην παραπάνω εικόνα" th:class="'input' + (${captchaMessage} ? ' is-danger' : '')" type="text"/>
+					    <input autocomplete="off" data-tx="t0022:7f870e47" id="login-captcha" name="captcha" placeholder="Κωδικός από την εικόνα ή την ηχητική ειδοποίηση" th:class="'input' + (${captchaMessage} ? ' is-danger' : '')" type="text"/>
 					    <span class="icon is-small is-left">
 					      <i class="fa-solid fa-key"></i>
 					    </span>

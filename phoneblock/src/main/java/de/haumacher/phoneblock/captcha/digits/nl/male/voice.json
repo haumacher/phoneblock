@@ -1,0 +1,18 @@
+{
+  "name": "Ido - Informal, Friendly Narrator",
+  "voice_id": "dLPO5AsXc3FZDbTh1IKa",
+  "model": "eleven_v4",
+  "language_code": "nl",
+  "words": [
+    "nul.",
+    "een.",
+    "twee.",
+    "drie.",
+    "vier.",
+    "vijf.",
+    "zes.",
+    "zeven.",
+    "acht.",
+    "negen."
+  ]
+}

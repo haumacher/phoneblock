@@ -1,0 +1,18 @@
+{
+  "name": "Sarah - Mature, Reassuring, Confident",
+  "voice_id": "EXAVITQu4vr4xnSDxMaL",
+  "model": "eleven_v4",
+  "language_code": "en",
+  "words": [
+    "zero.",
+    "one.",
+    "two.",
+    "three.",
+    "four.",
+    "five.",
+    "six.",
+    "seven.",
+    "eight.",
+    "nine."
+  ]
+}

@@ -33,6 +33,7 @@ import org.thymeleaf.web.IWebApplication;
 import org.thymeleaf.web.servlet.JakartaServletWebApplication;
 
 import de.haumacher.phoneblock.app.AssignContributionServlet;
+import de.haumacher.phoneblock.app.CaptchaAudioServlet;
 import de.haumacher.phoneblock.app.BasicLoginFilter;
 import de.haumacher.phoneblock.app.EpcQrCodeServlet;
 import de.haumacher.phoneblock.util.I18N;
@@ -311,6 +312,7 @@ public class ContentFilter extends LoginFilter {
 			path.startsWith(CardDavServlet.DIR_NAME) ||
 			path.equals(CardDavServlet.WELL_KNOWN_PATH) ||
 			path.startsWith(AssignContributionServlet.PATH) ||
+			path.equals(CaptchaAudioServlet.PATH) ||
 			path.startsWith(EpcQrCodeServlet.PATH) ||
 			path.startsWith(CreateAuthTokenServlet.CREATE_TOKEN) ||
 			path.startsWith(DeleteAccountServlet.PATH) ||
