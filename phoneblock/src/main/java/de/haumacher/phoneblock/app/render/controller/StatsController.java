@@ -21,6 +21,23 @@ import jakarta.servlet.http.HttpServletRequest;
 public class StatsController extends DefaultController {
 
 	/**
+	 * Per-agent datasets of the installation statistics: raw User-Agent product token -> display
+	 * label. Agents not in the map are hidden by default.
+	 */
+	static final Map<String, String> DEFAULT_VISIBLE_AGENTS = Map.ofEntries(
+		Map.entry("SpamBlocker", "SpamBlocker"),
+		Map.entry("FRITZOS_CardDAV_Client", "Fritz!Box"),
+		Map.entry("PhoneBlockMobile", "PhoneBlock Mobile"),
+		Map.entry("PhoneBlock-Dongle", "PhoneBlock Dongle"),
+		Map.entry("PhoneSpamBlocker", "PhoneSpamBlocker"),
+		Map.entry("kallm", "Kallm"),
+		Map.entry("Rufnummernsperre", "Rufnummernsperre"),
+		Map.entry("AntiScam", "Anti Scam"),
+		Map.entry("Telqivo", "Telqivo"),
+		Map.entry("MySciFiPhoneApp", "MySci_Fi_Phone_App"));
+
+
+	/**
 	 * Template path for the stats page.
 	 */
 	public static final String STATS_PAGE = "/stats";
@@ -132,18 +149,6 @@ public class StatsController extends DefaultController {
 		StringBuilder installationDatasets = new StringBuilder();
 		installationDatasets.append('[');
 
-		// Per-agent datasets. Maps raw User-Agent prefix -> display label; keys not in the map
-		// are hidden by default.
-		java.util.Map<String, String> defaultVisibleAgents = java.util.Map.of(
-			"SpamBlocker", "SpamBlocker",
-			"FRITZOS_CardDAV_Client", "Fritz!Box",
-			"PhoneBlockMobile", "PhoneBlock Mobile",
-			"PhoneBlock-Dongle", "PhoneBlock Dongle",
-			"PhoneSpamBlocker", "PhoneSpamBlocker",
-			"kallm", "Kallm",
-			"Rufnummernsperre", "Rufnummernsperre",
-			"AntiScam", "Anti Scam",
-			"Telqivo", "Telqivo");
 		colorIndex = 0;
 		boolean firstDataset = true;
 		for (Map.Entry<String, List<Integer>> entry : perAgentData.entrySet()) {
@@ -153,7 +158,7 @@ public class StatsController extends DefaultController {
 				installationDatasets.append(',');
 			}
 			String key = entry.getKey();
-			String mappedLabel = defaultVisibleAgents.get(key);
+			String mappedLabel = DEFAULT_VISIBLE_AGENTS.get(key);
 			String agentLabel = "OTHER".equals(key) ? otherLabel : key.isEmpty() ? "?" : mappedLabel != null ? mappedLabel : key;
 			String color = DIAL_COLORS[colorIndex % DIAL_COLORS.length];
 			boolean hidden = mappedLabel == null;

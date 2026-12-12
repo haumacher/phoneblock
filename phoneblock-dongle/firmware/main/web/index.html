@@ -1728,16 +1728,19 @@ function renderStatus(){
     + '<p class="muted">' + esc(t('status.webhook.intro')) + '</p>'
     + '<div class="form">'
     + '  <label>' + esc(t('status.webhook.url'))
-    +     '<input id="webhookUrl" type="url" autocomplete="off" '
-    +       'spellcheck="false" placeholder="http://"></label>'
+    +     '<textarea id="webhookUrl" rows="3" autocomplete="off" '
+    +       'spellcheck="false" placeholder="http://"></textarea></label>'
     + '</div>'
     + '<p class="help">'
     +   esc(t('status.webhook.help')) + '</p>'
     + '<p class="actions">'
     + '  <button id="webhookSave" class="btn-primary btn-sm">'
     +   esc(t('status.webhook.save')) + '</button>'
+    + '  <button id="webhookTest" class="btn-ghost btn-sm">'
+    +   esc(t('status.webhook.test')) + '</button>'
     + '  <span id="webhookMsg" class="muted after"></span>'
-    + '</p></details>'
+    + '</p>'
+    + '<div id="webhookTestResult"></div></details>'
     + '<details id="annSection" class="adminsec" style="display:none">'
     + '<summary>' + esc(t('status.ann.title')) + '</summary>'
     // Answer-bot mode (#429) first: everything below depends on it — the
@@ -1981,6 +1984,7 @@ let tokenLink = false;
 let mailPrefilled = false;
 let namesPrefilled = false;
 let webhookPrefilled = false;
+let webhookSaved = [];   // the saved webhook URLs, for the test button
 let wifiPowerPrefilled = false;
 // The host name the device runs under, from the last status poll.
 let hostnameCurrent = '';
@@ -2208,6 +2212,55 @@ async function isLoginRequired(resp){
   return !!body && body.reason === 'login_required';
 }
 // </login-gate-lib>
+
+// <webhook-lib>
+// The webhook field (#843): up to WEBHOOK_MAX_URLS URLs, one per line. Keep
+// in step with webhook_list_normalize() in main/webhook_list.c and
+// netloc_http_url_host() in main/net_local.c, which the firmware applies
+// when storing (a refused list is not stored at all).
+const WEBHOOK_MAX_URLS = 3;
+const WEBHOOK_URL_MAX = 127;
+const WEBHOOK_URL_RE = /^http:\/\/(\[[0-9a-f:.]+\]|[^\s\/?#@:\[\]]+)(:\d{1,5})?([\/?#]\S*)?$/i;
+// The field's URLs, its text to send (lines trimmed, so the firmware names
+// the same line numbers), or the first refused line as {error, line}.
+function webhookParse(text){
+  const lines = String(text || '').split('\n').map(l => l.trim());
+  const urls = [];
+  for (let i = 0; i < lines.length; i++){
+    const url = lines[i], line = i + 1;
+    if (!url) continue;
+    if (urls.length >= WEBHOOK_MAX_URLS) return {error: 'status.webhook.err.many', line};
+    if (/^https:/i.test(url)) return {error: 'status.webhook.err.https', line};
+    if (url.length > WEBHOOK_URL_MAX) return {error: 'status.webhook.err.long', line};
+    if (!WEBHOOK_URL_RE.test(url)) return {error: 'status.webhook.err.url', line};
+    urls.push(url);
+  }
+  return {urls, send: lines.join('\n').replace(/\n+$/, '')};
+}
+// The line the firmware names in its refusal of /api/config
+// ("Invalid: webhook_url line 2 (...). Nothing was saved."), or null.
+function webhookRefusal(message){
+  const m = /webhook_url line (\d+) \((more)?/.exec(message || '');
+  if (!m) return null;
+  return {error: m[2] ? 'status.webhook.err.many' : 'status.webhook.err.url', line: +m[1]};
+}
+// The saved URLs from /api/status (firmware before #843: only "url").
+function webhookSavedUrls(wh){
+  wh = wh || {};
+  if (Array.isArray(wh.urls)) return wh.urls;
+  return wh.url ? [wh.url] : [];
+}
+// One answer of /api/webhook/test as a text key with its parameters.
+function webhookTestResult(d){
+  const keys = {accepted: 'status.webhook.test.accepted', http: 'status.webhook.test.http',
+                unreachable: 'status.webhook.test.unreachable',
+                not_local: 'status.webhook.test.not_local'};
+  const key = d && keys[d.result];
+  if (!key) return {key: d && d.code === 'no_url' ? 'status.webhook.test.none'
+                         : 'status.webhook.test.failed', ok: false, params: {}};
+  return {key, ok: d.result === 'accepted', params: {status: d.status}};
+}
+// </webhook-lib>
 
 function hideLoginState(){
   const loginSec = $('loginSection');
@@ -2468,49 +2521,79 @@ async function refreshAll(){
     };
   }
 
-  // Call webhook (#644): one URL, prefilled once like the name filter.
+  // Call webhook (#644, several URLs #843): one URL per line, prefilled
+  // once like the name filter. The test sends to the saved URLs.
   const whInput = $('webhookUrl');
+  webhookSaved = webhookSavedUrls(s.webhook);
   if (whInput && !webhookPrefilled){
-    whInput.value = (s.webhook || {}).url || '';
+    whInput.value = webhookSaved.join('\n');
     webhookPrefilled = true;
   }
   const whSave = $('webhookSave');
   if (whSave && !whSave.onclick){
-    // Keep in step with CONFIG_WEBHOOK_URL_CAP in main/config.h and
-    // netloc_http_url_host() in main/net_local.c, which the firmware applies
-    // when storing (a refused value is not stored).
-    const WEBHOOK_URL_MAX = 127;
-    const WEBHOOK_URL_RE = /^http:\/\/(\[[0-9a-f:.]+\]|[^\s\/?#@:\[\]]+)(:\d{1,5})?([\/?#]\S*)?$/i;
-    whSave.onclick = async () => {
+    const whMsg = (text, ok) => {
       const m = $('webhookMsg');
-      const url = whInput.value.trim();
-      const bad = (key, p) => {
-        m.textContent = t(key, p);
-        m.style.color = 'var(--err)';
-        whInput.focus();
-      };
-      // Empty is valid: that is how the webhook is switched off.
-      if (url && /^https:/i.test(url)) return bad('status.webhook.err.https');
-      if (url.length > WEBHOOK_URL_MAX)
-        return bad('status.webhook.err.long', {max: WEBHOOK_URL_MAX});
-      if (url && !WEBHOOK_URL_RE.test(url)) return bad('status.webhook.err.url');
+      m.textContent = text;
+      m.style.color = ok ? 'var(--ok)' : 'var(--err)';
+    };
+    const bad = (e) => {
+      whMsg(t(e.error, {line: e.line, max: e.error === 'status.webhook.err.many'
+                                          ? WEBHOOK_MAX_URLS : WEBHOOK_URL_MAX}), false);
+      whInput.focus();
+    };
+    whSave.onclick = async () => {
+      // An empty field is valid: that is how the webhook is switched off.
+      const parsed = webhookParse(whInput.value);
+      if (parsed.error) return bad(parsed);
       whSave.disabled = true;
-      m.textContent = '';
+      whMsg('', true);
       const body = new URLSearchParams();
-      body.append('webhook_url', url);
-      let ok = false;
+      body.append('webhook_url', parsed.send);
+      let r = null, d = {};
       try {
-        const r = await fetch('api/config', {
+        r = await fetch('api/config', {
           method: 'POST',
           headers: {'Content-Type': 'application/x-www-form-urlencoded'},
           body: body.toString(),
         });
-        ok = r.ok;
+        d = await r.json().catch(() => ({}));
       } catch (_){}
       whSave.disabled = false;
-      if (ok) whInput.value = url;
-      m.textContent = ok ? t('status.webhook.saved') : t('status.webhook.failed');
-      m.style.color = ok ? 'var(--ok)' : 'var(--err)';
+      if (!r || !r.ok){
+        const refused = webhookRefusal(d.message);
+        return refused ? bad(refused) : whMsg(t('status.webhook.failed'), false);
+      }
+      whInput.value = parsed.urls.join('\n');
+      webhookSaved = parsed.urls;
+      $('webhookTestResult').textContent = '';
+      whMsg(t('status.webhook.saved'), true);
+    };
+    const whTest = $('webhookTest');
+    whTest.onclick = async () => {
+      const out = $('webhookTestResult');
+      out.textContent = '';
+      if (!webhookSaved.length) return whMsg(t('status.webhook.test.none'), false);
+      whMsg('', true);
+      whTest.disabled = true;
+      // One request per URL: each blocks the dongle for one timeout at most.
+      for (let i = 0; i < webhookSaved.length; i++){
+        let d = null;
+        try {
+          const r = await fetch('api/webhook/test', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body: 'index=' + i,
+          });
+          d = await r.json().catch(() => null);
+        } catch (_){}
+        const res = webhookTestResult(d);
+        const row = document.createElement('p');
+        row.className = 'hint';
+        row.style.color = res.ok ? 'var(--ok)' : 'var(--err)';
+        row.textContent = webhookSaved[i] + ': ' + t(res.key, res.params);
+        out.appendChild(row);
+      }
+      whTest.disabled = false;
     };
   }
 

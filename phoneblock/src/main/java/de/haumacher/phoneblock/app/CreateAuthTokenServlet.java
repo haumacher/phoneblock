@@ -106,57 +106,78 @@ public class CreateAuthTokenServlet extends HttpServlet {
 		String label = req.getParameter(TOKEN_LABEL);
 		AuthToken loginToken = db.createAPIToken(user, now, req.getHeader("User-Agent"), label);
 
+		String redirectUrl = redirectUrl(appId, loginToken.getToken(), req.getParameter(STATE), callback,
+			req.getContextPath());
+		resp.sendRedirect(redirectUrl);
+	}
+
+	/**
+	 * The URL to redirect to after the token for the app {@code appId} was created: the redirect URI
+	 * registered for a third-party app, the validated dongle callback, or the mobile response page.
+	 *
+	 * @param appId The app requesting the token.
+	 * @param token The created login token.
+	 * @param state The {@value #STATE} parameter of the request, round-tripped unchanged.
+	 * @param callback The validated dongle callback, only for {@link #APP_ID_DONGLE}.
+	 * @param contextPath The servlet context path.
+	 */
+	static String redirectUrl(String appId, String token, String state, String callback, String contextPath) {
 		String redirectUrl;
 		// TODO: This might better come from a DB table (registered integrations):
 		switch (appId) {
 			case "PhoneSpamBlocker":
 				redirectUrl = ServletUtil.withParam("PhoneSpamBlocker://auth",
-					TOKEN_PARAM, loginToken.getToken());
+					TOKEN_PARAM, token);
 				break;
 			case "SpamBlocker":
 				redirectUrl = ServletUtil.withParam("spamblocker://auth",
-					TOKEN_PARAM, loginToken.getToken());
+					TOKEN_PARAM, token);
 				redirectUrl = ServletUtil.withParam(redirectUrl,
-					STATE, req.getParameter(STATE));
+					STATE, state);
 				break;
 			case "kallm":
 				redirectUrl = ServletUtil.withParam("kallm://phoneblock-auth",
-					TOKEN_PARAM, loginToken.getToken());
+					TOKEN_PARAM, token);
 				redirectUrl = ServletUtil.withParam(redirectUrl,
-					STATE, req.getParameter(STATE));
+					STATE, state);
 				break;
 			case "rufnummernsperre":
 				redirectUrl = ServletUtil.withParam("rufnummernsperre://phoneblock-auth",
-					TOKEN_PARAM, loginToken.getToken());
+					TOKEN_PARAM, token);
 				redirectUrl = ServletUtil.withParam(redirectUrl,
-					STATE, req.getParameter(STATE));
+					STATE, state);
 				break;
 			case "AntiScam":
 				redirectUrl = ServletUtil.withParam("de.antiscam.app://phoneblock-auth",
-					TOKEN_PARAM, loginToken.getToken());
+					TOKEN_PARAM, token);
 				redirectUrl = ServletUtil.withParam(redirectUrl,
-					STATE, req.getParameter(STATE));
+					STATE, state);
+				break;
+			case "MySciFiPhoneApp":
+				redirectUrl = ServletUtil.withParam("myscifiphone://phoneblock-auth",
+					TOKEN_PARAM, token);
+				redirectUrl = ServletUtil.withParam(redirectUrl,
+					STATE, state);
 				break;
 			case "Telqivo":
 				redirectUrl = ServletUtil.withParam("telqivo://auth",
-					TOKEN_PARAM, loginToken.getToken());
+					TOKEN_PARAM, token);
 				redirectUrl = ServletUtil.withParam(redirectUrl,
-					STATE, req.getParameter(STATE));
+					STATE, state);
 				break;
 			case APP_ID_DONGLE:
 				redirectUrl = ServletUtil.withParam(callback,
-					TOKEN_PARAM, loginToken.getToken());
+					TOKEN_PARAM, token);
 				redirectUrl = ServletUtil.withParam(redirectUrl,
-					STATE, req.getParameter(STATE));
+					STATE, state);
 				break;
 			default:
 				redirectUrl = ServletUtil.withParam(
-					req.getContextPath() + MOBILE_RESPONSE,
-					TOKEN_PARAM, loginToken.getToken());
+					contextPath + MOBILE_RESPONSE,
+					TOKEN_PARAM, token);
 				break;
 		}
-
-		resp.sendRedirect(redirectUrl);
+		return redirectUrl;
 	}
 
 }

@@ -12,6 +12,7 @@
 #include "hostname.h"    // HOSTNAME_CAP, hostname_valid()
 #include "mail_rcpt.h"   // MAIL_RCPT_SPEC_CAP sizes the recipient field
 #include "name_filter.h" // NAME_FILTER_SPEC_CAP sizes the spam-name field
+#include "webhook_list.h" // WEBHOOK_LIST_CAP sizes the webhook URL list
 #ifdef ESP_PLATFORM
 #include "sdkconfig.h"
 #endif
@@ -222,7 +223,7 @@ typedef struct {
     char mail_on_spam[4];    // "1" = mail when spam calls were caught (default off)
     char mail_spam_only[4];  // "1" = that mail lists only blocked calls (default off)
     char mail_on_update[4];  // "0" = suppress firmware-update mail (default on)
-    char webhook_url[CONFIG_WEBHOOK_URL_CAP];   // call webhook; empty = off
+    char webhook_urls[WEBHOOK_LIST_CAP];   // call webhook, space-separated; empty = off
     char last_failed_ota[32];   // semver, plus headroom for "-rcN" suffixes
     char timezone[64];       // POSIX TZ string (empty = use Kconfig default)
     char ui_lang[12];        // UI/content locale code ("de","en","zh-Hans",…);
@@ -450,7 +451,7 @@ static void load_values(void)
         s_config.mail_on_spam[0]  = '\0';
         s_config.mail_spam_only[0] = '\0';
         s_config.mail_on_update[0] = '\0';   // empty → default on (see getter)
-        s_config.webhook_url[0]   = '\0';
+        s_config.webhook_urls[0]  = '\0';
         s_config.last_failed_ota[0] = '\0';
         copy_default(s_config.timezone, sizeof(s_config.timezone), CONFIG_DONGLE_DEFAULT_TZ);
         s_config.ui_lang[0] = '\0';   // empty → default "en" (see getter)
@@ -576,7 +577,7 @@ static void load_values(void)
     load_str(h, K_MAIL_ON_UPDATE, "",
              s_config.mail_on_update, sizeof(s_config.mail_on_update));
     load_str(h, K_WEBHOOK_URL, "",
-             s_config.webhook_url, sizeof(s_config.webhook_url));
+             s_config.webhook_urls, sizeof(s_config.webhook_urls));
     load_str(h, K_LAST_FAIL_OTA, "",
              s_config.last_failed_ota, sizeof(s_config.last_failed_ota));
     load_str(h, K_TIMEZONE, CONFIG_DONGLE_DEFAULT_TZ,
@@ -865,7 +866,7 @@ const char *config_smtp_from(void)
     return s_config.smtp_from[0] ? s_config.smtp_from : s_config.smtp_user;
 }
 const char *config_smtp_to(void)             { return s_config.smtp_to; }
-const char *config_webhook_url(void)         { return s_config.webhook_url; }
+const char *config_webhook_urls(void)        { return s_config.webhook_urls; }
 bool        config_mail_on_error(void)
 {
     // Default off: status mail is opt-in. Only "1" enables it.
@@ -1143,8 +1144,8 @@ int config_update(const config_update_t *u)
                                         s_config.mail_spam_only, sizeof(s_config.mail_spam_only));
     if (err == PB_KV_OK) err = set_str_if(h, K_MAIL_ON_UPDATE, u->mail_on_update,
                                         s_config.mail_on_update, sizeof(s_config.mail_on_update));
-    if (err == PB_KV_OK) err = set_str_if(h, K_WEBHOOK_URL, u->webhook_url,
-                                        s_config.webhook_url, sizeof(s_config.webhook_url));
+    if (err == PB_KV_OK) err = set_str_if(h, K_WEBHOOK_URL, u->webhook_urls,
+                                        s_config.webhook_urls, sizeof(s_config.webhook_urls));
     if (err == PB_KV_OK) err = set_str_if(h, K_TIMEZONE, u->timezone,
                                         s_config.timezone, sizeof(s_config.timezone));
     // Another ui_lang clears the dialog speaker (#429): the next sync picks
