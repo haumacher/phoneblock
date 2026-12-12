@@ -11,7 +11,7 @@
 
 	<th:block th:switch="${rejection == null ? '' : rejection.reason.name()}">
 	<p data-tx="t0012:5d700b22" th:case="'TOO_SHORT'">Het nummer is te kort voor een volledig telefoonnummer. Voer het nummer met het netnummer in!</p>
-	<p data-tx="t0013:726b7d22" th:case="'MISSING_TRUNK_PREFIX'">In jouw netnummergebied <span th:text="${rejection.countryCode}">+49</span> beginnen nummers in de nationale notatie met <code th:text="${rejection.trunkPrefix}">0</code>. Voer het nummer in met het netnummer of in de internationale notatie met <code>+</code>!</p>
+	<p data-tx="t0013:954a769a" th:case="'MISSING_TRUNK_PREFIX'">Bij het landnummer <span th:text="${rejection.countryCode}">+49</span> beginnen nummers in de nationale notatie met <code th:text="${rejection.trunkPrefix}">0</code>. Voer het nummer in met het netnummer of in de internationale notatie met <code>+</code>!</p>
 	<p data-tx="t0014:677a6be1" th:case="'UNKNOWN_COUNTRY_CODE'">Het nummer <code th:text="${rejection.plus}">+21712345678</code> begint niet met een geldige landcode – er is geen enkel land waaraan een landcode is toegewezen waarmee dit nummer begint. Als je door dit nummer bent gebeld, is de nummerweergave waarschijnlijk vervalst.</p>
 	<p data-tx="t0015:d45a2691" th:case="'TRUNK_PREFIX_AFTER_COUNTRY_CODE'">In de internationale notatie wordt het landnummer <span th:text="${rejection.countryCode}">+49</span> niet gevolgd door een <code th:text="${rejection.trunkPrefix}">0</code>. Laat de <code th:text="${rejection.trunkPrefix}">0</code> na het landnummer dus weg!</p>
 	<p data-tx="t0016:2b386c4c" th:case="'TOO_SHORT_FOR_PREFIX'">Nummers met het netnummer <code th:text="${rejection.prefix}">032</code> hebben na het landnummer <span th:text="${rejection.countryCode}">+49</span> ten minste <span th:text="${rejection.minDigits}">11</span> cijfers, maar het gezochte nummer heeft er slechts <span th:text="${rejection.digits}">10</span>. Als dit nummer je heeft gebeld, is de nummerweergave waarschijnlijk vervalst.</p>
@@ -28,14 +28,14 @@
 			<strong data-tx="t0010:11db8a31">Internationale notatie met <span th:text="${internationalPrefix}">00</span>:</strong>
 			<code><span th:text="${internationalPrefix}">00</span>49 30 12345678</code>
 		</li>
-		<li data-tx="t0011:ddfb97e5"><strong>Nationale spelling:</strong> <code><span th:text="${trunkPrefix}">0</span>30 12345678</code> (gebaseerd op uw huidige netnummer)</li>
+		<li data-tx="t0011:65476771"><strong>Nationale schrijfwijze:</strong> <code th:text="${nationalExample}">030 12345678</code> (op basis van je huidige landcode)</li>
 	</ul>
 
 	<div class="notification is-info">
 		<p>
-			<strong data-tx="t0008:3be3cc00">Je huidige netnummer:</strong> <span th:text="${currentDialPrefix}">+49</span>
+			<strong data-tx="t0008:e8b6d6a1">Je huidige landcode:</strong> <span th:text="${currentDialPrefix}">+49</span>
 		</p>
-		<p data-tx="t0009:369b0717">💡 Als u <a th:href="@{/login}">aanmeldt</a>, kunt u uw netnummer permanent configureren in de <a th:href="@{/settings}">instellingen</a>. Dit zorgt ervoor dat nationale telefoonnummers correct worden geïnterpreteerd.</p>
+		<p data-tx="t0009:1d1de08f">💡 Als je bent <a th:href="@{/login}">ingelogd</a>, kun je je landcode permanent instellen in de <a th:href="@{/settings}">instellingen</a>. Hierdoor worden nationale telefoonnummers correct herkend.</p>
 	</div>
 </div>
 </section>

@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory;
 import org.thymeleaf.context.WebContext;
 import org.thymeleaf.web.servlet.IServletWebExchange;
 
+import de.haumacher.phoneblock.analysis.NumberAnalyzer;
 import de.haumacher.phoneblock.app.LoginFilter;
 import de.haumacher.phoneblock.app.LoginServlet;
 import de.haumacher.phoneblock.app.UIProperties;
@@ -231,7 +232,22 @@ public class DefaultController implements WebController {
 			}
 		}
 		request.setAttribute("internationalPrefix", internationalPrefix);
-		request.setAttribute("trunkPrefix", trunkPrefix);
+		request.setAttribute("nationalExample", nationalExample(dialPrefix, trunkPrefix));
+	}
+
+	/**
+	 * An example number in national format for a user with the given dial prefix.
+	 *
+	 * <p>
+	 * In the North American Numbering Plan, numbers are written without the trunk prefix (#432).
+	 * Elsewhere, the example is a Berlin number with the trunk prefix of the user's country.
+	 * </p>
+	 */
+	static String nationalExample(String dialPrefix, String trunkPrefix) {
+		if (NumberAnalyzer.NANP_DIAL_PREFIX.equals(dialPrefix)) {
+			return "202 555 0123";
+		}
+		return trunkPrefix + "30 12345678";
 	}
 	
 	public static String selectDialPrefix(HttpServletRequest request, Language lang) {
