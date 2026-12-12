@@ -20,9 +20,9 @@
 				<p data-tx="t0004:8ea3fa93">مرحبًا بك <span><th:block th:text="${settings.displayName}">المستخدم</th:block> <button class="button is-small is-ghost welcomename-edit-btn" data-tx="t0100:65a9dbde" title="إعادة التسمية" type="button"> <i class="fa-solid fa-pen-to-square"> </i> </button> </span> <span> <input class="input is-small welcomename-input pb-hidden pb-inline-input" name="newDisplayName" th:value="${settings.displayName}" type="text"/> </span>!<button class="button is-small is-success welcomename-save-btn pb-hidden" data-tx="t0101:a484a888" title="الحفظ" type="button"></button><i class="fa-solid fa-check"></i><button class="button is-small is-ghost welcomename-cancel-btn pb-hidden" data-tx="t0102:207feda3" title="إلغاء" type="button"></button><i class="fa-solid fa-xmark"></i></p>
 			</form>
 
-			<div class="notification is-success" th:if="${settingsMessage}">
+			<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage != null and settingsMessageSection == null}">
 				<button class="delete" type="button"></button>
-				<span th:text="${settingsMessage}"></span>
+				<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
 			</div>
 
 			<div class="field" th:if="${settings.email}">
@@ -289,6 +289,11 @@
 <section class="section">
 <div class="content">
 	<h2 data-tx="t0058:8e777536" id="sec-contributions">تبرعاتك لتشغيل PhoneBlock</h2>
+
+	<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage != null and settingsMessageSection == 'sec-contributions'}">
+		<button class="delete" type="button"></button>
+		<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
+	</div>
 	
 	<p data-tx="t0059:5bf315a2">إذا كنت قد قدمت <a th:href="@{/support}"> تبرعًا لتشغيل PhoneBlock، فسيتم إدراجه هنا (بعد مرور بعض الوقت). لكي يعمل هذا، سيكون من الجيد أن تقوم بتضمين الأحرف القليلة الأولى من اسم المستخدم الخاص بك في رسالة التحويل، على سبيل المثال: <code dir="ltr" id="purpose" th:text="${supporterId}"></code><span class="copyToClipboard" data-tx="t0090:3f7efe41" href="#" id="purpose_" title="نسخ إلى الحافظة."><i class="fa-solid fa-copy"></i></span>. للأسف، لا يمكن إدراج المساهمات عبر برنامج الراعي GitHub هنا.</a></p>
 	
@@ -328,7 +333,7 @@
 		<div class="field">
 		  <label class="label" data-tx="t0067:fce43ee4">المرسل</label>
 		  <p class="control has-icons-left">
-		    <input class="input" data-tx="t0089:2a2ec866" name="contrib-name" placeholder="ماكس موسترمان" type="text"/>
+		    <input class="input" data-tx="t0089:2a2ec866" name="contrib-name" placeholder="ماكس موسترمان" required="required" type="text"/>
 		    <span class="icon is-small is-left"><i class="fa-regular fa-user"></i></span>
 		  </p>
 		  <p class="help" data-tx="t0068:b7f565b6">في حالة التحويل المصرفي، يُرجى ذكر اسم صاحب الحساب الذي قام بالتحويل. يرجى أيضاً ذكر تاريخ التحويل أدناه.</p>
@@ -337,7 +342,7 @@
 		<div class="field">
 		  <label class="label" data-tx="t0069:73a7fbc0">التاريخ</label>
 		  <p class="control has-icons-left">
-		    <input class="input" name="contrib-date" type="date"/>
+		    <input class="input" name="contrib-date" required="required" type="date"/>
 		  </p>
 		  <p class="help" data-tx="t0070:99e4757b">تاريخ التحويل المصرفي. يرجى أيضاً إدخال الاسم الكامل لصاحب الحساب الذي قام بالتحويل أعلاه.</p>
 		</div>

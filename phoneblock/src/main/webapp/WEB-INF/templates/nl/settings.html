@@ -20,9 +20,9 @@
 				<p data-tx="t0004:8ea3fa93">Welkom <span><th:block th:text="${settings.displayName}">user</th:block> <button class="button is-small is-ghost welcomename-edit-btn" data-tx="t0100:65a9dbde" title="Hernoem" type="button"> <i class="fa-solid fa-pen-to-square"></i> </button> </span> <span> <input class="input is-small welcomename-input pb-hidden pb-inline-input" name="newDisplayName" th:value="${settings.displayName}" type="text"/> <button class="button is-small is-success welcomename-save-btn pb-hidden" data-tx="t0101:a484a888" title="Sla" type="button"> <i class="fa-solid fa-check"></i> </button> <button class="button is-small is-ghost welcomename-cancel-btn pb-hidden" data-tx="t0102:207feda3" title="Annuleren" type="button"> <i class="fa-solid fa-xmark"></i> </button> </span> !</p>
 			</form>
 
-			<div class="notification is-success" th:if="${settingsMessage}">
+			<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage != null and settingsMessageSection == null}">
 				<button class="delete" type="button"></button>
-				<span th:text="${settingsMessage}"></span>
+				<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
 			</div>
 
 			<div class="field" th:if="${settings.email}">
@@ -289,6 +289,11 @@
 <section class="section">
 <div class="content">
 	<h2 data-tx="t0058:8e777536" id="sec-contributions">Uw donaties voor de werking van PhoneBlock</h2>
+
+	<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage != null and settingsMessageSection == 'sec-contributions'}">
+		<button class="delete" type="button"></button>
+		<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
+	</div>
 	
 	<p data-tx="t0059:5bf315a2">Als je een <a th:href="@{/support}">donatie hebt gedaan voor de werking van PhoneBlock</a>, wordt die hier (na enige tijd) vermeld. Om dit te laten werken, zou het fijn zijn als je de eerste paar tekens van je gebruikersnaam in het bericht van de donatie zet, bijvoorbeeld <code dir="ltr" id="purpose" th:text="${supporterId}"></code><span class="copyToClipboard" data-tx="t0090:3f7efe41" href="#" id="purpose_" title="Kopiëren naar het klembord."><i class="fa-solid fa-copy"></i></span>. Helaas kunnen bijdragen via het GitHub sponsorprogramma hier niet vermeld worden.</p>
 	
@@ -328,7 +333,7 @@
 		<div class="field">
 		  <label class="label" data-tx="t0067:fce43ee4">Afzender</label>
 		  <p class="control has-icons-left">
-		    <input class="input" data-tx="t0089:2a2ec866" name="contrib-name" placeholder="Max Mustermann" type="text"/>
+		    <input class="input" data-tx="t0089:2a2ec866" name="contrib-name" placeholder="Max Mustermann" required="required" type="text"/>
 		    <span class="icon is-small is-left"><i class="fa-regular fa-user"></i></span>
 		  </p>
 		  <p class="help" data-tx="t0068:b7f565b6">In het geval van een bankoverschrijving, de naam van de rekeninghouder die de overschrijving heeft gedaan. Vermeld hieronder ook de datum van de overschrijving.</p>
@@ -337,7 +342,7 @@
 		<div class="field">
 		  <label class="label" data-tx="t0069:73a7fbc0">datum</label>
 		  <p class="control has-icons-left">
-		    <input class="input" name="contrib-date" type="date"/>
+		    <input class="input" name="contrib-date" required="required" type="date"/>
 		  </p>
 		  <p class="help" data-tx="t0070:99e4757b">De datum van de overschrijving. Vul hierboven ook de volledige naam in van de rekeninghouder die de overschrijving heeft gedaan.</p>
 		</div>
