@@ -947,4 +947,106 @@ public interface SpamReports extends FeedReports {
 		""")
 	List<DBBlocklistEntry> getBlocklistChangesSince(long sinceVersion);
 
+	/**
+	 * Selects the next batch of faded numbers (#341), see {@code DB.deleteFadedNumbers}.
+	 *
+	 * <p>Keyset scan along the primary key: each batch starts after the last number of the
+	 * previous one, so the whole cleanup reads {@code NUMBERS} once, even though numbers that are
+	 * kept (comment, personal list) stay in the table.</p>
+	 *
+	 * @param after The last number of the previous batch, {@code ""} for the first one.
+	 * @param maxEvidence Projected threshold both evidence columns must be below.
+	 * @param maxHeat Projected threshold {@code HEAT} must be below.
+	 * @param limit The batch size.
+	 */
+	@Select("""
+		select n.PHONE from NUMBERS n
+		where n.PHONE > #{after}
+		  and n.SPAM_EVIDENCE < #{maxEvidence} and n.LEGIT_EVIDENCE < #{maxEvidence}
+		  and n.HEAT < #{maxHeat}
+		  and not exists (select 1 from COMMENTS c where c.PHONE = n.PHONE)
+		  and not exists (select 1 from PERSONALIZATION p where p.PHONE = n.PHONE)
+		order by n.PHONE
+		limit #{limit}
+		""")
+	List<String> getFadedNumbers(String after, double maxEvidence, double maxHeat, int limit);
+
+	/**
+	 * Deletes the given numbers, if they are still faded (#341).
+	 *
+	 * <p>The conditions of {@link #getFadedNumbers(String, double, double, int)} are checked again,
+	 * so that a number that received a vote, a comment or a personal entry since its selection
+	 * is kept.</p>
+	 */
+	@Delete("""
+		<script>
+		delete from NUMBERS n
+		where n.PHONE in
+		    <foreach item="item" collection="phones" open="(" separator="," close=")">#{item}</foreach>
+		  and n.SPAM_EVIDENCE &lt; #{maxEvidence} and n.LEGIT_EVIDENCE &lt; #{maxEvidence}
+		  and n.HEAT &lt; #{maxHeat}
+		  and not exists (select 1 from COMMENTS c where c.PHONE = n.PHONE)
+		  and not exists (select 1 from PERSONALIZATION p where p.PHONE = n.PHONE)
+		</script>
+		""")
+	int deleteFadedNumbers(Collection<String> phones, double maxEvidence, double maxHeat);
+
+	/**
+	 * Those of the given numbers that have a {@code NUMBERS} row.
+	 */
+	@Select("""
+		<script>
+		select PHONE from NUMBERS where PHONE in
+		    <foreach item="item" collection="phones" open="(" separator="," close=")">#{item}</foreach>
+		</script>
+		""")
+	List<String> getExistingNumbers(Collection<String> phones);
+
+	/**
+	 * Deletes the per-region rows of the given numbers.
+	 */
+	@Delete("""
+		<script>
+		delete from NUMBERS_LOCALE where PHONE in
+		    <foreach item="item" collection="phones" open="(" separator="," close=")">#{item}</foreach>
+		</script>
+		""")
+	int deleteNumbersLocale(Collection<String> phones);
+
+	/**
+	 * Deletes the per-day activity rows of the given numbers.
+	 */
+	@Delete("""
+		<script>
+		delete from NUMBER_ACTIVITY where PHONE in
+		    <foreach item="item" collection="phones" open="(" separator="," close=")">#{item}</foreach>
+		</script>
+		""")
+	int deleteNumberActivity(Collection<String> phones);
+
+	/**
+	 * Deletes the comment summaries of the given numbers.
+	 */
+	@Delete("""
+		<script>
+		delete from SUMMARY where PHONE in
+		    <foreach item="item" collection="phones" open="(" separator="," close=")">#{item}</foreach>
+		</script>
+		""")
+	int deleteSummaries(Collection<String> phones);
+
+	/**
+	 * Deletes the FTC provenance rows of the given numbers.
+	 *
+	 * @param phones The numbers in international format ({@code +1...}), the key of
+	 *        {@code FTC_REPORTS}, not the phone ID.
+	 */
+	@Delete("""
+		<script>
+		delete from FTC_REPORTS where PHONE in
+		    <foreach item="item" collection="phones" open="(" separator="," close=")">#{item}</foreach>
+		</script>
+		""")
+	int deleteFtcReports(Collection<String> phones);
+
 }

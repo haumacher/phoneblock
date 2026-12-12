@@ -937,6 +937,29 @@ class TestPartnerExchange {
 		assertNull(ledgerRow());
 	}
 
+	/**
+	 * Withdrawing a partner report whose number was hard-deleted as faded in the meantime (#341):
+	 * nothing is left to take back, the number is not created again.
+	 */
+	@Test
+	void testImportDeletionOfDeletedNumber() throws Exception {
+		assertEquals(1, importFeed(feed(report(YESTERDAY + 1000, "\"text\": \"Robocall\", \"score\": 1, \"typeId\": 9"))));
+		assertEquals(1, votes("+493012345681"));
+
+		// The imported comment keeps the number, remove it so the number can fade out.
+		try (Connection connection = _dataSource.getConnection(); Statement statement = connection.createStatement()) {
+			statement.execute("delete from COMMENTS");
+		}
+		assertEquals(1, _db.deleteFadedNumbers(NOW + 400 * DAY));
+		assertNull(votesOrNull("+493012345681"));
+		assertNotNull(ledgerRow());
+
+		assertEquals(0, importFeed(feed(report(YESTERDAY + 5000, "\"deleted\": true"))));
+
+		assertNull(votesOrNull("+493012345681"), "Not created again.");
+		assertNull(ledgerRow());
+	}
+
 	@Test
 	void testImportEdit() throws Exception {
 		importFeed(feed(report(YESTERDAY + 1000, "\"text\": \"Werbung\", \"score\": 1, \"typeId\": 9")));
@@ -1196,9 +1219,13 @@ class TestPartnerExchange {
 	}
 
 	private int votes(String phone) {
+		Integer votes = votesOrNull(phone);
+		return votes == null ? 0 : votes.intValue();
+	}
+
+	private Integer votesOrNull(String phone) {
 		try (SqlSession session = _db.openSession()) {
-			Integer votes = session.getMapper(SpamReports.class).getVotes(NumberAnalyzer.getPhoneId(number(phone)));
-			return votes == null ? 0 : votes.intValue();
+			return session.getMapper(SpamReports.class).getVotes(NumberAnalyzer.getPhoneId(number(phone)));
 		}
 	}
 

@@ -591,6 +591,9 @@ public class DB {
 					// migration 55 adds the partner export ledger FEED_REPORTS (#863), filled with the
 					// exact blocks of the last 10 days, via the script; no Java hook needed.
 
+					// migration 56 adds PERSONALIZATION_PHONE_IDX for the hard delete of faded
+					// numbers (#341) via the script; no Java hook needed.
+
 					users.updateProperty("db.version", Integer.toString(version));
 					session.commit();
 				}
@@ -2021,6 +2024,115 @@ public class DB {
 			session.commit();
 			return currentVersion;
 		}
+	}
+
+	/**
+	 * Decoded evidence below which a number is no longer rated (#341): each of
+	 * {@code SPAM_EVIDENCE} and {@code LEGIT_EVIDENCE} must be below it for a hard delete. A
+	 * single report decays there after two classification half-lives (about 8 months).
+	 */
+	static final double FADED_EVIDENCE = 0.25;
+
+	/**
+	 * Decoded {@code HEAT} below which a number counts as inactive (#341). A single search
+	 * (weight 0.2) gets there after one Heat half-life (two weeks), a single vote after about
+	 * 6.6 weeks.
+	 */
+	static final double FADED_HEAT = 0.1;
+
+	/**
+	 * Numbers deleted per transaction by {@link #deleteFadedNumbers(long)}. Small enough that the
+	 * row locks of a batch are held only briefly, so no concurrent request runs into a lock
+	 * timeout.
+	 */
+	static final int FADED_DELETE_BATCH = 1000;
+
+	/**
+	 * Hard-deletes numbers whose rating and activity have faded (#341).
+	 *
+	 * <p>A number is deleted, if all of the following holds:</p>
+	 * <ul>
+	 * <li>both decoded evidence values are below {@link #FADED_EVIDENCE},</li>
+	 * <li>the decoded {@code HEAT} is below {@link #FADED_HEAT} (no recent vote, call or
+	 *     search),</li>
+	 * <li>there is no {@code COMMENTS} row for it, and</li>
+	 * <li>it is not on anyone's personal list ({@code PERSONALIZATION}).</li>
+	 * </ul>
+	 *
+	 * <p>Its rows in {@code NUMBERS_LOCALE}, {@code NUMBER_ACTIVITY}, {@code SUMMARY} and
+	 * {@code FTC_REPORTS} are deleted with it. {@code BLOCKLIST} is left alone: a faded number has
+	 * long been tombstoned by {@link #publishBlocklist(long)}, and tombstones have their own
+	 * retention. A number that is reported or searched for again is created anew.</p>
+	 *
+	 * <p>Deletes in batches of {@link #FADED_DELETE_BATCH} with a commit after each, so that the
+	 * first run (hundreds of thousands of numbers) does not block concurrent requests. A failing
+	 * batch is rolled back and skipped, its numbers are retried on the next run.</p>
+	 *
+	 * @param now The current time, determines the projected thresholds.
+	 * @return The number of deleted numbers.
+	 */
+	public int deleteFadedNumbers(long now) {
+		return deleteFadedNumbers(now, FADED_DELETE_BATCH);
+	}
+
+	/**
+	 * Implementation of {@link #deleteFadedNumbers(long)} with a given batch size.
+	 */
+	int deleteFadedNumbers(long now, int batchSize) {
+		double maxEvidence = Ema.projectedThreshold(FADED_EVIDENCE, now, Ema.CLASSIFICATION_TAU_MILLIS);
+		double maxHeat = Ema.projectedThreshold(FADED_HEAT, now, Ema.HEAT_TAU_MILLIS);
+
+		long start = System.currentTimeMillis();
+		int numbers = 0, locales = 0, activities = 0, summaries = 0, ftcReports = 0, failedBatches = 0;
+		try (SqlSession session = openSession()) {
+			SpamReports reports = session.getMapper(SpamReports.class);
+
+			String after = "";
+			while (true) {
+				List<String> candidates = reports.getFadedNumbers(after, maxEvidence, maxHeat, batchSize);
+				if (candidates.isEmpty()) {
+					break;
+				}
+				after = candidates.get(candidates.size() - 1);
+
+				try {
+					numbers += reports.deleteFadedNumbers(candidates, maxEvidence, maxHeat);
+
+					// Only the numbers actually deleted: the delete checks the conditions again.
+					Set<String> deleted = new HashSet<>(candidates);
+					deleted.removeAll(reports.getExistingNumbers(candidates));
+					if (!deleted.isEmpty()) {
+						locales += reports.deleteNumbersLocale(deleted);
+						activities += reports.deleteNumberActivity(deleted);
+						summaries += reports.deleteSummaries(deleted);
+
+						// FTC_REPORTS is keyed by the E.164 form, and holds US (+1) numbers only.
+						List<String> ftcPhones = deleted.stream()
+							.filter(phone -> phone.startsWith("001"))
+							.map(NumberAnalyzer::toInternationalFormat)
+							.collect(Collectors.toList());
+						if (!ftcPhones.isEmpty()) {
+							ftcReports += reports.deleteFtcReports(ftcPhones);
+						}
+					}
+
+					session.commit();
+				} catch (RuntimeException ex) {
+					session.rollback();
+					failedBatches++;
+					LOG.warn("Deleting faded numbers failed for a batch of {} numbers, retrying on the next run.",
+						candidates.size(), ex);
+				}
+
+				if (candidates.size() < batchSize) {
+					break;
+				}
+			}
+		}
+
+		LOG.info("Deleted {} faded numbers with {} locale, {} activity, {} summary and {} FTC rows in {} ms ({} failed batches).",
+			numbers, locales, activities, summaries, ftcReports, System.currentTimeMillis() - start, failedBatches);
+		return numbers;
 	}
 
 	/**
