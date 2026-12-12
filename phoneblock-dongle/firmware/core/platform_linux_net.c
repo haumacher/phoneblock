@@ -543,21 +543,38 @@ int pb_http_stream_open(const char *url,
                         uint32_t timeout_ms, pb_http_stream_t **stream,
                         int *http_status, int64_t *content_length)
 {
+    return pb_http_stream_open_ex("GET", url, headers, header_count, NULL, 0,
+                                  timeout_ms, stream, http_status,
+                                  content_length);
+}
+
+int pb_http_stream_open_ex(const char *method, const char *url,
+                           const pb_http_header_t *headers, size_t header_count,
+                           const void *body, size_t body_len,
+                           uint32_t timeout_ms, pb_http_stream_t **stream,
+                           int *http_status, int64_t *content_length)
+{
     if (stream) *stream = NULL;
     if (http_status) *http_status = 0;
     if (content_length) *content_length = 0;
-    if (!url || !stream) return PB_HTTP_ERROR;
+    if (!method || !url || !stream || (!body && body_len)) return PB_HTTP_ERROR;
     pthread_once(&s_curl_once, pb_curl_init);
     if (s_curl_init_result != CURLE_OK) return (int)s_curl_init_result;
 
     pb_http_stream_t *result = calloc(1, sizeof(*result));
     if (!result) return PB_HTTP_ERROR;
     result->multi = curl_multi_init();
-    result->curl = pb_curl_create(url, "GET", headers, header_count,
+    result->curl = pb_curl_create(url, method, headers, header_count,
                                   timeout_ms, &result->headers);
     if (!result->multi || !result->curl) {
         pb_http_stream_close(result);
         return PB_HTTP_ERROR;
+    }
+    if (body_len) {
+        // Copied: the caller's body need not outlive this call, while the
+        // transfer runs on through pb_http_stream_read().
+        curl_easy_setopt(result->curl, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)body_len);
+        curl_easy_setopt(result->curl, CURLOPT_COPYPOSTFIELDS, body);
     }
     curl_easy_setopt(result->curl, CURLOPT_WRITEFUNCTION, pb_http_stream_write);
     curl_easy_setopt(result->curl, CURLOPT_WRITEDATA, result);

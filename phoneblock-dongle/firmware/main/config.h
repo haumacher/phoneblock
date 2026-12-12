@@ -287,6 +287,16 @@ bool        config_blocklist_enabled(void);
 // the is_known_contact() phone-book skip as before.
 const char *config_spam_names(void);
 
+// The subscribed CardDAV address book (#765, carddav_sync.h): the full URL
+// of the address book collection, empty = off, and the Basic-auth
+// credentials (no Authorization header while the user is empty). The
+// password is write-only towards the web UI, like the SMTP password (#792):
+// never in /api/status, never in the log.
+#define CONFIG_CARDDAV_URL_CAP 256
+const char *config_carddav_url(void);
+const char *config_carddav_user(void);
+const char *config_carddav_pass(void);
+
 // PhoneBlock
 // Site root URL, without "/api" suffix — api.c appends "/api/…",
 // web.c appends "/mobile/…" directly.
@@ -541,6 +551,13 @@ typedef struct {
     const char *smtp_pass;
     const char *smtp_from;
     const char *smtp_to;
+    // CardDAV address book (#765). NULL = leave unchanged; "" for the URL
+    // switches the subscription off. The web UI passes carddav_pass = NULL
+    // when the user did not re-enter the password. The caller validates the
+    // URL (web.c).
+    const char *carddav_url;
+    const char *carddav_user;
+    const char *carddav_pass;
     // "1" = enable, "0" = disable, NULL = leave unchanged. on_error/on_spam
     // default off, on_update defaults on (see config_mail_on_update).
     const char *mail_on_error;

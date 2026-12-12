@@ -1428,16 +1428,20 @@ static verdict_t check_invite_caller(const char *req, int req_len,
 
     // Local-blocklist lookup, done once up front: its personal-whitelist
     // answer decides whether a caller-name pattern applies, and its verdict is
-    // used further down. The daily-synced binary files cover the common case
-    // (number on the community list, or on the user's own overrides) without
-    // an HTTPS round-trip; skipped entirely when the cache is disabled, so
-    // every call then resolves against the live server API.
+    // used further down. The daily-synced files cover the common case
+    // (number on the community list, on the user's own overrides, or in the
+    // subscribed address book, #765) without an HTTPS round-trip. With the
+    // cache disabled only the address book is consulted, so every other call
+    // then resolves against the live server API.
     const char *digits = (number[0] == '+') ? number + 1 : number;
-    bool wildcard = false, personal = false;
-    blocklist_verdict_t local = (dialable && config_blocklist_enabled())
-        ? blocklist_sync_check_ex(digits, config_blocklist_wildcards(),
-                                  &wildcard, &personal)
+    bool wildcard = false;
+    blocklist_source_t source = BL_SRC_NONE;
+    blocklist_verdict_t local = dialable
+        ? blocklist_sync_check_ex(digits, config_blocklist_enabled(),
+                                  config_blocklist_wildcards(),
+                                  &wildcard, &source)
         : BLOCKLIST_UNKNOWN;
+    bool personal = source == BL_SRC_PERSONAL;
     bool whitelisted = local == BLOCKLIST_LEGIT && personal;
 
     // The user's own caller-name rules win over everything but their personal
@@ -1523,21 +1527,43 @@ static verdict_t check_invite_caller(const char *req, int req_len,
     // file synced yet, or the number is genuinely in no list (in which case
     // the API will also refresh server-side LASTPING counters, so we keep
     // that path live).
+    // With the local cache off, the personal whitelist exists only on the
+    // server, while the address book (#765) was consulted locally. Ask the
+    // server before blocking an address book hit, so a number whitelisted on
+    // phoneblock.net still beats the address book as it does with the cache
+    // on. Only a whitelist entry counts; any other answer, a failure
+    // included, keeps the address book's verdict.
+    if (local == BLOCKLIST_SPAM && source == BL_SRC_CARDDAV
+            && !config_blocklist_enabled()) {
+        pb_check_result_t api;
+        memset(&api, 0, sizeof(api));
+        if (phoneblock_check(number, &api, NULL) == VERDICT_LEGITIMATE
+                && api.assessment == PB_ASSESS_LEGITIMATE) {
+            pb_log_info(TAG, "address book hit %s is whitelisted on phoneblock.net",
+                        number);
+            stats_record_call_checked(number, display, &api);
+            return VERDICT_LEGITIMATE;
+        }
+    }
+
     pb_check_result_t result;
     memset(&result, 0, sizeof(result));
     verdict_t v;
     if (local == BLOCKLIST_SPAM) {
         result.verdict  = VERDICT_SPAM;
         result.wildcard = wildcard;
+        result.source   = source;
         // A personal-list SPAM hit is the user's own blacklist; a
-        // community-list hit is generic blocklist spam. Neither carries
-        // per-number vote counts, so the label uses the (Nummer)/(Bereich)
-        // qualifier instead — this is what fixed the misleading
-        // "SPAM (0 Stimmen)" the local cache used to log.
+        // community-list or address-book hit is blocklist spam, told apart
+        // by `source` ("Eigene Blockliste" for the address book). None
+        // carries per-number vote counts, so the label uses the
+        // (Nummer)/(Bereich) qualifier instead — this is what fixed the
+        // misleading "SPAM (0 Stimmen)" the local cache used to log.
         result.assessment = personal ? PB_ASSESS_BLACKLIST : PB_ASSESS_SPAM_LIST;
         v = VERDICT_SPAM;
         pb_log_info(TAG, "local blocklist → SPAM (%s, %s) for %s",
-                 personal ? "personal" : "community",
+                 source == BL_SRC_PERSONAL ? "personal"
+                 : source == BL_SRC_CARDDAV ? "address book" : "community",
                  wildcard ? "wildcard" : "exact", number);
     } else if (local == BLOCKLIST_LEGIT) {
         result.verdict    = VERDICT_LEGITIMATE;
@@ -1545,6 +1571,7 @@ static verdict_t check_invite_caller(const char *req, int req_len,
         // number is genuinely legitimate — unlike an un-rated number,
         // which phoneblock_check() leaves as PB_ASSESS_UNKNOWN.
         result.assessment = PB_ASSESS_LEGITIMATE;
+        result.source     = source;
         v = VERDICT_LEGITIMATE;
         pb_log_info(TAG, "local blocklist → LEGIT (%s) for %s",
                  personal ? "personal" : "community", number);

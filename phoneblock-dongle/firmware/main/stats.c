@@ -70,7 +70,10 @@ typedef struct {
     uint8_t  verdict;
     uint8_t  assessment;
     uint8_t  wildcard;
-    uint8_t  reserved[3];
+    // blocklist_source_t of a local-list hit (#765); 0 in records written
+    // before it, whose reserved bytes were zero.
+    uint8_t  source;
+    uint8_t  reserved[2];
     char     number[STATS_NUMBER_LEN];
     char     display[STATS_DISPLAY_LEN];
     char     label[STATS_LABEL_LEN];
@@ -419,6 +422,7 @@ static void call_to_record(const stats_call_t *c, call_record_t *r)
     r->verdict      = (uint8_t)c->verdict;
     r->assessment   = (uint8_t)c->assessment;
     r->wildcard     = c->wildcard ? 1 : 0;
+    r->source       = (uint8_t)c->source;
     copy_trim(r->number,   sizeof(r->number),   c->number);
     copy_trim(r->display,  sizeof(r->display),  c->display);
     copy_trim(r->label,    sizeof(r->label),    c->label);
@@ -444,6 +448,8 @@ static void record_to_call(const call_record_t *r, stats_call_t *c)
     c->verdict      = (verdict_t)r->verdict;
     c->assessment   = (pb_assessment_t)r->assessment;
     c->wildcard     = r->wildcard != 0;
+    c->source       = r->source <= BL_SRC_COMMUNITY
+                    ? (blocklist_source_t)r->source : BL_SRC_NONE;
     // The file is not trusted to be terminated.
     copy_trim(c->number,   sizeof(c->number),   r->number);
     copy_trim(c->display,  sizeof(c->display),  r->display);
@@ -547,6 +553,7 @@ void stats_record_call_checked(const char *number, const char *display,
     call.direct_votes = result->direct_votes;
     call.range_votes  = result->range_votes;
     call.wildcard     = result->wildcard;
+    call.source       = result->source;
     copy_trim(call.label,    sizeof(call.label),    result->label);
     copy_trim(call.location, sizeof(call.location), result->location);
     list_call(&call, true);
@@ -797,6 +804,7 @@ static bool update_visit(call_record_t *rec, void *ctx, bool *stop)
     if (u->assessment) {
         rec->assessment   = (uint8_t)*u->assessment;
         rec->wildcard     = 0;
+        rec->source       = BL_SRC_NONE;
         rec->direct_votes = 0;
         rec->range_votes  = 0;
     }

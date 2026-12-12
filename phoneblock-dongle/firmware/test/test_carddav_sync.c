@@ -1,0 +1,559 @@
+#define _POSIX_C_SOURCE 200809L
+
+// Host tests for the subscribed address book (#765) through the real
+// blocklist_sync.c / carddav_sync.c / storage.c (hostfs) / config.c, with a
+// fake HTTP stream in place of the network:
+//
+//  * the request: REPORT, Depth: 1, the addressbook-query body, Basic auth
+//    only with a user;
+//  * the lookup order: personal list (whitelist wins) → address book →
+//    community list, the source of every hit, ranges with '*', and the
+//    address book alone while the local cache is off;
+//  * every failure — wrong password, wrong URL, no connection, an answer cut
+//    off mid-stream or ending early, an HTML page — keeps the previous list,
+//    leaves no temp file and logs exactly one WARN;
+//  * an empty address book, one over the limit, national numbers in another
+//    country, a cleared URL.
+//
+// All numbers are fictitious.
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "blocklist_sync.h"
+#include "carddav_sync.h"
+#include "config.h"
+#include "linux_test_util.h"
+#include "platform.h"
+#include "strbuf.h"
+
+static int g_tests, g_failures;
+
+#define CHECK(cond, ...) do {                                  \
+    g_tests++;                                                 \
+    if (!(cond)) {                                             \
+        g_failures++;                                          \
+        fprintf(stderr, "FAIL %s:%d: ", __FILE__, __LINE__);   \
+        fprintf(stderr, __VA_ARGS__);                          \
+        fprintf(stderr, "\n");                                 \
+    }                                                          \
+} while (0)
+
+// --- Stubs of what the sync touches besides the tested modules ---------------
+
+bool scheduler_request_blocklist_sync(void) { return true; }
+void heap_guard_note(const char *what) { (void)what; }
+const char *http_util_user_agent(void) { return "PhoneBlock-Dongle/test"; }
+int64_t time_sync_now_epoch(void) { return 1765486800; }
+
+int pb_base64_encode(unsigned char *dst, size_t dst_len, size_t *output_len,
+                     const unsigned char *src, size_t src_len)
+{
+    static const char t[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    size_t need = (src_len + 2) / 3 * 4;
+    if (dst_len < need + 1) return PB_ERR_INVALID_SIZE;
+    size_t o = 0;
+    for (size_t i = 0; i < src_len; i += 3) {
+        unsigned v = (unsigned)src[i] << 16;
+        if (i + 1 < src_len) v |= (unsigned)src[i + 1] << 8;
+        if (i + 2 < src_len) v |= src[i + 2];
+        dst[o++] = (unsigned char)t[(v >> 18) & 63];
+        dst[o++] = (unsigned char)t[(v >> 12) & 63];
+        dst[o++] = i + 1 < src_len ? (unsigned char)t[(v >> 6) & 63] : '=';
+        dst[o++] = i + 2 < src_len ? (unsigned char)t[v & 63] : '=';
+    }
+    dst[o] = '\0';
+    *output_len = o;
+    return PB_OK;
+}
+
+// --- Fake HTTP stream --------------------------------------------------------
+
+static struct {
+    int         open_rc;        // pb_http_stream_open_ex() result
+    int         status;         // HTTP status of the answer
+    const char *body;           // answer body
+    size_t      body_len;
+    long        fail_at;        // read fails once this many bytes are out, -1: never
+    int64_t     content_length; // announced, 0: chunked
+    // Seen in the last request.
+    char        method[16];
+    char        url[CONFIG_CARDDAV_URL_CAP];
+    char        depth[8];
+    char        auth[128];
+    char        content_type[64];
+    char        request[512];
+    int         opens;
+} fake;
+
+struct pb_http_stream { size_t pos; };
+static struct pb_http_stream s_stream;
+
+int pb_http_stream_open_ex(const char *method, const char *url,
+                           const pb_http_header_t *headers, size_t header_count,
+                           const void *body, size_t body_len,
+                           uint32_t timeout_ms, pb_http_stream_t **stream,
+                           int *http_status, int64_t *content_length)
+{
+    (void)timeout_ms;
+    fake.opens++;
+    snprintf(fake.method, sizeof(fake.method), "%s", method);
+    snprintf(fake.url, sizeof(fake.url), "%s", url);
+    fake.depth[0] = fake.auth[0] = fake.content_type[0] = '\0';
+    for (size_t i = 0; i < header_count; i++) {
+        if (!headers[i].value) continue;
+        if (strcmp(headers[i].name, "Depth") == 0)
+            snprintf(fake.depth, sizeof(fake.depth), "%s", headers[i].value);
+        else if (strcmp(headers[i].name, "Authorization") == 0)
+            snprintf(fake.auth, sizeof(fake.auth), "%s", headers[i].value);
+        else if (strcmp(headers[i].name, "Content-Type") == 0)
+            snprintf(fake.content_type, sizeof(fake.content_type), "%s", headers[i].value);
+    }
+    snprintf(fake.request, sizeof(fake.request), "%.*s", (int)body_len, (const char *)body);
+    *stream = NULL;
+    *http_status = 0;
+    *content_length = 0;
+    if (fake.open_rc != PB_HTTP_OK) return fake.open_rc;
+    s_stream.pos = 0;
+    *stream = &s_stream;
+    *http_status = fake.status;
+    *content_length = fake.content_length;
+    return PB_HTTP_OK;
+}
+
+int pb_http_stream_read(pb_http_stream_t *stream, void *buffer, size_t capacity)
+{
+    if (fake.fail_at >= 0 && stream->pos >= (size_t)fake.fail_at) return -1;
+    size_t left = fake.body_len - stream->pos;
+    // Odd chunk sizes, so element boundaries fall anywhere.
+    size_t n = left < capacity ? left : capacity;
+    if (n > 333) n = 333;
+    if (fake.fail_at >= 0 && stream->pos + n > (size_t)fake.fail_at)
+        n = (size_t)fake.fail_at - stream->pos;
+    memcpy(buffer, fake.body + stream->pos, n);
+    stream->pos += n;
+    return (int)n;
+}
+
+void pb_http_stream_close(pb_http_stream_t *stream) { (void)stream; }
+
+// The PhoneBlock lists' download (never reached: no token configured).
+int pb_http_stream_open(const char *url, const pb_http_header_t *headers,
+                        size_t header_count, uint32_t timeout_ms,
+                        pb_http_stream_t **stream, int *http_status,
+                        int64_t *content_length)
+{
+    return pb_http_stream_open_ex("GET", url, headers, header_count, NULL, 0,
+                                  timeout_ms, stream, http_status, content_length);
+}
+
+const char *pb_http_err_name(int result)
+{
+    return result == PB_HTTP_OK ? "OK" : "Couldn't connect to server";
+}
+
+static void answer(int status, const char *body)
+{
+    fake.open_rc = PB_HTTP_OK;
+    fake.status = status;
+    fake.body = body;
+    fake.body_len = strlen(body);
+    fake.fail_at = -1;
+    fake.content_length = 0;
+}
+
+// --- WARN counter --------------------------------------------------------------
+
+static int g_warns;
+static char g_last_warn[256];
+
+static void sink(char level, const char *tag, const char *fmt, va_list args)
+{
+    (void)tag;
+    if (level != 'W' && level != 'E') return;
+    g_warns++;
+    vsnprintf(g_last_warn, sizeof(g_last_warn), fmt, args);
+}
+
+// --- Fixtures --------------------------------------------------------------------
+
+static const char BOOK[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+    "<multistatus xmlns=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:carddav\">"
+    "<response><href>/contacts/addresses/alice/+49301</href><propstat><prop>"
+    "<c:address-data>BEGIN:VCARD\nVERSION:3.0\nUID:+49301\n"
+    "TEL;TYPE=WORK:+493011000\nTEL;TYPE=WORK:+493011001\n"
+    "TEL;TYPE=WORK:030 1234567\nTEL;TYPE=WORK:+4930888*\nTEL:12345\nEND:VCARD"
+    "</c:address-data></prop><status>HTTP/1.1 200 OK</status></propstat></response>"
+    "</multistatus>";
+
+static const char EMPTY_BOOK[] =
+    "<multistatus xmlns=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:carddav\"></multistatus>";
+
+static const char OTHER_BOOK[] =
+    "<d:multistatus xmlns:d=\"DAV:\" xmlns:card=\"urn:ietf:params:xml:ns:carddav\">"
+    "<d:response><d:propstat><d:prop><card:address-data>BEGIN:VCARD&#13;\n"
+    "TEL:+4930555000&#13;\nEND:VCARD&#13;\n</card:address-data>"
+    "</d:prop></d:propstat></d:response></d:multistatus>";
+
+// --- PhoneBlock binary blocklist files (blocklist_lookup.h) ---------------------
+
+static uint64_t key_of(const char *digits)
+{
+    return blocklist_key(digits);
+}
+
+static int cmp_u64(const void *a, const void *b)
+{
+    uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return x < y ? -1 : x > y;
+}
+
+// A list with exact entries only: "+" black, "-" white, e.g. "+493011000".
+static void write_pbbl(const char *path, const char *const *entries)
+{
+    uint64_t recs[16];
+    int n = 0;
+    for (; entries[n]; n++) {
+        recs[n] = (key_of(entries[n] + 1) << 8) | (entries[n][0] == '+' ? 1u : 0u);
+    }
+    qsort(recs, (size_t)n, sizeof(recs[0]), cmp_u64);
+    FILE *f = fopen(path, "wb");
+    REQUIRE(f);
+    uint8_t hdr[16] = { 'P', 'B', 'B', 'L', 1, 0, 0, 0 };
+    hdr[8] = (uint8_t)n;
+    fwrite(hdr, 1, sizeof(hdr), f);
+    for (int i = 0; i < n; i++) {
+        uint8_t b[8];
+        for (int j = 0; j < 8; j++) b[j] = (uint8_t)(recs[i] >> (8 * j));
+        fwrite(b, 1, sizeof(b), f);
+    }
+    fclose(f);
+}
+
+// --- Helpers ----------------------------------------------------------------------
+
+static char g_dir[256];
+
+static void set_book(const char *url, const char *user, const char *pass)
+{
+    config_update_t u;
+    memset(&u, 0, sizeof(u));
+    u.carddav_url = url;
+    u.carddav_user = user;
+    u.carddav_pass = pass;
+    REQUIRE(config_update(&u) == PB_KV_OK);
+}
+
+static void set_cache(bool on, const char *dial_prefix)
+{
+    config_update_t u;
+    memset(&u, 0, sizeof(u));
+    u.blocklist_enabled = on ? "1" : "0";
+    u.dial_prefix = dial_prefix;
+    REQUIRE(config_update(&u) == PB_KV_OK);
+}
+
+static blocklist_verdict_t check(const char *digits, bool pb_lists,
+                                 blocklist_source_t *src, bool *wildcard)
+{
+    return blocklist_sync_check_ex(digits, pb_lists, true, wildcard, src);
+}
+
+static bool exists(const char *path)
+{
+    struct stat st;
+    return stat(path, &st) == 0;
+}
+
+static carddav_sync_status_t status(void)
+{
+    carddav_sync_status_t st;
+    carddav_sync_snapshot(&st);
+    return st;
+}
+
+static void run(void)
+{
+    g_warns = 0;
+    blocklist_sync_run();
+}
+
+// --- Tests ------------------------------------------------------------------------
+
+static void test_request_and_order(void)
+{
+    set_cache(true, "+49");
+    set_book("https://dav.example.org/addressbooks/alice/spam/", "alice", "s3cret");
+    answer(207, BOOK);
+    run();
+
+    CHECK(strcmp(fake.method, "REPORT") == 0 && strcmp(fake.depth, "1") == 0,
+          "REPORT with Depth 1 (got %s, depth '%s')", fake.method, fake.depth);
+    CHECK(strcmp(fake.url, "https://dav.example.org/addressbooks/alice/spam/") == 0,
+          "request goes to the configured URL");
+    CHECK(strcmp(fake.auth, "Basic YWxpY2U6czNjcmV0") == 0, "Basic auth (got '%s')", fake.auth);
+    CHECK(strstr(fake.content_type, "application/xml") != NULL, "XML content type");
+    CHECK(strstr(fake.request, "addressbook-query") && strstr(fake.request, "name=\"TEL\""),
+          "addressbook-query asking for TEL");
+
+    carddav_sync_status_t st = status();
+    CHECK(st.last_ok && st.have_list && st.count == 4 && st.info.count == 4
+          && st.info.skipped == 1 && st.fetched == 1765486800 && st.last_http == 207
+          && g_warns == 0,
+          "fetched: ok %d count %u skipped %u http %d warns %d", st.last_ok,
+          (unsigned)st.count, (unsigned)st.info.skipped, st.last_http, g_warns);
+    CHECK(!exists(CARDDAV_LIST_PATH ".tmp") && !exists(CARDDAV_LIST_PATH ".runs"),
+          "no temp or run file left");
+    // A regular binary blocklist: 3 exact entries, 1 range of length 7.
+    blocklist_t *bl = blocklist_open(CARDDAV_LIST_PATH);
+    CHECK(bl && blocklist_size(bl) == 4, "list file is a PBBL file with 4 entries");
+    blocklist_close(bl);
+
+    // The PhoneBlock lists next to it: a personal whitelist entry for an
+    // address book number, a personal blacklist entry, community entries.
+    static const char *const personal[] = { "-493011001", "+49309990001", NULL };
+    static const char *const community[] = { "+493011000", "+49309990002", "-493012", NULL };
+    write_pbbl(BLOCKLIST_PERSONAL_PATH, personal);
+    write_pbbl(BLOCKLIST_COMMUNITY_PATH, community);
+
+    blocklist_source_t src;
+    bool wc;
+    CHECK(check("493011000", true, &src, &wc) == BLOCKLIST_SPAM && src == BL_SRC_CARDDAV && !wc,
+          "in address book and community list: the address book answers (src %d)", src);
+    CHECK(check("493011001", true, &src, &wc) == BLOCKLIST_LEGIT && src == BL_SRC_PERSONAL,
+          "personal whitelist beats the address book (src %d)", src);
+    CHECK(check("49309990001", true, &src, &wc) == BLOCKLIST_SPAM && src == BL_SRC_PERSONAL,
+          "personal blacklist");
+    CHECK(check("49309990002", true, &src, &wc) == BLOCKLIST_SPAM && src == BL_SRC_COMMUNITY,
+          "community list after the address book");
+    CHECK(check("49301234567", true, &src, &wc) == BLOCKLIST_SPAM && src == BL_SRC_CARDDAV && !wc,
+          "national number of the address book");
+    CHECK(check("493088877", true, &src, &wc) == BLOCKLIST_SPAM && src == BL_SRC_CARDDAV && wc,
+          "range of the address book");
+    CHECK(check("493077777", true, &src, &wc) == BLOCKLIST_UNKNOWN && src == BL_SRC_NONE && !wc,
+          "in no list");
+
+    // Local cache off: only the address book.
+    CHECK(check("493011001", false, &src, &wc) == BLOCKLIST_SPAM && src == BL_SRC_CARDDAV,
+          "cache off: the address book still blocks");
+    CHECK(check("49309990002", false, &src, &wc) == BLOCKLIST_UNKNOWN,
+          "cache off: no community hit");
+    // The PhoneBlock-only check never consults the address book.
+    CHECK(blocklist_sync_check("49301234567", true) == BLOCKLIST_UNKNOWN,
+          "blocklist_sync_check(): PhoneBlock lists only");
+
+    // No user: no Authorization header.
+    set_book(NULL, "", NULL);
+    run();
+    CHECK(fake.auth[0] == '\0', "no user, no Authorization (got '%s')", fake.auth);
+    set_book(NULL, "alice", NULL);
+}
+
+// Every failure keeps the list of the last success.
+static void expect_kept(const char *what, int http)
+{
+    carddav_sync_status_t st = status();
+    blocklist_source_t src;
+    bool wc;
+    CHECK(!st.last_ok && st.have_list && st.count == 4 && st.last_http == http
+          && st.last_error[0] && g_warns == 1 && !exists(CARDDAV_LIST_PATH ".tmp")
+          && !exists(CARDDAV_LIST_PATH ".runs")
+          && check("493011000", true, &src, &wc) == BLOCKLIST_SPAM && src == BL_SRC_CARDDAV,
+          "%s: ok %d have %d count %u http %d error '%s' warns %d", what, st.last_ok,
+          st.have_list, (unsigned)st.count, st.last_http, st.last_error, g_warns);
+    CHECK(strstr(g_last_warn, "s3cret") == NULL && strstr(g_last_warn, "dav.example.org") == NULL,
+          "%s: no password or URL in the WARN: %s", what, g_last_warn);
+}
+
+static void test_failures_keep_list(void)
+{
+    answer(401, "<html>Unauthorized</html>");
+    run();
+    expect_kept("wrong password", 401);
+
+    answer(404, "Not Found");
+    run();
+    expect_kept("wrong URL", 404);
+
+    answer(207, BOOK);
+    fake.open_rc = 7;   // a transport error
+    run();
+    expect_kept("no connection", 0);
+
+    answer(207, BOOK);
+    fake.fail_at = (long)strlen(BOOK) / 2;
+    run();
+    expect_kept("read error mid-stream", 207);
+
+    // The connection ended cleanly, but before the end of the answer.
+    static char cut[sizeof(BOOK)];
+    memcpy(cut, BOOK, sizeof(BOOK));
+    cut[strlen(BOOK) - 20] = '\0';
+    answer(207, cut);
+    run();
+    expect_kept("answer ends early", 207);
+
+    // Content-Length announced but fewer bytes arrive.
+    answer(207, BOOK);
+    fake.content_length = (int64_t)strlen(BOOK) + 100;
+    run();
+    expect_kept("short body", 207);
+
+    answer(200, "<!DOCTYPE html><html><body>Login</body></html>");
+    run();
+    expect_kept("HTML page instead of CardDAV", 200);
+
+    // The status line reads it for the user.
+    carddav_sync_status_t st = status();
+    CHECK(strstr(st.last_error, "multistatus") != NULL, "error names it: %s", st.last_error);
+}
+
+static void test_limit_and_empty(void)
+{
+    // More numbers than the limit.
+    size_t cap = 64 + (size_t)(CARDDAV_LIST_MAX + 100) * 40;
+    char *big = malloc(cap);
+    strbuf_t sb = sb_init(big, cap);
+    sb_appendf(&sb, "<multistatus xmlns=\"DAV:\"><response><propstat><prop>"
+               "<address-data xmlns=\"urn:ietf:params:xml:ns:carddav\">BEGIN:VCARD\n");
+    for (int i = 0; i < CARDDAV_LIST_MAX + 100; i++)
+        sb_appendf(&sb, "TEL:+4930%07d\n", i);
+    sb_appendf(&sb, "END:VCARD\n</address-data></prop></propstat></response></multistatus>");
+    REQUIRE(!sb.truncated);
+    answer(207, big);
+    run();
+    carddav_sync_status_t st = status();
+    CHECK(st.last_ok && st.count == CARDDAV_LIST_MAX && st.info.count == CARDDAV_LIST_MAX
+          && st.info.seen == CARDDAV_LIST_MAX + 100 && st.info.dropped == 100
+          && g_warns == 1 && !exists(CARDDAV_LIST_PATH ".runs"),
+          "over the limit: count %u seen %u dropped %u warns %d", (unsigned)st.count,
+          (unsigned)st.info.seen, (unsigned)st.info.dropped, g_warns);
+    blocklist_source_t lsrc;
+    bool lwc;
+    CHECK(check("49300000000", false, &lsrc, &lwc) == BLOCKLIST_SPAM
+          && check("49300007999", false, &lsrc, &lwc) == BLOCKLIST_SPAM
+          && check("49300008000", false, &lsrc, &lwc) == BLOCKLIST_UNKNOWN,
+          "first and last kept entries hit, the first dropped one misses");
+
+    // Cut off mid-stream after several runs were written: no run file, the
+    // previous (8000-entry) list intact.
+    answer(207, big);
+    fake.fail_at = (long)(fake.body_len * 3 / 4);
+    run();
+    st = status();
+    CHECK(!st.last_ok && st.count == CARDDAV_LIST_MAX && g_warns == 1
+          && !exists(CARDDAV_LIST_PATH ".runs") && !exists(CARDDAV_LIST_PATH ".tmp")
+          && check("49300007999", false, &lsrc, &lwc) == BLOCKLIST_SPAM,
+          "abort after runs: no run file, old list kept (count %u)", (unsigned)st.count);
+    free(big);
+    fake.body = NULL;
+
+    answer(207, EMPTY_BOOK);
+    run();
+    st = status();
+    blocklist_source_t src;
+    bool wc;
+    CHECK(st.last_ok && st.have_list && st.count == 0 && g_warns == 0
+          && check("493011000", false, &src, &wc) == BLOCKLIST_UNKNOWN,
+          "empty address book: valid, 0 entries, no hit");
+}
+
+static void test_other_country(void)
+{
+    // Austria: national numbers get +43.
+    set_cache(true, "+43");
+    static const char at[] =
+        "<multistatus xmlns=\"DAV:\"><response><propstat><prop>"
+        "<address-data xmlns=\"urn:ietf:params:xml:ns:carddav\">BEGIN:VCARD\n"
+        "TEL:01 2345678\nTEL:0049 30 1234567\nEND:VCARD\n</address-data>"
+        "</prop></propstat></response></multistatus>";
+    answer(207, at);
+    run();
+    blocklist_source_t src;
+    bool wc;
+    CHECK(check("4312345678", false, &src, &wc) == BLOCKLIST_SPAM, "Austrian national number");
+    CHECK(check("49301234567", false, &src, &wc) == BLOCKLIST_SPAM, "international form");
+    set_cache(true, "+49");
+}
+
+static void test_changes(void)
+{
+    // A changed address book replaces the list completely.
+    answer(207, OTHER_BOOK);
+    run();
+    blocklist_source_t src;
+    bool wc;
+    CHECK(check("4930555000", false, &src, &wc) == BLOCKLIST_SPAM
+          && check("493011000", false, &src, &wc) == BLOCKLIST_UNKNOWN,
+          "new address book replaces the old list");
+
+    // Cleared URL: off, the list goes with the next run, at the latest.
+    set_book("", NULL, NULL);
+    CHECK(check("4930555000", false, &src, &wc) == BLOCKLIST_UNKNOWN,
+          "cleared URL: no lookup");
+    int opens = fake.opens;
+    run();
+    CHECK(!exists(CARDDAV_LIST_PATH) && fake.opens == opens && !status().have_list,
+          "cleared URL: list removed, nothing requested");
+
+    // Factory reset path.
+    set_book("http://192.168.178.10:5232/alice/spam/", "alice", "s3cret");
+    answer(207, OTHER_BOOK);
+    run();
+    CHECK(exists(CARDDAV_LIST_PATH), "plain http URL fetched");
+    carddav_sync_clear();
+    CHECK(!exists(CARDDAV_LIST_PATH) && !status().have_list && !status().ever_ran,
+          "clear removes the list and the status");
+}
+
+static void test_url_valid(void)
+{
+    CHECK(carddav_url_valid("", 256), "empty = off");
+    CHECK(carddav_url_valid("https://dav.example.org/a/", 256), "https");
+    CHECK(carddav_url_valid("HTTP://192.168.178.10:5232/alice/spam/", 256), "http, any case");
+    CHECK(!carddav_url_valid("ftp://dav.example.org/", 256), "other scheme");
+    CHECK(!carddav_url_valid("dav.example.org/a/", 256), "no scheme");
+    CHECK(!carddav_url_valid("https://", 256), "no host");
+    CHECK(!carddav_url_valid("https:///a", 256), "empty host");
+    CHECK(!carddav_url_valid("https://dav.example.org/a b/", 256), "blank");
+    CHECK(!carddav_url_valid("https://dav.example.org/a/\n", 256), "control character");
+    CHECK(!carddav_url_valid("https://dav.example.org/abcdef", 20), "too long");
+}
+
+int main(void)
+{
+    // The data directory is fixed at build time (Makefile), fresh per run.
+    snprintf(g_dir, sizeof(g_dir), "%s", PHONEBLOCK_DATA_DIR);
+    unlink(BLOCKLIST_PERSONAL_PATH);
+    unlink(BLOCKLIST_COMMUNITY_PATH);
+    unlink(CARDDAV_LIST_PATH);
+    unlink(CARDDAV_LIST_PATH ".tmp");
+    mkdir(g_dir, 0700);
+    char config_path[300];
+    use_temp_config(config_path, sizeof(config_path));
+    pb_log_set_level(PB_LOG_ERROR);
+    pb_log_set_sink(sink);
+    config_load();
+    blocklist_sync_init();
+
+    test_url_valid();
+    test_request_and_order();
+    test_failures_keep_list();
+    test_limit_and_empty();
+    test_other_country();
+    test_changes();
+
+    unlink(BLOCKLIST_PERSONAL_PATH);
+    unlink(BLOCKLIST_COMMUNITY_PATH);
+    unlink(CARDDAV_LIST_PATH);
+    rmdir(g_dir);
+    unlink(config_path);
+    printf("test_carddav_sync: %d tests, %d failures\n", g_tests, g_failures);
+    return g_failures ? 1 : 0;
+}
