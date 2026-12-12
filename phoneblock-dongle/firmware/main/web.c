@@ -38,6 +38,7 @@
 #include "chip_temp.h"
 #include "api.h"
 #include "blocklist_sync.h"
+#include "carddav_sync.h"
 #include "i18n_sync.h"
 #include "storage.h"
 #include "config.h"
@@ -650,6 +651,31 @@ static web_http_error_t handle_status(web_http_request_t *req)
     cJSON_AddBoolToObject  (bl, "wildcards",       config_blocklist_wildcards());
     cJSON_AddBoolToObject  (bl, "enabled",         config_blocklist_enabled());
 
+    // Subscribed CardDAV address book (#765). The password is never echoed
+    // (#792): `pass_set` only tells the UI whether one is stored.
+    cJSON *cd = cJSON_AddObjectToObject(root, "carddav");
+    carddav_sync_status_t cs;
+    carddav_sync_snapshot(&cs);
+    cJSON_AddStringToObject(cd, "url",        config_carddav_url());
+    cJSON_AddStringToObject(cd, "user",       config_carddav_user());
+    cJSON_AddBoolToObject  (cd, "pass_set",   config_carddav_pass()[0] != '\0');
+    // The fetch figures are RAM status: 0/false after a reboot until the
+    // next fetch; the count comes from the list file.
+    cJSON_AddBoolToObject  (cd, "have_list",  cs.have_list);
+    cJSON_AddNumberToObject(cd, "count",      cs.count);
+    cJSON_AddNumberToObject(cd, "seen",       cs.info.seen);
+    cJSON_AddNumberToObject(cd, "skipped",    cs.info.skipped + cs.info.too_long);
+    cJSON_AddNumberToObject(cd, "limit",      CARDDAV_LIST_MAX);
+    cJSON_AddBoolToObject  (cd, "truncated",  cs.info.dropped > 0);
+    cJSON_AddNumberToObject(cd, "fetched_epoch_s", (double)cs.fetched);
+    cJSON_AddBoolToObject  (cd, "running",    cs.running || bs.running);
+    cJSON_AddBoolToObject  (cd, "ever_ran",   cs.ever_ran);
+    cJSON_AddBoolToObject  (cd, "last_ok",    cs.last_ok);
+    cJSON_AddNumberToObject(cd, "last_ago_s",
+        cs.ever_ran ? (double)((now_us - cs.last_at_us) / 1000000) : -1.0);
+    cJSON_AddNumberToObject(cd, "last_http",  cs.last_http);
+    cJSON_AddStringToObject(cd, "last_error", cs.last_error);
+
     // Caller-name filter (issue #502): the stored spec is echoed verbatim so
     // the form field round-trips exactly what the device will match on.
     cJSON *nm = cJSON_AddObjectToObject(root, "names");
@@ -908,6 +934,12 @@ cJSON *web_call_json(const stats_call_t *call, int64_t now_us,
     cJSON_AddNumberToObject(o, "direct_votes", call->direct_votes);
     cJSON_AddNumberToObject(o, "range_votes",  call->range_votes);
     cJSON_AddBoolToObject  (o, "wildcard",     call->wildcard);
+    // Additive (#765): which local list answered, only for list hits.
+    if (call->source != BL_SRC_NONE) {
+        cJSON_AddStringToObject(o, "source",
+            call->source == BL_SRC_PERSONAL ? "personal"
+            : call->source == BL_SRC_CARDDAV ? "carddav" : "community");
+    }
     cJSON_AddNumberToObject(o, "duration_s",   call->duration_s);
     return o;
 }
@@ -1080,6 +1112,11 @@ static void send_fail_code(web_http_request_t *req, const char *status,
 // and some room for blanks, CRLF and blank lines.
 #define WEBHOOK_FIELD_CAP 512
 
+// The address book fields (#765), each with one byte of slack so an
+// over-long value is refused instead of arriving clipped.
+#define CARDDAV_URL_FIELD  (CONFIG_CARDDAV_URL_CAP + 1)
+#define CARDDAV_CRED_FIELD 65
+
 static web_http_error_t handle_config_post(web_http_request_t *req)
 {
     REQUIRE_AUTH_API(req);
@@ -1110,7 +1147,9 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
     // refused), and the stored list. On the heap: this handler runs on the
     // httpd stack, which has little to spare on the ESP32-C3. Freed once
     // config_update() has copied it.
-    char *webhook_url = calloc(1, WEBHOOK_FIELD_CAP + WEBHOOK_LIST_CAP);
+    // The address book fields (#765) share the block, for the same reason.
+    char *webhook_url = calloc(1, WEBHOOK_FIELD_CAP + WEBHOOK_LIST_CAP
+                                  + CARDDAV_URL_FIELD + 2 * CARDDAV_CRED_FIELD);
     if (!webhook_url) {
         free(body);
         web_http_send_error(req, WEB_HTTP_STATUS_INTERNAL_SERVER_ERROR, "oom");
@@ -1226,6 +1265,12 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
     bool have_smtp_from  = form_get(body, "smtp_from",     smtp_from,   sizeof(smtp_from));
     bool have_smtp_to    = form_get(body, "smtp_to",       smtp_to,     sizeof(smtp_to));
     bool have_webhook    = form_get(body, "webhook_url",   webhook_url, WEBHOOK_FIELD_CAP);
+    char *cd_url  = webhook_url + WEBHOOK_FIELD_CAP + WEBHOOK_LIST_CAP;
+    char *cd_user = cd_url + CARDDAV_URL_FIELD;
+    char *cd_pass = cd_user + CARDDAV_CRED_FIELD;
+    bool have_cd_url     = form_get(body, "carddav_url",   cd_url,  CARDDAV_URL_FIELD);
+    bool have_cd_user    = form_get(body, "carddav_user",  cd_user, CARDDAV_CRED_FIELD);
+    bool have_cd_pass    = form_get(body, "carddav_pass",  cd_pass, CARDDAV_CRED_FIELD);
     bool have_mail_err   = form_get(body, "mail_on_error", mail_err_s,  sizeof(mail_err_s));
     bool have_mail_spam  = form_get(body, "mail_on_spam",  mail_spam_s, sizeof(mail_spam_s));
     bool have_mail_only  = form_get(body, "mail_spam_only", mail_only_s, sizeof(mail_only_s));
@@ -1465,6 +1510,18 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
             sb_appendf(&rej, "%swebhook_url (too long)", rej.len ? ", " : "");
         }
     }
+    // Address book (#765): a URL that fits in full and can be requested;
+    // credentials that fit in full (a clipped password would only fail later
+    // as "HTTP 401").
+    if (have_cd_url && !carddav_url_valid(cd_url, CONFIG_CARDDAV_URL_CAP)) {
+        sb_appendf(&rej, "%scarddav_url (an http:// or https:// URL, at most %d "
+                   "characters)", rej.len ? ", " : "", CONFIG_CARDDAV_URL_CAP - 1);
+    }
+    if ((have_cd_user && strlen(cd_user) >= CARDDAV_CRED_FIELD - 1)
+            || (have_cd_pass && strlen(cd_pass) >= CARDDAV_CRED_FIELD - 1)) {
+        sb_appendf(&rej, "%scarddav user or password (at most %d characters)",
+                   rej.len ? ", " : "", CARDDAV_CRED_FIELD - 2);
+    }
     if (rej.len) {
         // Clamped (sb.truncated) is fine: the first field names the problem.
         char msg[200];
@@ -1568,6 +1625,11 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
         .smtp_pass     = have_smtp_pass && smtp_pass[0] ? smtp_pass : NULL,
         .smtp_from     = have_smtp_from ? smtp_from : NULL,
         .smtp_to       = smtp_to_val,
+        // Address book (#765): the password follows the SMTP rule — empty
+        // keeps the stored one, so it is write-only towards the web UI.
+        .carddav_url   = have_cd_url  ? cd_url  : NULL,
+        .carddav_user  = have_cd_user ? cd_user : NULL,
+        .carddav_pass  = have_cd_pass && cd_pass[0] ? cd_pass : NULL,
         .mail_on_error = have_mail_err  ? mail_err_s  : NULL,
         .mail_on_spam  = have_mail_spam ? mail_spam_s : NULL,
         .mail_spam_only = have_mail_only ? mail_only_s : NULL,
@@ -1609,7 +1671,14 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
     char old_speaker[DIALOG_SPEAKER_CAP];
     snprintf(old_speaker, sizeof(old_speaker), "%s", config_dialog_speaker());
 
+    // A changed address book (URL or credentials) is fetched right away; a
+    // cleared URL removes the list.
+    bool cd_changed = (u.carddav_url && strcmp(u.carddav_url, config_carddav_url()) != 0)
+        || (u.carddav_user && strcmp(u.carddav_user, config_carddav_user()) != 0)
+        || (u.carddav_pass && strcmp(u.carddav_pass, config_carddav_pass()) != 0);
+
     int err = config_update(&u);
+    memset(cd_pass, 0, CARDDAV_CRED_FIELD);
     free(webhook_url);
     if (err != PB_KV_OK) {
         web_http_send_error(req, WEB_HTTP_STATUS_INTERNAL_SERVER_ERROR, "nvs write failed");
@@ -1668,6 +1737,11 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
 #endif
     }
 #endif
+
+    if (cd_changed) {
+        if (carddav_sync_configured()) blocklist_sync_trigger_now();
+        else carddav_sync_clear();
+    }
 
     if (strcmp(old_token, config_phoneblock_token()) != 0
             && config_phoneblock_token()[0] != '\0') {
@@ -3010,6 +3084,8 @@ static void factory_reset_task(void *arg)
     }
     announcement_reset();
     announcement_anon_reset();
+    // The address book's list goes with its settings (#765).
+    carddav_sync_clear();
 #if PB_CALL_RECORDING
     // The recorded conversations go with the configuration.
     call_rec_delete_all();

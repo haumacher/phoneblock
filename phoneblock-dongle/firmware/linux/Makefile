@@ -43,7 +43,8 @@ LINUX_MAIN_SOURCES := ../main/announcement.c ../main/api.c ../main/api_fail.c \
                       ../main/api_scan.c \
                       ../main/audio.c ../main/blocklist_lookup.c \
                       ../main/blocklist_sync.c ../main/call_rec.c \
-                      ../main/call_rec_mix.c ../main/config.c \
+                      ../main/call_rec_mix.c ../main/carddav_list.c \
+                      ../main/carddav_sync.c ../main/carddav_tel.c ../main/config.c \
                       ../main/dialog.c ../main/dialog_manifest.c ../main/audio_manifest.c \
                       ../main/dialog_store.c \
                       ../main/firmware_update.c ../main/heap_guard_linux.c \

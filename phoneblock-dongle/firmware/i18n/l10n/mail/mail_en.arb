@@ -1,7 +1,15 @@
 {
   "@@locale": "en",
+  "intro": "Status message from your PhoneBlock dongle.",
+  "subj.error_and_calls": "PhoneBlock Dongle: Errors and New Calls",
+  "subj.error": "PhoneBlock Dongle: Error in the log",
+  "subj.calls": "PhoneBlock Dongle: New Calls",
+  "subj.status": "PhoneBlock Dongle: Status Message",
+  "subj.update": "PhoneBlock Dongle: Firmware Updated",
   "newcalls.one": "Since the last update, <b>1</b> new call has been received.",
   "newcalls.many": "Since the last update, <b>{count}</b> new calls have been received.",
+  "subj.spam": "PhoneBlock Dongle: Blocked spam calls",
+  "subj.error_and_spam": "PhoneBlock Dongle: Errors and blocked spam calls",
   "newspam.one": "Since the last update, <b>1</b> spam call has been blocked.",
   "newspam.many": "Since the last update, <b>{count}</b> spam calls have been blocked.",
   "sum.device": "Device:",
@@ -27,12 +35,5 @@
   "verdict.unknown": "unknown",
   "log.heading": "New entries in the log",
   "update.body": "The firmware on your {device} has been updated to version {version}.",
-  "intro": "Status message from your PhoneBlock dongle.",
-  "subj.error_and_calls": "PhoneBlock Dongle: Errors and New Calls",
-  "subj.error": "PhoneBlock Dongle: Error in the log",
-  "subj.calls": "PhoneBlock Dongle: New Calls",
-  "subj.status": "PhoneBlock Dongle: Status Message",
-  "subj.update": "PhoneBlock Dongle: Firmware Updated",
-  "subj.spam": "PhoneBlock Dongle: Blocked spam calls",
-  "subj.error_and_spam": "PhoneBlock Dongle: Errors and blocked spam calls"
+  "verdict.spam_own_list": "spam (Own blocklist, {scope})"
 }

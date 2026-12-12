@@ -40,6 +40,16 @@ typedef enum {
     BLOCKLIST_LEGIT,
 } blocklist_verdict_t;
 
+// Which list a local hit came from (blocklist_sync_check_ex()), in lookup
+// order. Stored in the call list (stats.c, one byte), so values are appended,
+// never renumbered; 0 means "no local list" (the live API, a phone book, …).
+typedef enum {
+    BL_SRC_NONE = 0,
+    BL_SRC_PERSONAL,     // personal.bin: the user's own black/white list on phoneblock.net
+    BL_SRC_CARDDAV,      // carddav.bin: the subscribed address book (#765)
+    BL_SRC_COMMUNITY,    // community.bin
+} blocklist_source_t;
+
 typedef struct blocklist blocklist_t;
 
 // Opens the given file and parses the header. Returns NULL if the file is

@@ -533,19 +533,57 @@ pb_http_fail_t pb_http_fail_class(int result)
 // The stream is the esp_http_client handle itself: no wrapper allocation,
 // and the calls below are exactly the open/fetch_headers/read/close sequence
 // the downloads used before the platform layer existed.
+// The methods pb_http_stream_open_ex() takes. esp_http_client knows a fixed
+// set; anything else is refused rather than silently sent as GET.
+static bool stream_method(const char *method, esp_http_client_method_t *out)
+{
+    static const struct {
+        const char *name;
+        esp_http_client_method_t value;
+    } methods[] = {
+        { "GET",      HTTP_METHOD_GET },
+        { "POST",     HTTP_METHOD_POST },
+        { "PUT",      HTTP_METHOD_PUT },
+        { "PROPFIND", HTTP_METHOD_PROPFIND },
+        { "REPORT",   HTTP_METHOD_REPORT },
+    };
+    for (size_t i = 0; i < sizeof(methods) / sizeof(methods[0]); i++) {
+        if (strcmp(method, methods[i].name) == 0) {
+            *out = methods[i].value;
+            return true;
+        }
+    }
+    return false;
+}
+
 int pb_http_stream_open(const char *url,
                         const pb_http_header_t *headers, size_t header_count,
                         uint32_t timeout_ms, pb_http_stream_t **stream,
                         int *http_status, int64_t *content_length)
 {
+    return pb_http_stream_open_ex("GET", url, headers, header_count, NULL, 0,
+                                  timeout_ms, stream, http_status,
+                                  content_length);
+}
+
+int pb_http_stream_open_ex(const char *method, const char *url,
+                           const pb_http_header_t *headers, size_t header_count,
+                           const void *body, size_t body_len,
+                           uint32_t timeout_ms, pb_http_stream_t **stream,
+                           int *http_status, int64_t *content_length)
+{
     if (stream) *stream = NULL;
     if (http_status) *http_status = 0;
     if (content_length) *content_length = 0;
-    if (!url || !stream) return PB_HTTP_ERROR;
+    esp_http_client_method_t http_method;
+    if (!method || !url || !stream || (!body && body_len) || body_len > INT_MAX
+            || !stream_method(method, &http_method)) {
+        return PB_HTTP_ERROR;
+    }
 
     esp_http_client_config_t config = {
         .url               = url,
-        .method            = HTTP_METHOD_GET,
+        .method            = http_method,
         .crt_bundle_attach = esp_crt_bundle_attach,
         .timeout_ms        = (int)timeout_ms,
         .tls_version       = ESP_HTTP_CLIENT_TLS_VER_TLS_1_2,
@@ -558,10 +596,23 @@ int pb_http_stream_open(const char *url,
                                        headers[i].value);
     }
 
-    esp_err_t result = esp_http_client_open(client, 0);
+    esp_err_t result = esp_http_client_open(client, (int)body_len);
     if (result != ESP_OK) {
         esp_http_client_cleanup(client);
         return (int)result;
+    }
+    // The body goes out in full before the headers are read; a short write
+    // is a failed request.
+    size_t sent = 0;
+    while (sent < body_len) {
+        int n = esp_http_client_write(client, (const char *)body + sent,
+                                      (int)(body_len - sent));
+        if (n <= 0) {
+            esp_http_client_close(client);
+            esp_http_client_cleanup(client);
+            return (int)ESP_ERR_HTTP_WRITE_DATA;
+        }
+        sent += (size_t)n;
     }
     int64_t length = esp_http_client_fetch_headers(client);
     if (http_status) *http_status = esp_http_client_get_status_code(client);

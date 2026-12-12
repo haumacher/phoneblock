@@ -77,6 +77,9 @@ static const char *NS   = "phoneblock";
 #define K_BL_WILDCARDS  "bl_wildcards"
 #define K_BL_ENABLED    "bl_enabled"
 #define K_SPAM_NAMES    "spam_names"
+#define K_CD_URL        "cd_url"
+#define K_CD_USER       "cd_user"
+#define K_CD_PASS       "cd_pass"
 #define K_CONTACT_HOST  "contact_host"
 #define K_CONTACT_PORT  "contact_port"
 #define K_SIP_LPORT     "sip_lport"
@@ -199,6 +202,10 @@ typedef struct {
     // name_filter.c, which also sizes this field so a full spec survives a
     // round-trip through NVS). Empty = the name filter is off.
     char spam_names[NAME_FILTER_SPEC_CAP];
+    // Subscribed CardDAV address book (#765); empty URL = off.
+    char carddav_url[CONFIG_CARDDAV_URL_CAP];
+    char carddav_user[64];
+    char carddav_pass[64];
     char contact_host[64];
     int  contact_port;
     int  sip_local_port;     // 0 = use DEFAULT_SIP_LOCAL_PORT
@@ -431,6 +438,9 @@ static void load_values(void)
         s_config.bl_wildcards[0]  = '\0';
         s_config.bl_enabled[0]    = '\0';
         s_config.spam_names[0]    = '\0';
+        s_config.carddav_url[0]   = '\0';
+        s_config.carddav_user[0]  = '\0';
+        s_config.carddav_pass[0]  = '\0';
         copy_default(s_config.contact_host, sizeof(s_config.contact_host), CONFIG_SIP_CONTACT_HOST_OVERRIDE);
         s_config.contact_port = CONFIG_SIP_CONTACT_PORT_OVERRIDE;
         s_config.sip_local_port = 0;   // → DEFAULT_SIP_LOCAL_PORT
@@ -542,6 +552,12 @@ static void load_values(void)
              s_config.bl_enabled, sizeof(s_config.bl_enabled));
     load_str(h, K_SPAM_NAMES, "",
              s_config.spam_names, sizeof(s_config.spam_names));
+    load_str(h, K_CD_URL, "",
+             s_config.carddav_url, sizeof(s_config.carddav_url));
+    load_str(h, K_CD_USER, "",
+             s_config.carddav_user, sizeof(s_config.carddav_user));
+    load_str(h, K_CD_PASS, "",
+             s_config.carddav_pass, sizeof(s_config.carddav_pass));
     load_str(h, K_CONTACT_HOST, CONFIG_SIP_CONTACT_HOST_OVERRIDE,
              s_config.contact_host, sizeof(s_config.contact_host));
     s_config.contact_port = load_int(h, K_CONTACT_PORT, CONFIG_SIP_CONTACT_PORT_OVERRIDE);
@@ -858,6 +874,9 @@ int         config_smtp_port(void)
     return s_config.smtp_port;
 }
 const char *config_smtp_user(void)           { return s_config.smtp_user; }
+const char *config_carddav_url(void)         { return s_config.carddav_url; }
+const char *config_carddav_user(void)        { return s_config.carddav_user; }
+const char *config_carddav_pass(void)        { return s_config.carddav_pass; }
 const char *config_smtp_pass(void)           { return s_config.smtp_pass; }
 const char *config_smtp_from(void)
 {
@@ -1112,6 +1131,12 @@ int config_update(const config_update_t *u)
                                         s_config.bl_enabled, sizeof(s_config.bl_enabled));
     if (err == PB_KV_OK) err = set_str_if(h, K_SPAM_NAMES, u->spam_names,
                                         s_config.spam_names, sizeof(s_config.spam_names));
+    if (err == PB_KV_OK) err = set_str_if(h, K_CD_URL, u->carddav_url,
+                                        s_config.carddav_url, sizeof(s_config.carddav_url));
+    if (err == PB_KV_OK) err = set_str_if(h, K_CD_USER, u->carddav_user,
+                                        s_config.carddav_user, sizeof(s_config.carddav_user));
+    if (err == PB_KV_OK) err = set_str_if(h, K_CD_PASS, u->carddav_pass,
+                                        s_config.carddav_pass, sizeof(s_config.carddav_pass));
     if (err == PB_KV_OK) err = set_str_if(h, K_PB_URL, u->phoneblock_base_url,
                                         s_config.pb_base_url, sizeof(s_config.pb_base_url));
     if (err == PB_KV_OK) err = set_str_if(h, K_PB_TOKEN, u->phoneblock_token,

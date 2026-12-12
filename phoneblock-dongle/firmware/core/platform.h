@@ -347,6 +347,18 @@ int pb_http_stream_open(const char *url,
                         uint32_t timeout_ms, pb_http_stream_t **stream,
                         int *http_status, int64_t *content_length);
 
+// As pb_http_stream_open(), with another method and a request body: the
+// CardDAV REPORT of the subscribed address book (#765, carddav_sync.c).
+// `method` is any token ("GET", "REPORT", …); `body` (`body_len` bytes, may
+// be NULL with 0) is sent in full before the response headers are read, and
+// need not outlive the call. The caller passes Content-Type and the like in
+// `headers`. pb_http_stream_open() is this call with "GET" and no body.
+int pb_http_stream_open_ex(const char *method, const char *url,
+                           const pb_http_header_t *headers, size_t header_count,
+                           const void *body, size_t body_len,
+                           uint32_t timeout_ms, pb_http_stream_t **stream,
+                           int *http_status, int64_t *content_length);
+
 // Reads up to `capacity` body bytes. Returns the byte count, 0 at the end of
 // the body, or a negative value when the transfer failed.
 int pb_http_stream_read(pb_http_stream_t *stream, void *buffer,

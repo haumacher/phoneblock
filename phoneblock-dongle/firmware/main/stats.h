@@ -103,6 +103,7 @@ typedef struct {
     int       direct_votes;                    // direct community votes against the number
     int       range_votes;                     // raw neighbourhood (range) votes
     bool      wildcard;                         // local-cache hit was a range/prefix, not exact
+    blocklist_source_t source;                 // local list that answered (#765), BL_SRC_NONE otherwise
     // Seconds from the dongle's answer to the hang-up, by either side (a
     // spam caller may hang up before the announcement ends). 0 for calls
     // the dongle does not answer and while an answered call is still on.
