@@ -842,7 +842,10 @@ public class DB {
 				// Detect first token usage (before any updates)
 				boolean isFirstAccess = result.getLastAccess() == 0;
 
-				if (now - result.getLastAccess() > RATE_LIMIT_MS || userAgentChanged) {
+				// Send welcome mail on first token usage (independent of rate limit)
+				boolean sendMobileWelcome = isFirstAccess && !result.isImplicit() && _config.isSendWelcomeMails() && _mailService != null;
+
+				if (now - result.getLastAccess() > RATE_LIMIT_MS || userAgentChanged || sendMobileWelcome) {
 					users.updateAuthToken(result.getId(), now, userAgent);
 					result.setLastAccess(now);
 					result.setUserAgent(userAgent);
@@ -852,14 +855,21 @@ public class DB {
 						renewToken(users, result);
 					}
 
+					if (sendMobileWelcome) {
+						// The mobile welcome mail replaces the general one, see updateLastAccess().
+						// Marked in the same transaction that records the token's first use: a
+						// concurrent request either still sees the token unused (and marks the user
+						// itself) or sees the mark.
+						users.markWelcome(result.getUserId());
+					}
+
 					session.commit();
 				}
 
 				// Load user settings in the same transaction
 				DBUserSettings userSettings = getUserSettings(users, result.getUserName());
 
-				// Send welcome mail on first token usage (independent of rate limit)
-				if (isFirstAccess && !result.isImplicit() && _config.isSendWelcomeMails() && _mailService != null) {
+				if (sendMobileWelcome) {
 					LOG.info("First token usage detected for token {}, sending welcome mail.",
 					         result.getId());
 
@@ -3321,21 +3331,25 @@ public class DB {
 			Users users = session.getMapper(Users.class);
 
 			Long before = users.getLastAccess(login);
+			boolean firstAccess = before == null || before.longValue() == 0;
+
+			// This was the first access (or the first one after a help mail), send welcome message,
+			// unless one was already sent (e.g. the mobile welcome mail on the first use of an app
+			// token). The claim is a single conditional update, so that concurrent accesses send
+			// at most one mail.
+			MailService mailService = _mailService;
+			boolean mailEnabled = mailService != null && _config.isSendWelcomeMails();
+			boolean sendWelcome = firstAccess && mailEnabled && users.claimWelcome(login) > 0;
+
 			users.setLastAccess(login, timestamp, userAgent);
 			session.commit();
 
-			if (before == null || before.longValue() == 0) {
-				// This was the first access, send welcome message;
-				MailService mailService = _mailService;
-				if (mailService != null && _config.isSendWelcomeMails()) {
-					users.markWelcome(settings.getId());
-					session.commit();
-
-					_scheduler.executor().submit(() -> mailService.sendWelcomeMail(settings));
-				} else {
-					LOG.info("Not sending welcome mail to '{}': {}", login,
-						mailService == null ? "No mail service." : "Welcome mails are disabled.");
-				}
+			if (sendWelcome) {
+				_scheduler.executor().submit(() -> mailService.sendWelcomeMail(settings));
+			} else if (firstAccess) {
+				LOG.info("Not sending welcome mail to '{}': {}", login,
+					mailService == null ? "No mail service." :
+					!_config.isSendWelcomeMails() ? "Welcome mails are disabled." : "Welcome mail already sent.");
 			}
 		}
 	}
