@@ -76,11 +76,11 @@
 		<p class="is-size-7 has-text-grey" data-tx="t0013:2aeea830">Only calls that were actually answered by the cloud answering machine or a PhoneBlock dongle count as intercepted calls. Calls that were only rejected via the block list (e.g. on the Fritz!Box) are not included here.</p>
 	</div>
 
-	<h2 data-tx="t0005:ef63903a" th:text="#{page.stats.installationsTitle}">Active uses in the last 30 days</h2>
+	<h2 data-tx="t0005:7ea38cf2" th:text="#{page.stats.installationsTitle}">Active uses in the last 90 days</h2>
 
 	<div>
 		<div class="pb-chart-box">
-			<canvas aria-label="Active uses in the last 30 days" data-tx="t0006:aabe0215" dir="ltr" id="installations" role="img"></canvas>
+			<canvas aria-label="Active uses in the last 90 days" data-tx="t0006:3b7e1edd" dir="ltr" id="installations" role="img"></canvas>
 		</div>
 		<pre class="chartjs-data" id="installations-data">
 		{
@@ -103,7 +103,7 @@
 		}
 		</pre>
 		<script th:src="@{/assets/js/stats-installations.js(v=${props.project.version})}" type="text/javascript"></script>
-		<p class="is-size-7 has-text-grey" data-tx="t0014:7ebc3da6">A usage is considered active as long as it regularly retrieves data from PhoneBlock. For the Fritz!Box, only uses that were registered after the switch to API keys are included.</p>
+		<p class="is-size-7 has-text-grey" data-tx="t0014:465f841c">A usage is counted as active on a given day if it was already set up on that day and its last interaction with PhoneBlock occurred no more than 30 days prior. Accounts that were set up but never used do not count. Deleted accounts are also excluded from the count on the days when they were still active. Each dongle counts once. For the Fritz!Box, only uses that were registered after the switch to API keys are included.</p>
 	</div>
 
 	<h2 data-tx="t0016:be8aea62">Active PhoneBlock Dongles by Platform</h2>
@@ -114,7 +114,7 @@
 		</div>
 		<pre class="chartjs-data" id="dongle-platforms-data">
 		{
-			"type": "bar",
+			"type": "line",
 			"data": {
 				"labels": <th:block th:text="${dongleLabels}"></th:block>,
 				"datasets": <th:block th:text="${dongleDatasets}"></th:block>
@@ -133,7 +133,7 @@
 		}
 		</pre>
 		<script th:src="@{/assets/js/stats-dongle-platforms.js(v=${props.project.version})}" type="text/javascript"></script>
-		<p class="is-size-7 has-text-grey" data-tx="t0018:737f3ba4">Dongles by platform: active in the last 30 days or active between 31 and 90 days ago; each dongle counts once.</p>
+		<p class="is-size-7 has-text-grey" data-tx="t0018:b8e1b8">Active dongles from the last 90 days, grouped by platform. The same rule applies as above: A dongle counts on a given day if it was already set up on that day and its last contact with PhoneBlock occurred no more than 30 days prior. Each dongle counts once, based on the platform of its most recent access. Deleted accounts are not included, even on days when they were still active.</p>
 	</div>
 
 	<h2 data-tx="t0007:6adca729" th:text="#{page.stats.blockedByCountry}">Blocked numbers by country</h2>
