@@ -72,18 +72,17 @@
 				<div>
 					<label class="label" data-tx="t0019:10d7cfff" for="login-captcha">Код безпеки</label>
 
-					<div class="is-flex is-flex-wrap-wrap is-align-items-center mb-2">
-						<img alt="Captcha" class="mr-3" data-tx="t0021:ccf7588c" th:src="${captchaSrc}"/>
-						<div th:fragment="captchaAudio(audioId)" th:with="buttonId=${audioId} ?: 'login-captcha-audio'">
-							<button class="button" data-captcha-audio="" th:data-src="${contextPath} + ${captchaAudio}" th:id="${buttonId}" type="button">
-								<span class="icon">
-									<i aria-hidden="true" class="fa-solid fa-volume-high"></i>
-								</span>
-								<span data-tx="t0028:aa63be54">Прослухати код</span>
-							</button>
-							<noscript><a data-tx="t0029:2b35e4d3" target="_blank" th:href="${contextPath} + ${captchaAudio}">Прослухати код у вигляді аудіофайлу</a></noscript>
-							<p class="help is-danger" data-tx="t0030:748d5290" hidden="" role="alert" th:id="${buttonId} + '-error'">Не вдалося завантажити код для прослуховування. Будь ласка, перезавантажте сторінку.</p>
-						</div>
+					<div class="is-flex is-flex-wrap-wrap is-align-items-center mb-2" data-captcha-choice="" th:fragment="captchaChoice(audioId)" th:with="buttonId=${audioId} ?: 'login-captcha-audio'">
+						<img alt="Captcha" class="mr-3" data-captcha-image="" data-tx="t0021:ccf7588c" th:src="${captchaSrc}"/>
+						<button class="button is-text is-hidden" data-captcha-switch="" data-tx="t0031:889726ac" th:aria-controls="${buttonId}" type="button">Замість цього прослухати аудіо</button>
+						<button class="button is-hidden" data-captcha-audio="" th:data-src="${contextPath} + ${captchaAudio}" th:id="${buttonId}" type="button">
+							<span class="icon">
+								<i aria-hidden="true" class="fa-solid fa-volume-high"></i>
+							</span>
+							<span data-tx="t0028:aa63be54">Прослухати код</span>
+						</button>
+						<noscript><a data-tx="t0029:2b35e4d3" target="_blank" th:href="${contextPath} + ${captchaAudio}">Прослухати код у вигляді аудіофайлу</a></noscript>
+						<p class="help is-danger is-hidden" data-tx="t0030:748d5290" role="alert" th:id="${buttonId} + '-error'">Не вдалося завантажити код для прослуховування. Будь ласка, перезавантажте сторінку.</p>
 					</div>
 
 					<div class="control has-icons-left has-icons-right">
