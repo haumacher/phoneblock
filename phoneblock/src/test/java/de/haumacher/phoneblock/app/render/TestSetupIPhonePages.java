@@ -10,10 +10,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Properties;
 import java.util.stream.Stream;
 
@@ -21,15 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.thymeleaf.IEngineConfiguration;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
-import org.thymeleaf.context.IExpressionContext;
-import org.thymeleaf.context.ITemplateContext;
-import org.thymeleaf.linkbuilder.StandardLinkBuilder;
-import org.thymeleaf.messageresolver.AbstractMessageResolver;
-import org.thymeleaf.templatemode.TemplateMode;
-import org.thymeleaf.templateresolver.FileTemplateResolver;
 
 import de.haumacher.phoneblock.shared.Language;
 import de.haumacher.phoneblock.util.I18N;
@@ -40,11 +31,11 @@ import de.haumacher.phoneblock.util.I18N;
  */
 public class TestSetupIPhonePages {
 
-	private static final Path TEMPLATES = Path.of("src/main/webapp/WEB-INF/templates");
+	private static final Path TEMPLATES = TemplateTestEngine.TEMPLATES;
 
 	private static final Path MESSAGES_DIR = Path.of("src/main/java");
 
-	private static final String CONTEXT_PATH = "/phoneblock";
+	private static final String CONTEXT_PATH = TemplateTestEngine.CONTEXT_PATH;
 
 	private static final String APP_STORE_URL = "https://apps.apple.com/de/app/rufnummernsperre/id6832275076";
 
@@ -53,7 +44,7 @@ public class TestSetupIPhonePages {
 
 	private static final String TOKEN = "pbt_synthetic-test-token";
 
-	private static final TemplateEngine ENGINE = createEngine();
+	private static final TemplateEngine ENGINE = TemplateTestEngine.create();
 
 	static Stream<Arguments> variants() {
 		return Stream.of(
@@ -160,7 +151,7 @@ public class TestSetupIPhonePages {
 		ctx.setVariable("canonical", "https://phoneblock.net" + CONTEXT_PATH + page);
 		ctx.setVariable("location", page);
 		ctx.setVariable("props", DefaultController.props());
-		ctx.setVariable("deps", new AnyPath());
+		ctx.setVariable("deps", new TemplateTestEngine.AnyPath());
 		ctx.setVariable("android", Boolean.FALSE);
 		ctx.setVariable("iphone", Boolean.TRUE);
 		ctx.setVariable("fritzbox", Boolean.FALSE);
@@ -179,67 +170,6 @@ public class TestSetupIPhonePages {
 			return Files.readString(file, StandardCharsets.UTF_8);
 		} catch (IOException ex) {
 			throw new RuntimeException(ex);
-		}
-	}
-
-	/**
-	 * Same template lookup and message resolution as {@link ContentFilter}, but from the source
-	 * directory and without a servlet context.
-	 */
-	private static TemplateEngine createEngine() {
-		FileTemplateResolver resolver = new FileTemplateResolver() {
-			@Override
-			protected String computeResourceName(IEngineConfiguration configuration, String ownerTemplate,
-					String template, String prefix, String suffix, boolean forceSuffix,
-					Map<String, String> templateAliases, Map<String, Object> templateResolutionAttributes) {
-				if (ownerTemplate != null && !template.startsWith("/")) {
-					int dirSep = ownerTemplate.lastIndexOf('/');
-					if (dirSep >= 0) {
-						template = ownerTemplate.substring(0, dirSep + 1) + template;
-					}
-				}
-				return super.computeResourceName(configuration, ownerTemplate, template, prefix, suffix, forceSuffix,
-					templateAliases, templateResolutionAttributes);
-			}
-		};
-		resolver.setTemplateMode(TemplateMode.HTML);
-		resolver.setPrefix(TEMPLATES.toAbsolutePath().toString());
-		resolver.setSuffix(ContentFilter.TEMPLATE_SUFFIX);
-		resolver.setCharacterEncoding("UTF-8");
-		resolver.setCacheable(false);
-
-		TemplateEngine engine = new TemplateEngine();
-		engine.setTemplateResolver(resolver);
-		engine.setMessageResolver(new AbstractMessageResolver() {
-			@Override
-			public String resolveMessage(ITemplateContext context, Class<?> origin, String key, Object[] messageParameters) {
-				return I18N.getMessage(context.getLocale(), key, messageParameters);
-			}
-
-			@Override
-			public String createAbsentMessageRepresentation(ITemplateContext context, Class<?> origin, String key,
-					Object[] messageParameters) {
-				throw new AssertionError("Missing message: " + key);
-			}
-		});
-		engine.setLinkBuilder(new StandardLinkBuilder() {
-			@Override
-			protected String computeContextPath(IExpressionContext context, String base, Map<String, Object> parameters) {
-				return CONTEXT_PATH;
-			}
-		});
-		engine.addDialect(new PBDialect());
-		return engine;
-	}
-
-	/**
-	 * Stand-in for the web jar paths: any dependency resolves to some path.
-	 */
-	@SuppressWarnings("serial")
-	private static final class AnyPath extends HashMap<String, Object> {
-		@Override
-		public Object get(Object key) {
-			return "/webjars/" + key;
 		}
 	}
 

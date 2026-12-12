@@ -56,9 +56,9 @@
 	  		<div class="content">
 			    <input name="location" th:if="${location}" th:value="${location}" type="hidden"/>
 				<div class="field">
-					<label class="label" data-tx="t0007:30c9dcb9">e-mail</label>
+					<label class="label" data-tx="t0007:30c9dcb9" for="login-email">e-mail</label>
 					<div class="control has-icons-left has-icons-right">
-					    <input data-tx="t0020:460db871" name="email" placeholder="Twój adres e-mail" th:class="'input' + (${emailMessage} ? ' is-danger' : '')" th:value="${email}" type="email"/>
+					    <input autocomplete="email" data-tx="t0020:460db871" id="login-email" name="email" placeholder="Twój adres e-mail" th:class="'input' + (${emailMessage} ? ' is-danger' : '')" th:value="${email}" type="email"/>
 					    <span class="icon is-small is-left">
 					      <i class="fas fa-envelope"></i>
 					    </span>
@@ -70,12 +70,12 @@
 				</div>
 
 				<div>
-					<label class="label" data-tx="t0019:10d7cfff">Kod bezpieczeństwa</label>
+					<label class="label" data-tx="t0019:10d7cfff" for="login-captcha">Kod bezpieczeństwa</label>
 
 					<img alt="Captcha" data-tx="t0021:ccf7588c" th:src="${captchaSrc}"/>
 
 					<div class="control has-icons-left has-icons-right">
-					    <input autocomplete="off" data-tx="t0022:4be67cdf" name="captcha" placeholder="Tekst na powyższym obrazku" th:class="'input' + (${captchaMessage} ? ' is-danger' : '')" type="text"/>
+					    <input autocomplete="off" data-tx="t0022:4be67cdf" id="login-captcha" name="captcha" placeholder="Tekst na powyższym obrazku" th:class="'input' + (${captchaMessage} ? ' is-danger' : '')" type="text"/>
 					    <span class="icon is-small is-left">
 					      <i class="fa-solid fa-key"></i>
 					    </span>
@@ -129,8 +129,9 @@
 				<form method="post" th:action="${contextPath} + ${loginAction}">
 			    <input name="location" th:if="${location}" th:value="${location}" type="hidden"/>
 				<div class="field">
+				  <label class="label is-sr-only" data-tx="t0026:548c40c1" for="login-username">Nazwa użytkownika</label>
 				  <p class="control has-icons-left has-icons-right">
-				    <input class="input" data-tx="t0023:2d49d98d" placeholder="Nazwa użytkownika" th:name="${userNameParam}" type="text"/>
+				    <input autocapitalize="none" autocomplete="username" class="input" data-tx="t0023:2d49d98d" id="login-username" placeholder="Nazwa użytkownika" spellcheck="false" th:name="${userNameParam}" type="text"/>
 				    <span class="icon is-small is-left">
 				      <i class="fa-solid fa-user"></i>
 				    </span>
@@ -141,8 +142,9 @@
 				  <p class="help" data-tx="t0013:544c2ad9">Użyj nazwy użytkownika otrzymanej podczas rejestracji w Google lub adresu e-mail.</p>
 				</div>
 				<div class="field">
+				  <label class="label is-sr-only" data-tx="t0027:17ee9dd" for="login-password">Hasło PhoneBlock</label>
 				  <p class="control has-icons-left">
-				    <input class="input" data-tx="t0024:8f7e39e6" placeholder="Hasło PhoneBlock" th:name="${passwordParam}" type="password"/>
+				    <input autocomplete="current-password" class="input" data-tx="t0024:8f7e39e6" id="login-password" placeholder="Hasło PhoneBlock" th:name="${passwordParam}" type="password"/>
 				    <span class="icon is-small is-left">
 				      <i class="fas fa-lock"></i>
 				    </span>
