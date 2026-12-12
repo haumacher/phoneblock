@@ -153,11 +153,36 @@ bool web_auth_is_logged_in(web_http_request_t *req)
     return web_auth_session_valid(req);
 }
 
+// A refused client from the internet means the router forwards a port to
+// the dongle (or a proxy exposes it). Reported as ERROR, so it reaches the
+// diagnostics upload, but at most once a day: scanners knock all the time.
+// Neither the address nor the path is logged. Only a client known to be
+// outside counts (#476); the httpd handlers run one at a time on both
+// platforms, the lock only keeps the latch consistent regardless.
+#define EXPOSURE_REPORT_INTERVAL_S (24 * 60 * 60)
+static netloc_latch_t s_exposure_latch;
+
+static void report_refusal(netloc_client_t client)
+{
+    if (client != NETLOC_CLIENT_OUTSIDE) return;
+    uint32_t now_s = (uint32_t)(pb_monotonic_us() / 1000000);
+    lock();
+    bool due = netloc_latch_due(&s_exposure_latch, now_s,
+                                EXPOSURE_REPORT_INTERVAL_S);
+    unlock();
+    if (due) {
+        pb_log_err(TAG, "request from the internet refused: "
+                        "check the port forwarding in your router");
+    }
+}
+
 // Refuse a remote caller reaching a gate-off dongle. 403 with a hint to
 // enable authentication for remote access (see docs/network-access-
 // control.md). API routes get JSON, HTML routes a short page.
-static void reject_remote(web_http_request_t *req, bool is_api)
+static void reject_remote(web_http_request_t *req, bool is_api,
+                          netloc_client_t client)
 {
+    report_refusal(client);
     web_http_set_status(req, "403 Forbidden");
     if (is_api) {
         web_http_set_type(req, "application/json");
@@ -179,8 +204,9 @@ bool web_auth_required(web_http_request_t *req, bool is_api)
     if (!config_auth_enabled()) {
         // Gate off: LAN-only. Serve local clients (direct or via a
         // trusted local reverse proxy); refuse remote peers outright.
-        if (web_client_is_local(req)) return true;
-        reject_remote(req, is_api);
+        netloc_client_t client = web_client_locality(req);
+        if (client == NETLOC_CLIENT_LOCAL) return true;
+        reject_remote(req, is_api, client);
         return false;
     }
     // Gate on: authenticated access, from anywhere (a valid session
@@ -211,8 +237,9 @@ bool web_public_allowed(web_http_request_t *req, bool is_api)
     // scanner should not even be able to fingerprint the device or begin
     // an activation it could never complete.
     if (config_auth_enabled()) return true;
-    if (web_client_is_local(req)) return true;
-    reject_remote(req, is_api);
+    netloc_client_t client = web_client_locality(req);
+    if (client == NETLOC_CLIENT_LOCAL) return true;
+    reject_remote(req, is_api, client);
     return false;
 }
 

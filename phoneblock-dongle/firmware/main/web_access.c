@@ -18,6 +18,7 @@
 #include <arpa/inet.h>
 #endif
 
+#include "net_exposure.h"
 #include "net_local.h"
 #include "platform.h"
 
@@ -190,37 +191,33 @@ bool web_local_ipv4_string(char *out, size_t capacity)
 #endif
 }
 
-bool web_client_is_local(web_http_request_t *req)
+netloc_client_t web_client_locality(web_http_request_t *req)
 {
     net_addr_t peer;
-    if (!peer_addr(req, &peer)) {
+    bool have_peer = peer_addr(req, &peer);
+    if (!have_peer) {
         pb_log_warn(TAG, "peer address unavailable; treating as remote");
-        return false;
     }
 
     netloc_self_t self;
     load_self(&self);
 
-    // Remote immediate peer: never trust forwarding headers.
-    if (!netloc_is_local(&peer, &self)) return false;
-
-    // Local peer. If a trusted local proxy forwarded a real client, that
-    // client's own locality decides; a header we can't parse fails closed.
+    // Forwarding headers of a trusted local proxy. Only one is read, into
+    // one buffer: X-Forwarded-For wins, as in netloc_classify_client().
     char hdr[256];
-    net_addr_t client;
-    if (web_http_get_header(req, "X-Forwarded-For",
-                            hdr, sizeof(hdr)) == 0) {
-        if (!netloc_xff_rightmost(hdr, &client)) return false;
-        return netloc_is_local(&client, &self);
+    const char *xff = NULL, *forwarded = NULL;
+    if (web_http_get_header(req, "X-Forwarded-For", hdr, sizeof(hdr)) == 0) {
+        xff = hdr;
+    } else if (web_http_get_header(req, "Forwarded", hdr, sizeof(hdr)) == 0) {
+        forwarded = hdr;
     }
-    if (web_http_get_header(req, "Forwarded",
-                            hdr, sizeof(hdr)) == 0) {
-        if (!netloc_forwarded_last(hdr, &client)) return false;
-        return netloc_is_local(&client, &self);
-    }
+    return netloc_classify_client(have_peer ? &peer : NULL, xff, forwarded,
+                                  &self);
+}
 
-    // Direct client on the LAN.
-    return true;
+bool web_client_is_local(web_http_request_t *req)
+{
+    return web_client_locality(req) == NETLOC_CLIENT_LOCAL;
 }
 
 web_host_locality_t web_host_locality(const char *host)

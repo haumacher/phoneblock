@@ -183,6 +183,19 @@ int main(void)
     CHECK_CHAR("suppress/unrelated", 0,
                log_capture_suppressed('W', "wifi", "weak signal"));
     CHECK_CHAR("suppress/null", 0, log_capture_suppressed('W', NULL, NULL));
+    // #476: the once-a-day report of a refused internet client must reach
+    // the ring (and with it the diagnostics upload), whole.
+    {
+        static const char line[] = "E (86400123) web_auth: request from the "
+            "internet refused: check the port forwarding in your router";
+        char tag[32], msg[128];   // msg: STATS_ERROR_MSG_LEN
+        char lvl = log_capture_parse(line, tag, sizeof(tag), msg, sizeof(msg));
+        CHECK_CHAR("476-exposure/level", 'E', lvl);
+        CHECK_STR("476-exposure/tag", "web_auth", tag);
+        CHECK_STR("476-exposure/msg", "request from the internet refused: "
+                  "check the port forwarding in your router", msg);
+        CHECK_CHAR("476-exposure/kept", 0, log_capture_suppressed(lvl, tag, msg));
+    }
 
     // --- log_strip_ansi: colour removal for the live log stream -------
     {

@@ -55,7 +55,7 @@ LINUX_MAIN_SOURCES := ../main/announcement.c ../main/api.c ../main/api_fail.c \
                       ../main/log_capture_linux.c ../main/logreport.c \
                       ../main/mail_linux.c ../main/mail_rcpt.c \
                       ../main/manifest_sig.c ../main/name_filter.c \
-                      ../main/net_local.c ../main/phone_norm.c \
+                      ../main/net_local.c ../main/net_exposure.c ../main/phone_norm.c \
                       ../main/report_queue.c ../main/rtp.c ../main/rtp_rx.c \
                       ../main/sched_time.c ../main/scheduler.c \
                       ../main/sip_auth.c ../main/sip_frame.c \

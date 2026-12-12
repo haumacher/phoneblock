@@ -206,6 +206,16 @@ a small JSON body `{"ok":false,"reason":"local_only"}` for API routes, or
 a short HTML page pointing the user at "enable authentication" for HTML
 routes.
 
+A refusal of a client that is **known** to be on the internet (a public
+IPv4 address, or a global IPv6 address outside the /48 of an own global
+address) is also logged as ERROR, at most once in 24 hours and without
+address or path: `request from the internet refused: check the port
+forwarding in your router` (#476). ERROR lines are uploaded, so the server's
+diagnostics see the exposure. An unavailable peer address, an unparseable
+forwarding header, CGNAT and global IPv6 while the home prefix is unknown
+are refused silently. The decision is `netloc_classify_client()` in
+`net_exposure.c` (host test `test/test_net_exposure.c`).
+
 ### What is intentionally unchanged
 
 - No new NVS field: the mode is a pure function of `config_auth_enabled()`.
