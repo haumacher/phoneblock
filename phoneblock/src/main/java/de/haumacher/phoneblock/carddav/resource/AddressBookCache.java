@@ -23,11 +23,13 @@ import de.haumacher.phoneblock.analysis.NumberAnalyzer;
 import de.haumacher.phoneblock.analysis.NumberBlock;
 import de.haumacher.phoneblock.analysis.NumberTree;
 import de.haumacher.phoneblock.db.BlockList;
+import de.haumacher.phoneblock.db.DB;
 import de.haumacher.phoneblock.db.DBBlocklistEntry;
 import de.haumacher.phoneblock.db.IDBService;
 import de.haumacher.phoneblock.db.SpamReports;
 import de.haumacher.phoneblock.db.Users;
 import de.haumacher.phoneblock.db.settings.UserSettings;
+import de.haumacher.phoneblock.shared.Language;
 import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
 
@@ -108,7 +110,7 @@ public class AddressBookCache implements ServletContextListener {
 		LOG.info("Address book computed for: " + principal
 			+ " (" + result.path + ", " + result.blocks.size() + " blocks)");
 		AddressBookResource addressBook = new AddressBookResource(rootUrl, serverRoot, resourcePath, principal,
-				result.blocks, result.etag, result.fragments);
+				result.blocks, result.etag, result.fragments, result.contact);
 		return _userCache.put(principal, addressBook);
 	}
 
@@ -118,6 +120,14 @@ public class AddressBookCache implements ServletContextListener {
 	 */
 	List<NumberBlock> loadNumbers(String principal, long now, UserSettings settings) {
 		return computeBlocks(principal, now, settings).blocks;
+	}
+
+	/**
+	 * The {@link PublicationContact} of the given user's address book, or {@code null}, if
+	 * no blocklist has been published yet. Visible for testing.
+	 */
+	PublicationContact loadContact(String principal, long now, UserSettings settings) {
+		return computeBlocks(principal, now, settings).contact;
 	}
 
 	/**
@@ -139,6 +149,7 @@ public class AddressBookCache implements ServletContextListener {
 	private LoadResult computeBlocks(String principal, long now, UserSettings settings) {
 		ListType listType = ListType.valueOf(settings.getDialPrefix(), settings.getMinVotes(),
 				settings.getMaxLength(), settings.isWildcards(), settings.isNationalOnly());
+		Language language = Language.fromTag(settings.getLang());
 
 		try (SqlSession session = _db.db().openSession()) {
 			Users users = session.getMapper(Users.class);
@@ -151,14 +162,16 @@ public class AddressBookCache implements ServletContextListener {
 			List<String> wildcards = blocklist.getWildcards(userId, true);
 
 			if (personalizations.isEmpty() && exclusions.isEmpty() && wildcards.isEmpty()) {
-				CommonList common = getCommonList(reports, listType, now);
+				CommonList common = getCommonList(users, reports, listType, now);
 				int settingsHash = listType.hashCode();
 				String etag = CollectionEtag.compose(common.blocksHash(),
 					CollectionEtag.hashPersonalSingletons(List.of()), settingsHash);
-				return new LoadResult(common.blocks(), settingsHash, etag, "common-only", common::fragments);
+				return LoadResult.create(common.blocks(), settingsHash, etag, "common-only", common::fragments,
+					common.contact(language));
 			}
 
-			CommonList common = getCommonList(reports, listType, now);
+			CommonList common = getCommonList(users, reports, listType, now);
+			PublicationContact contact = common.contact(language);
 			int settingsHash = listType.hashCode() ^ personalSettingsHash(personalizations, exclusions, wildcards);
 
 			if (hasEffectiveExclusion(exclusions, common)) {
@@ -167,7 +180,7 @@ public class AddressBookCache implements ServletContextListener {
 				// per-user pipeline.
 				List<NumberBlock> blocks = loadNumbersFull(reports, personalizations, exclusions, wildcards, listType, now);
 				String etag = CollectionEtag.forFullPipeline(blocks, settingsHash);
-				return new LoadResult(blocks, settingsHash, etag, "full pipeline", block -> null);
+				return LoadResult.create(blocks, settingsHash, etag, "full pipeline", block -> null, contact);
 			}
 
 			// Common buckets + personal singletons (deduplicated against common).
@@ -191,7 +204,7 @@ public class AddressBookCache implements ServletContextListener {
 			}
 			String etag = CollectionEtag.compose(common.blocksHash(),
 				CollectionEtag.hashPersonalSingletons(personalSingletons), settingsHash);
-			return new LoadResult(blocks, settingsHash, etag, "common+personal", common::fragments);
+			return LoadResult.create(blocks, settingsHash, etag, "common+personal", common::fragments, contact);
 		}
 	}
 
@@ -201,14 +214,30 @@ public class AddressBookCache implements ServletContextListener {
 		final String etag;
 		final String path;
 		final Function<NumberBlock, BlockFragments> fragments;
+		final PublicationContact contact;
 
 		LoadResult(List<NumberBlock> blocks, int settingsHash, String etag, String path,
-				Function<NumberBlock, BlockFragments> fragments) {
+				Function<NumberBlock, BlockFragments> fragments, PublicationContact contact) {
 			this.blocks = blocks;
 			this.settingsHash = settingsHash;
 			this.etag = etag;
 			this.path = path;
 			this.fragments = fragments;
+			this.contact = contact;
+		}
+
+		/**
+		 * Creates a {@link LoadResult} whose ETag includes the given contact.
+		 *
+		 * @param blocksEtag
+		 *        The collection ETag of the blocks alone.
+		 * @param contact
+		 *        The {@link PublicationContact}, or {@code null}.
+		 */
+		static LoadResult create(List<NumberBlock> blocks, int settingsHash, String blocksEtag, String path,
+				Function<NumberBlock, BlockFragments> fragments, PublicationContact contact) {
+			String etag = CollectionEtag.withContact(blocksEtag, contact == null ? null : contact.contentHash());
+			return new LoadResult(blocks, settingsHash, etag, path, fragments, contact);
 		}
 	}
 
@@ -218,19 +247,24 @@ public class AddressBookCache implements ServletContextListener {
 	 */
 	public List<NumberBlock> lookupBlockList(ListType listType, long now) {
 		try (SqlSession session = _db.db().openSession()) {
+			Users users = session.getMapper(Users.class);
 			SpamReports reports = session.getMapper(SpamReports.class);
-			return getCommonList(reports, listType, now).blocks();
+			return getCommonList(users, reports, listType, now).blocks();
 		}
 	}
 
-	private CommonList getCommonList(SpamReports reports, ListType listType, long now) {
+	private CommonList getCommonList(Users users, SpamReports reports, ListType listType, long now) {
 		CommonList cached = _numberCache.lookup(listType);
 		if (cached != null) {
 			return cached;
 		}
 		List<NumberBlock> blocks = loadNumbersFull(reports, Collections.emptyList(), Collections.emptySet(),
 				Collections.emptyList(), listType, now);
-		return _numberCache.put(listType, new CommonList(blocks));
+
+		// Read together with the published blocks: both change only with a publication
+		// sweep, after which all caches are flushed.
+		Long published = DB.getBlocklistPublished(users);
+		return _numberCache.put(listType, new CommonList(blocks, published));
 	}
 
 	/**
@@ -347,9 +381,23 @@ public class AddressBookCache implements ServletContextListener {
 		private final List<String> _wildcardPrefixes;
 		private final String _blocksHash;
 		private final Map<NumberBlock, BlockFragments> _fragments;
+		private final Long _published;
+		private final ConcurrentMap<Language, PublicationContact> _contacts = new ConcurrentHashMap<>();
 
 		CommonList(List<NumberBlock> blocks) {
+			this(blocks, null);
+		}
+
+		/**
+		 * Creates a {@link CommonList}.
+		 *
+		 * @param published
+		 *        The time of the last blocklist publication, or {@code null}, if there was
+		 *        none yet.
+		 */
+		CommonList(List<NumberBlock> blocks, Long published) {
 			_blocks = blocks;
+			_published = published;
 			Map<NumberBlock, BlockFragments> fragments = new IdentityHashMap<>();
 			for (NumberBlock b : blocks) {
 				fragments.put(b, new BlockFragments());
@@ -374,6 +422,18 @@ public class AddressBookCache implements ServletContextListener {
 
 		List<NumberBlock> blocks() {
 			return _blocks;
+		}
+
+		/**
+		 * The {@link PublicationContact} in the given language, or {@code null}, if no
+		 * blocklist has been published yet. Shared by all users of this list with the same
+		 * language.
+		 */
+		PublicationContact contact(Language language) {
+			if (_published == null) {
+				return null;
+			}
+			return _contacts.computeIfAbsent(language, l -> PublicationContact.create(_published.longValue(), l));
 		}
 
 		/**
