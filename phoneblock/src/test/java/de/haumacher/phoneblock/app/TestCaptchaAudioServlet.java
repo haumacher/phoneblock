@@ -82,13 +82,101 @@ public class TestCaptchaAudioServlet {
 		assertTrue(CaptchaChallenge.consume(session, "407193"));
 	}
 
+	@Test
+	void urlPerCaptcha() throws Exception {
+		HttpSession session = FakeSession.create();
+		CaptchaChallenge first = new CaptchaChallenge("a7k2xm", "407193", "de", 1L);
+		CaptchaChallenge second = new CaptchaChallenge("b8m3yn", "518204", "de", 2L);
+		assertNotEquals(CaptchaAudioServlet.url(first), CaptchaAudioServlet.url(second));
+		assertFalse(CaptchaAudioServlet.url(first).contains("=1"), "the seed is not shown");
+
+		first.store(session);
+		assertEquals(HttpServletResponse.SC_OK, get(session, first.audioId(), null).status);
+		assertEquals(HttpServletResponse.SC_NOT_FOUND, get(session, null, null).status);
+		assertEquals(HttpServletResponse.SC_NOT_FOUND, get(session, "x" + first.audioId(), null).status);
+
+		// A new page starts a new captcha: the old URL no longer plays anything.
+		second.store(session);
+		Result stale = get(session, first.audioId(), null);
+		assertEquals(HttpServletResponse.SC_NOT_FOUND, stale.status);
+		assertEquals(I18N.getMessage(Locale.GERMAN, "error.captcha.audio.no-challenge"), stale.text.toString());
+	}
+
+	@Test
+	void ranges() throws Exception {
+		HttpSession session = FakeSession.create();
+		CaptchaChallenge challenge = new CaptchaChallenge("a7k2xm", "407193", "en-US", 77L);
+		challenge.store(session);
+		byte[] wav = get(session).body.toByteArray();
+		int n = wav.length;
+
+		Result head = get(session, challenge.audioId(), "bytes=0-99");
+		assertEquals(HttpServletResponse.SC_PARTIAL_CONTENT, head.status);
+		assertEquals("bytes 0-99/" + n, head.headers.get("Content-Range"));
+		assertEquals("100", head.headers.get("Content-Length"));
+		assertEquals("bytes", head.headers.get("Accept-Ranges"));
+		assertArrayEquals(java.util.Arrays.copyOfRange(wav, 0, 100), head.body.toByteArray());
+
+		Result tail = get(session, challenge.audioId(), "bytes=100-");
+		assertEquals(HttpServletResponse.SC_PARTIAL_CONTENT, tail.status);
+		assertArrayEquals(java.util.Arrays.copyOfRange(wav, 100, n), tail.body.toByteArray());
+
+		Result suffix = get(session, challenge.audioId(), "bytes=-10");
+		assertArrayEquals(java.util.Arrays.copyOfRange(wav, n - 10, n), suffix.body.toByteArray());
+
+		Result open = get(session, challenge.audioId(), "bytes=0-");
+		assertEquals(HttpServletResponse.SC_PARTIAL_CONTENT, open.status);
+		assertArrayEquals(wav, open.body.toByteArray());
+
+		assertEquals(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE,
+			get(session, challenge.audioId(), "bytes=" + n + "-").status);
+		assertEquals(HttpServletResponse.SC_OK, get(session, challenge.audioId(), "bytes=0-1,5-9").status,
+			"several ranges: whole recording");
+	}
+
+	/**
+	 * Probe: the Firefox sequence that showed the old digits and then failed. Page 1 loads the
+	 * start of its recording, the user returns to the page (new captcha), the browser asks for
+	 * the rest of the old resource by range: refused instead of mixing two recordings; the new
+	 * page's URL serves its own recording, consistent across ranges.
+	 */
+	@Test
+	void firefoxReturnToPage() throws Exception {
+		HttpSession session = FakeSession.create();
+		CaptchaChallenge page1 = new CaptchaChallenge("a7k2xm", "407193", "de", 11L);
+		page1.store(session);
+		Result start = get(session, page1.audioId(), "bytes=0-");
+		assertEquals(HttpServletResponse.SC_PARTIAL_CONTENT, start.status);
+
+		CaptchaChallenge page2 = new CaptchaChallenge("b8m3yn", "518204", "de", 12L);
+		page2.store(session);
+		assertEquals(HttpServletResponse.SC_NOT_FOUND, get(session, page1.audioId(), "bytes=4096-").status);
+
+		byte[] whole = get(session, page2.audioId(), null).body.toByteArray();
+		byte[] a = get(session, page2.audioId(), "bytes=0-4095").body.toByteArray();
+		byte[] b = get(session, page2.audioId(), "bytes=4096-").body.toByteArray();
+		byte[] joined = new byte[a.length + b.length];
+		System.arraycopy(a, 0, joined, 0, a.length);
+		System.arraycopy(b, 0, joined, a.length, b.length);
+		assertArrayEquals(whole, joined);
+		assertFalse(java.util.Arrays.equals(whole, start.body.toByteArray()), "another captcha, another recording");
+		assertTrue(CaptchaChallenge.consume(session, "518204"));
+	}
+
 	private Result get(HttpSession session) throws ServletException, IOException {
+		CaptchaChallenge challenge = CaptchaChallenge.get(session);
+		return get(session, challenge == null ? null : challenge.audioId(), null);
+	}
+
+	private Result get(HttpSession session, String id, String range) throws ServletException, IOException {
 		HttpServletRequest req = (HttpServletRequest) Proxy.newProxyInstance(getClass().getClassLoader(),
 			new Class<?>[] { HttpServletRequest.class }, (proxy, method, args) -> {
 				switch (method.getName()) {
 					case "getSession": return session;
 					case "getLocale": return Locale.GERMAN;
 					case "getMethod": return "GET";
+					case "getParameter": return CaptchaAudioServlet.ID_PARAM.equals(args[0]) ? id : null;
+					case "getHeader": return "Range".equalsIgnoreCase((String) args[0]) ? range : null;
 					default: return defaultValue(method.getReturnType());
 				}
 			});

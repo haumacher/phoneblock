@@ -79,7 +79,7 @@ public class TestCaptchaAudioButton {
 			assertEquals("true", icon.attr("aria-hidden"), "Icon must be hidden from screen readers.");
 		}
 
-		assertEquals(CONTEXT_PATH + CaptchaAudioServlet.PATH, button.attr("data-src"));
+		assertTrue(button.attr("data-src").startsWith(CONTEXT_PATH + CaptchaAudioServlet.PATH + "?" + CaptchaAudioServlet.ID_PARAM + "="), button.attr("data-src"));
 
 		// Inside the form, before the code field.
 		Element input = doc.getElementById(inputId);
@@ -102,7 +102,7 @@ public class TestCaptchaAudioButton {
 		assertNotNull(noscript, "No fallback without script.");
 		Element link = Jsoup.parse(noscript.html()).selectFirst("a[href]");
 		assertNotNull(link);
-		assertEquals(CONTEXT_PATH + CaptchaAudioServlet.PATH, link.attr("href"));
+		assertEquals(button.attr("data-src"), link.attr("href"));
 		assertFalse(link.text().isBlank());
 	}
 
@@ -127,7 +127,7 @@ public class TestCaptchaAudioButton {
 
 		// As set by AbstractLoginController.addCaptcha().
 		ctx.setVariable("captchaSrc", "data:image/png;base64, AAAA");
-		ctx.setVariable("captchaAudio", CaptchaAudioServlet.PATH);
+		ctx.setVariable("captchaAudio", CaptchaAudioServlet.url(new de.haumacher.phoneblock.captcha.CaptchaChallenge("a7k2xm", "407193", "de", 5L)));
 
 		if ("/phone-info".equals(page)) {
 			// As set by SearchServlet.
