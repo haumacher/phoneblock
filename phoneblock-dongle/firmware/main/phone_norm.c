@@ -32,7 +32,8 @@ phone_class_t phone_normalise(const char *in, char *out, size_t cap,
 
     if (in[0] == '+') {
         // Already E.164; keep as-is once we've confirmed digits follow.
-        if (!all_digits(in + 1)) return PHONE_SKIP;
+        // No country code starts with 0.
+        if (!all_digits(in + 1) || in[1] == '0') return PHONE_SKIP;
         strncpy(out, in, cap - 1);
         out[cap - 1] = '\0';
         return PHONE_RATEABLE;
@@ -44,7 +45,9 @@ phone_class_t phone_normalise(const char *in, char *out, size_t cap,
     if (strncmp(in, r.intl, intl_len) == 0) {
         // International escape ("00" here, "011" in NANP, "810" in Russia).
         // Checked before the trunk prefix, which is often a prefix of it.
-        if (!all_digits(in + intl_len)) return PHONE_SKIP;
+        // No country code starts with 0: "000" (e.g. the dummy number of
+        // PhoneBlock's publication contact, #839) is no number.
+        if (!all_digits(in + intl_len) || in[intl_len] == '0') return PHONE_SKIP;
         snprintf(out, cap, "+%s", in + intl_len);
         return PHONE_RATEABLE;
     }

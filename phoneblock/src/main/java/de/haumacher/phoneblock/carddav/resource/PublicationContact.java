@@ -20,8 +20,8 @@ import de.haumacher.phoneblock.util.I18N;
  * published, e.g. {@code PhoneBlock: Stand 11.12.2026 22:00} (#839).
  *
  * <p>
- * The contact has no phone number: it cannot block anything and is never matched to a
- * call. It shows the time of the last publication (not of the download), so that it, and
+ * The contact carries only the dummy number {@link #DUMMY_NUMBER}, because the Fritz!Box
+ * drops contacts without a number; no call ever matches it. It shows the time of the last publication (not of the download), so that it, and
  * with it the collection ETag, changes only once per publication.
  * </p>
  *
@@ -112,8 +112,8 @@ public final class PublicationContact {
 	}
 
 	/**
-	 * The vCard 3.0 entry of the contact: {@code UID}, {@code FN} and {@code N}, but no
-	 * {@code TEL}.
+	 * The vCard 3.0 entry of the contact: {@code UID}, {@code FN}, {@code N} and the dummy
+	 * number {@link #DUMMY_NUMBER}.
 	 */
 	public String vCardContent() {
 		return _vCard;
@@ -127,6 +127,12 @@ public final class PublicationContact {
 		return _contentHash;
 	}
 
+	/**
+	 * The number of the contact. The Fritz!Box does not take over a contact without a number;
+	 * {@code 000} is no dialable number, so no caller can ever match it.
+	 */
+	public static final String DUMMY_NUMBER = "000";
+
 	private static String buildVCard(String name) {
 		String text = escape(name);
 		StringBuilder buf = new StringBuilder();
@@ -135,6 +141,7 @@ public final class PublicationContact {
 		buf.append("UID:").append(ID).append('\n');
 		buf.append("FN:").append(text).append('\n');
 		buf.append("N:").append(text).append(";;;;\n");
+		buf.append("TEL;TYPE=WORK:").append(DUMMY_NUMBER).append('\n');
 		buf.append("END:VCARD");
 		return buf.toString();
 	}
