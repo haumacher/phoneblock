@@ -579,6 +579,7 @@
   "status.rec.delete.confirm": "Elimina questa registrazione? La chiamata rimane nell'elenco.",
   "status.rec.failed": "Non è stato possibile caricare il file.",
   "status.system.display.dim": "Spegnimento del display dopo",
+  "status.system.display.dim.s3": "Scurimento dello schermo dopo",
   "status.system.display.dim.30": "30 secondi",
   "status.system.display.dim.60": "60 secondi (impostazione predefinita)",
   "status.system.display.dim.120": "2 minuti",
@@ -586,6 +587,5 @@
   "status.system.display.dim.always": "Mai (sempre accesa)",
   "status.system.display.dim.hint": "Per quanto tempo rimane illuminato il display dopo l'avvio, una chiamata o la pressione di un tasto.",
   "status.system.display.dim.hint.buttons": "Utilizzando i pulsanti presenti sul dispositivo, puoi riaccenderlo e scorrere l'elenco delle ultime chiamate.",
-  "status.system.display.wake": "Accendere il display",
-  "status.system.display.dim.s3": "Scurimento dello schermo dopo"
+  "status.system.display.wake": "Accendere il display"
 }

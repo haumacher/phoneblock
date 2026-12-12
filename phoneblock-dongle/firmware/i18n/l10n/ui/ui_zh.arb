@@ -579,6 +579,7 @@
   "status.rec.delete.confirm": "要删除这条录音吗？该通话仍会保留在列表中。",
   "status.rec.failed": "无法加载该照片。",
   "status.system.display.dim": "屏幕将在",
+  "status.system.display.dim.s3": "屏幕调暗时间",
   "status.system.display.dim.30": "30 秒",
   "status.system.display.dim.60": "60 秒（默认）",
   "status.system.display.dim.120": "2分钟",
@@ -586,6 +587,5 @@
   "status.system.display.dim.always": "从不（始终开启）",
   "status.system.display.dim.hint": "启动后、接听电话或按下按键后，显示屏会保持亮起状态。",
   "status.system.display.dim.hint.buttons": "使用设备上的按键，你可以重新开启设备并浏览最近的通话记录。",
-  "status.system.display.wake": "打开显示屏",
-  "status.system.display.dim.s3": "屏幕调暗时间"
+  "status.system.display.wake": "打开显示屏"
 }

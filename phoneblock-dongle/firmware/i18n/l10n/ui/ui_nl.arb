@@ -579,6 +579,7 @@
   "status.rec.delete.confirm": "Deze opname verwijderen? Het gesprek blijft in de lijst staan.",
   "status.rec.failed": "Het bestand kon niet worden geladen.",
   "status.system.display.dim": "Scherm uitschakelen na",
+  "status.system.display.dim.s3": "Het scherm verduisteren na",
   "status.system.display.dim.30": "30 seconden",
   "status.system.display.dim.60": "60 seconden (standaard)",
   "status.system.display.dim.120": "2 minuten",
@@ -586,6 +587,5 @@
   "status.system.display.dim.always": "Nooit (altijd aan)",
   "status.system.display.dim.hint": "Dit is hoe lang het scherm blijft branden na het opstarten, een inkomend gesprek of het indrukken van een toets.",
   "status.system.display.dim.hint.buttons": "Met de knoppen op het apparaat kun je het weer inschakelen en door de laatste oproepen bladeren.",
-  "status.system.display.wake": "Scherm inschakelen",
-  "status.system.display.dim.s3": "Het scherm verduisteren na"
+  "status.system.display.wake": "Scherm inschakelen"
 }

@@ -579,6 +579,7 @@
   "status.rec.delete.confirm": "هل تريد حذف هذا التسجيل؟ ستبقى المكالمة في القائمة.",
   "status.rec.failed": "تعذر تحميل المقطع الصوتي.",
   "status.system.display.dim": "إيقاف تشغيل الشاشة بعد",
+  "status.system.display.dim.s3": "تعتيم الشاشة بعد",
   "status.system.display.dim.30": "30 ثانية",
   "status.system.display.dim.60": "60 ثانية (الافتراضي)",
   "status.system.display.dim.120": "دقيقتان",
@@ -586,6 +587,5 @@
   "status.system.display.dim.always": "أبدًا (مضاء دائمًا)",
   "status.system.display.dim.hint": "هذه هي المدة التي تظل فيها الشاشة مضاءة بعد التشغيل أو تلقي مكالمة أو الضغط على أحد الأزرار.",
   "status.system.display.dim.hint.buttons": "باستخدام الأزرار الموجودة على الجهاز، يمكنك إعادة تشغيله وتصفح المكالمات الأخيرة.",
-  "status.system.display.wake": "تشغيل الشاشة",
-  "status.system.display.dim.s3": "تعتيم الشاشة بعد"
+  "status.system.display.wake": "تشغيل الشاشة"
 }

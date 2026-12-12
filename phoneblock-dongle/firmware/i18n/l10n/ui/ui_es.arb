@@ -579,6 +579,7 @@
   "status.rec.delete.confirm": "¿Quieres borrar esta grabación? La llamada seguirá apareciendo en la lista.",
   "status.rec.failed": "No se ha podido cargar la grabación.",
   "status.system.display.dim": "Apagar la pantalla tras",
+  "status.system.display.dim.s3": "Oscurecer la pantalla tras",
   "status.system.display.dim.30": "30 segundos",
   "status.system.display.dim.60": "60 segundos (por defecto)",
   "status.system.display.dim.120": "2 minutos",
@@ -586,6 +587,5 @@
   "status.system.display.dim.always": "Nunca (siempre encendida)",
   "status.system.display.dim.hint": "El tiempo que permanece iluminada la pantalla tras el arranque, una llamada o al pulsar una tecla.",
   "status.system.display.dim.hint.buttons": "Con los botones del dispositivo puedes volver a encenderlo y consultar el historial de llamadas recientes.",
-  "status.system.display.wake": "Encender la pantalla",
-  "status.system.display.dim.s3": "Oscurecer la pantalla tras"
+  "status.system.display.wake": "Encender la pantalla"
 }

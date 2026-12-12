@@ -579,6 +579,7 @@
   "status.rec.delete.confirm": "Skal denne optagelse slettes? Opkaldet forbliver på listen.",
   "status.rec.failed": "Optagelsen kunne ikke indlæses.",
   "status.system.display.dim": "Sluk skærmen efter",
+  "status.system.display.dim.s3": "Skærmen dæmpes efter",
   "status.system.display.dim.30": "30 sekunder",
   "status.system.display.dim.60": "60 sekunder (standard)",
   "status.system.display.dim.120": "2 minutter",
@@ -586,6 +587,5 @@
   "status.system.display.dim.always": "Aldrig (altid tændt)",
   "status.system.display.dim.hint": "Så længe lyser skærmen efter opstart, et opkald eller et tastetryk.",
   "status.system.display.dim.hint.buttons": "Med knapperne på enheden kan du tænde den igen og bladre gennem de seneste opkald.",
-  "status.system.display.wake": "Tænd skærmen",
-  "status.system.display.dim.s3": "Skærmen dæmpes efter"
+  "status.system.display.wake": "Tænd skærmen"
 }
