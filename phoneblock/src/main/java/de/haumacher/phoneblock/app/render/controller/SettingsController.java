@@ -10,6 +10,7 @@ import org.thymeleaf.context.WebContext;
 
 import de.haumacher.phoneblock.ab.DBAnswerbotInfo;
 import de.haumacher.phoneblock.app.LoginFilter;
+import de.haumacher.phoneblock.app.SettingsServlet;
 import de.haumacher.phoneblock.db.BlockList;
 import de.haumacher.phoneblock.db.DB;
 import de.haumacher.phoneblock.db.DBAuthToken;
@@ -76,7 +77,14 @@ public class SettingsController extends RequireLoginController {
 			if (settingsMessage != null) {
 				request.setAttribute("settingsMessage", settingsMessage);
 				httpSession.removeAttribute("settingsMessage");
+
+				request.setAttribute(SettingsServlet.SETTINGS_MESSAGE_WARNING,
+					httpSession.getAttribute(SettingsServlet.SETTINGS_MESSAGE_WARNING) != null);
+				request.setAttribute(SettingsServlet.SETTINGS_MESSAGE_SECTION,
+					httpSession.getAttribute(SettingsServlet.SETTINGS_MESSAGE_SECTION));
 			}
+			httpSession.removeAttribute(SettingsServlet.SETTINGS_MESSAGE_WARNING);
+			httpSession.removeAttribute(SettingsServlet.SETTINGS_MESSAGE_SECTION);
 		}
 
 		request.setAttribute("settings", settings);

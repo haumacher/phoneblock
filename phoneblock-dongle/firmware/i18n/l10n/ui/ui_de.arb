@@ -307,6 +307,11 @@
     "description": "Dongle web UI: status.calls.verdict.spam_list",
     "x-translated": "42b2f851"
   },
+  "status.calls.verdict.own_list": "SPAM (Eigene Blockliste, {scope})",
+  "@status.calls.verdict.own_list": {
+    "description": "Dongle web UI: call list label for a call blocked because the number is in the user's own block list, a subscribed CardDAV address book (#765). Keep 'SPAM' in capitals as in the other labels ('SPAM (Blockliste, {scope})'). {scope} is 'Nummer' or 'Bereich'.",
+    "x-translated": "45152de"
+  },
   "status.calls.verdict.suspect": "SPAM-VERDACHT ({direct} direkt, {range} Range)",
   "@status.calls.verdict.suspect": {
     "description": "Dongle web UI: status.calls.verdict.suspect",
@@ -1325,6 +1330,121 @@
   "@status.localcache.busy": {
     "description": "Dongle web UI: status.localcache.busy",
     "x-translated": "ea3b6296"
+  },
+  "status.carddav.title": "Eigene Blockliste (CardDAV)",
+  "@status.carddav.title": {
+    "description": "Dongle web UI: settings section title for the subscribed CardDAV address book used as block list",
+    "x-translated": "d0884405"
+  },
+  "status.carddav.intro": "Ein CardDAV-Adressbuch, z. B. aus Nextcloud oder Radicale, als zusätzliche Blockliste: Alle Nummern darin werden gesperrt, ein * am Ende einer Nummer sperrt den ganzen Nummernbereich. Der Dongle ruft es einmal täglich ab. Nummern, die Du auf phoneblock.net freigegeben hast, werden trotzdem durchgestellt. Gesperrte Anrufe werden wie alle anderen an PhoneBlock gemeldet, das Adressbuch selbst wird nicht hochgeladen.",
+  "@status.carddav.intro": {
+    "description": "Dongle web UI: intro of the CardDAV block list section",
+    "x-translated": "50473e8f"
+  },
+  "status.carddav.url": "Adresse des Adressbuchs",
+  "@status.carddav.url": {
+    "description": "Dongle web UI: label of the address book URL field",
+    "x-translated": "c5d75881"
+  },
+  "status.carddav.url.help": "Vollständige URL des Adressbuchs, z. B. https://cloud.example.org/remote.php/dav/addressbooks/users/name/spam/. Leer = aus. Im Heimnetz geht auch http://, selbstsignierte Zertifikate werden nicht unterstützt.",
+  "@status.carddav.url.help": {
+    "description": "Dongle web UI: help text below the address book URL field",
+    "x-translated": "df1846ce"
+  },
+  "status.carddav.user": "Benutzername",
+  "@status.carddav.user": {
+    "description": "Dongle web UI: label of the CardDAV user name field",
+    "x-translated": "375afb70"
+  },
+  "status.carddav.pass": "Passwort",
+  "@status.carddav.pass": {
+    "description": "Dongle web UI: label of the CardDAV password field",
+    "x-translated": "d10334e7"
+  },
+  "status.carddav.save": "Speichern und abrufen",
+  "@status.carddav.save": {
+    "description": "Dongle web UI: button that saves the CardDAV settings and fetches the address book",
+    "x-translated": "dd40d00"
+  },
+  "status.carddav.run_now": "Jetzt abrufen",
+  "@status.carddav.run_now": {
+    "description": "Dongle web UI: button that fetches the address book now",
+    "x-translated": "8a2a0096"
+  },
+  "status.carddav.saved": "Gespeichert.",
+  "@status.carddav.saved": {
+    "description": "Dongle web UI: message after saving the CardDAV settings",
+    "x-translated": "9e7fb387"
+  },
+  "status.carddav.save_fail": "Nicht gespeichert: {msg}",
+  "@status.carddav.save_fail": {
+    "description": "Dongle web UI: message when saving the CardDAV settings failed; {msg} is the device's reason",
+    "x-translated": "7b419906"
+  },
+  "status.carddav.triggered": "Abruf gestartet.",
+  "@status.carddav.triggered": {
+    "description": "Dongle web UI: message after starting a fetch of the address book",
+    "x-translated": "9757fc8"
+  },
+  "status.carddav.busy": "Ein Abruf läuft bereits.",
+  "@status.carddav.busy": {
+    "description": "Dongle web UI: message when a fetch is already running",
+    "x-translated": "bbe32e6"
+  },
+  "status.carddav.off": "Kein Adressbuch eingestellt.",
+  "@status.carddav.off": {
+    "description": "Dongle web UI: status line when no address book URL is set",
+    "x-translated": "1ab61139"
+  },
+  "status.carddav.never": "Noch nicht abgerufen.",
+  "@status.carddav.never": {
+    "description": "Dongle web UI: status line before the first fetch",
+    "x-translated": "4470d6f3"
+  },
+  "status.carddav.running": "Abruf läuft…",
+  "@status.carddav.running": {
+    "description": "Dongle web UI: status line while the address book is fetched",
+    "x-translated": "a217fe63"
+  },
+  "status.carddav.have": "{count} Einträge, Stand: {when}.",
+  "@status.carddav.have": {
+    "description": "Dongle web UI: status line with the number of entries of the user's own block list (CardDAV address book) and when it was last fetched; {when} is a point in time such as 'heute 14:05' (status.time.today) or a date with time.",
+    "x-translated": "d285bad6"
+  },
+  "status.carddav.skipped": "{n} Einträge ließen sich nicht als Rufnummer lesen und wurden übersprungen.",
+  "@status.carddav.skipped": {
+    "description": "Dongle web UI: note on address book entries that were not phone numbers (e.g. national numbers without area code)",
+    "x-translated": "8ae9b2ca"
+  },
+  "status.carddav.truncated": "Das Adressbuch enthält {seen} Nummern, übernommen wurden nur die ersten {limit}.",
+  "@status.carddav.truncated": {
+    "description": "Dongle web UI: warning that the address book exceeds the dongle's limit",
+    "x-translated": "ec5376b3"
+  },
+  "status.carddav.last_fail": "Letzter Abruf ({when}) fehlgeschlagen: {err}",
+  "@status.carddav.last_fail": {
+    "description": "Dongle web UI: status line after a failed fetch of the address book; {when} is a point in time such as 'heute 14:05', {err} is the reason.",
+    "x-translated": "531fad52"
+  },
+  "status.carddav.kept": "Die bisherige Liste bleibt in Gebrauch.",
+  "@status.carddav.kept": {
+    "description": "Dongle web UI: note after a failed fetch of the address book: the list from the previous successful fetch is still used for blocking",
+    "x-translated": "8a1a6553"
+  },
+  "status.carddav.err.auth": "Benutzername oder Passwort falsch (HTTP {code})",
+  "@status.carddav.err.auth": {
+    "description": "Dongle web UI: fetch error reason for HTTP 401/403",
+    "x-translated": "1bc29160"
+  },
+  "status.carddav.err.notfound": "Adressbuch nicht gefunden, bitte die Adresse prüfen (HTTP 404)",
+  "@status.carddav.err.notfound": {
+    "description": "Dongle web UI: fetch error reason for HTTP 404",
+    "x-translated": "6a7ad51c"
+  },
+  "status.carddav.err.url": "Bitte eine Adresse angeben, die mit http:// oder https:// beginnt.",
+  "@status.carddav.err.url": {
+    "description": "Dongle web UI: validation message for the address book URL field",
+    "x-translated": "d04a8a89"
   },
   "status.names.title": "Namensfilter",
   "@status.names.title": {
@@ -2812,6 +2932,10 @@
   "@status.system.display.dim": {
     "description": "Dongle web UI: label of the select that sets how long the display backlight stays on before it dims",
     "x-translated": "4a6c302c"
+  },
+  "status.system.display.dim.s3": "Display abdunkeln nach",
+  "@status.system.display.dim.s3": {
+    "description": "Dongle web UI: display dim timeout label for the T-Dongle-S3"
   },
   "status.system.display.dim.30": "30 Sekunden",
   "@status.system.display.dim.30": {

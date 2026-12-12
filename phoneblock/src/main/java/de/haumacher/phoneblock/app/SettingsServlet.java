@@ -55,6 +55,13 @@ public class SettingsServlet extends HttpServlet {
 	 */
 	public static final String SETTINGS_MESSAGE_WARNING = "settingsMessageWarning";
 
+	/**
+	 * Optional session attribute set together with {@code settingsMessage}: the ID of the section of
+	 * the settings page that the message belongs to. The message is shown in this section instead of
+	 * at the top of the page, e.g. {@link AssignContributionServlet#SECTION_CONTRIBUTIONS} (#527).
+	 */
+	public static final String SETTINGS_MESSAGE_SECTION = "settingsMessageSection";
+
 	@Override
 	protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
 		AuthToken authorization = LoginFilter.getAuthorization(req);
@@ -341,7 +348,7 @@ public class SettingsServlet extends HttpServlet {
 			String phone = NumberAnalyzer.toId(rawPhone);
 			if (phone == null) {
 				// Safety: DB content may be inconsistent.
-				blocklist.removePersonalization(owner, rawPhone);
+				blocklist.removePersonalization(owner, rawPhone, System.currentTimeMillis());
 			} else {
 				removeWithEvidence(db, blocklist, spamReports, owner, phone, dialPrefix);
 			}
@@ -405,7 +412,7 @@ public class SettingsServlet extends HttpServlet {
 	 */
 	private static void updateOrCreateComment(SpamReports spamReports, Users users, long userId, String phoneId,
 			String comment, Rating defaultRating) {
-		int updated = spamReports.updateUserComment(userId, phoneId, comment);
+		int updated = spamReports.updateUserComment(userId, phoneId, comment, System.currentTimeMillis());
 		if (updated == 0) {
 			DBUserSettings settings = users.getSettingsById(userId);
 			spamReports.addComment(java.util.UUID.randomUUID().toString(), phoneId, defaultRating, comment,

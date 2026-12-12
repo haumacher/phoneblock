@@ -71,6 +71,7 @@ import de.haumacher.phoneblock.db.config.DBConfig;
 import de.haumacher.phoneblock.db.settings.AuthToken;
 import de.haumacher.phoneblock.db.settings.Contribution;
 import de.haumacher.phoneblock.db.settings.UserSettings;
+import de.haumacher.phoneblock.exchange.PartnerExport;
 import de.haumacher.phoneblock.index.IndexUpdateService;
 import de.haumacher.phoneblock.mail.MailService;
 import de.haumacher.phoneblock.scheduler.SchedulerService;
@@ -230,12 +231,14 @@ public class DB {
 		configuration.addMapper(Users.class);
 		configuration.addMapper(FtcReports.class);
 		configuration.addMapper(ExternalReports.class);
+		configuration.addMapper(FeedReports.class);
 		configuration.addMapper(de.haumacher.phoneblock.diag.DiagnosticsMapper.class);
 		_sessionFactory = new SqlSessionFactoryBuilder().build(configuration);
 		
 		setupSchema();
 
 		 Date timeHistory = schedule(0, this::runActivityRetention);
+		 schedule(0, this::runFeedRetention);
 		 LOG.info("Scheduled activity-ledger retention: " + timeHistory);
 
 		 _tasks.add(_scheduler.scheduler().scheduleWithFixedDelay(this::drainDirtyBlocks,
@@ -585,6 +588,9 @@ public class DB {
 					// PERSONALIZATION_CREATED_IDX for the partner export and the
 					// TOKENS.ACCESS_PARTNER capability via the script; no Java hook needed.
 
+					// migration 55 adds the partner export ledger FEED_REPORTS (#863), filled with the
+					// exact blocks of the last 10 days, via the script; no Java hook needed.
+
 					users.updateProperty("db.version", Integer.toString(version));
 					session.commit();
 				}
@@ -664,8 +670,22 @@ public class DB {
 	 * Deletes the user with the given login.
 	 */
 	public void deleteUser(String login) {
+		deleteUser(login, System.currentTimeMillis());
+	}
+
+	/**
+	 * Deletes the user with the given login.
+	 *
+	 * <p>The user's reports are withdrawn from the partner export ledger (see {@link FeedReports},
+	 * #863): delivered reports become deletions at <code>now</code>, undelivered ones are dropped.</p>
+	 */
+	public void deleteUser(String login, long now) {
 		try (SqlSession session = openSession()) {
 			Users users = session.getMapper(Users.class);
+			Long userId = users.getUserId(login);
+			if (userId != null) {
+				session.getMapper(FeedReports.class).feedWithdrawUser(userId.longValue(), now);
+			}
 			users.deleteUser(login);
 			session.commit();
 		}
@@ -1193,7 +1213,7 @@ public class DB {
 		// contribution (increment(1, lastActivity)) can be reversed.
 		DBPersonalization existing = phoneId == null ? null : blocklist.getPersonalizationActivity(userId, phoneId);
 
-		if (!blocklist.removePersonalization(userId, key)) {
+		if (!blocklist.removePersonalization(userId, key, now)) {
 			return false;
 		}
 
@@ -1245,6 +1265,37 @@ public class DB {
 		}
 		updatePhoneHashVisibility(reports, phone, hash);
 		markBlockDirty(phone);
+	}
+
+	/**
+	 * Takes back an imported partner report counted by
+	 * {@link #addRating(SpamReports, PhoneNumer, String, UserComment, boolean)} (#863): its comment
+	 * (stored with the partner's report ID), the rating tally, the legacy {@code VOTES} counter and
+	 * the residual (not yet decayed) spam evidence. Same calculation as for a user's own entry, see
+	 * {@link #removePersonalEntry(BlockList, SpamReports, long, String, String, String, long)}.
+	 *
+	 * @param service The source, the {@code SERVICE} of the imported comment.
+	 * @param id The partner's report ID, the ID of the imported comment.
+	 * @param phone The phone ID of the reported number.
+	 * @param rating The rating the report was counted with.
+	 * @param created The time the report was counted at.
+	 */
+	public void revertExternalReport(SpamReports reports, String service, String id, String phone, Rating rating,
+			long created, long now) {
+		reports.deleteServiceComment(service, id);
+
+		PhoneNumer number = NumberAnalyzer.parsePhoneId(phone);
+		if (reports.getVotes(phone) == null) {
+			// No number row (e.g. removed by a cleanup), nothing left to take back.
+			return;
+		}
+		reports.updateRating(phone, rating, -1, now);
+
+		// The import passes the country code as dial prefix (see NizeImportService).
+		String dialPrefix = number != null ? number.getCountryCode() : null;
+		byte[] hash = number != null ? NumberAnalyzer.getPhoneHash(number) : null;
+		int votes = Ratings.getVotes(rating);
+		revertPersonalContribution(reports, phone, hash, dialPrefix, votes > 0, created, -votes, now);
 	}
 
 	// Removed: pingRelatedNumbers (#91). Bumping LASTPING on all spam
@@ -1528,7 +1579,7 @@ public class DB {
 		if (existing != null) {
 			// Flip to the opposite list: remember the entry so its residual capped
 			// contribution can be reversed once the dial prefix is resolved.
-			blocklist.removePersonalization(userId, phone);
+			blocklist.removePersonalization(userId, phone, now);
 		}
 		int inserted = block
 			? blocklist.addPersonalization(userId, phone, sha1, now)
@@ -1570,7 +1621,7 @@ public class DB {
 			BlockList blocklist = session.getMapper(BlockList.class);
 			// A digit string is either exact or a prefix for a given user: replace any existing
 			// entry under this key (PK is USERID, PHONE) before inserting the wildcard.
-			blocklist.removePersonalization(userId, prefix);
+			blocklist.removePersonalization(userId, prefix, now);
 			// A blocking wildcard subsumes the user's concrete blocks under that prefix only for
 			// display/export (the wildcard is the compact representation): the covered concrete
 			// rows are kept so the per-user evidence they carry (#per-user-cap) is preserved, and
@@ -1645,7 +1696,7 @@ public class DB {
 				// No comment text — still record the user's rating choice so it is visible on
 				// the personal blacklist/whitelist view. Update the existing row's rating in
 				// place (keeping any comment), or insert a rating-only row.
-				int updated = reports.updateUserRating(userId, phone, rating);
+				int updated = reports.updateUserRating(userId, phone, rating, created);
 				if (updated == 0) {
 					reports.addComment(comment.getId(), phone, rating, null, comment.getLang(), comment.getService(), created, userId);
 				}
@@ -1874,6 +1925,14 @@ public class DB {
 	}
 
 	/**
+	 * Name of the {@code PROPERTIES} entry holding the time of the last publication sweep in
+	 * milliseconds since the epoch (#839).
+	 *
+	 * @see #getBlocklistPublished()
+	 */
+	public static final String BLOCKLIST_PUBLISHED = "blocklist.published";
+
+	/**
 	 * Tombstones ({@code votes = 0} rows in BLOCKLIST) are kept long enough
 	 * that every incremental-sync client sees the removal — full sync is
 	 * forced at least monthly, so 90 days is a comfortable margin. The
@@ -1935,20 +1994,21 @@ public class DB {
 			// in the past, every tombstone with VERSION <= V is provably old
 			// enough to delete — no per-row timestamp needed. Tombstones live
 			// between one and two retention windows.
-			boolean watermarkMoved = false;
 			int pruned = 0;
 			String pruneVersionStr = users.getProperty("blocklist.pruneVersion");
 			String pruneTimeStr = users.getProperty("blocklist.pruneTime");
 			if (pruneVersionStr == null || pruneTimeStr == null) {
 				setProperty(users, "blocklist.pruneVersion", Long.toString(currentVersion));
 				setProperty(users, "blocklist.pruneTime", Long.toString(now));
-				watermarkMoved = true;
 			} else if (now - Long.parseLong(pruneTimeStr) >= TOMBSTONE_RETENTION_MILLIS) {
 				pruned = reports.pruneBlocklistTombstones(Long.parseLong(pruneVersionStr));
 				setProperty(users, "blocklist.pruneVersion", Long.toString(currentVersion));
 				setProperty(users, "blocklist.pruneTime", Long.toString(now));
-				watermarkMoved = true;
 			}
+
+			// The time of the publication (#839), shown in the CardDAV address book. Written on
+			// every sweep, also without changes: The address book shows that the list is current.
+			setProperty(users, BLOCKLIST_PUBLISHED, Long.toString(now));
 
 			if (changed > 0) {
 				setProperty(users, "blocklist.version", Long.toString(newVersion));
@@ -1958,10 +2018,37 @@ public class DB {
 				return newVersion;
 			}
 
-			if (watermarkMoved) {
-				session.commit();
-			}
+			session.commit();
 			return currentVersion;
+		}
+	}
+
+	/**
+	 * The time of the last {@link #publishBlocklist(long) publication sweep} in milliseconds
+	 * since the epoch, or {@code null}, if no sweep has run since this property was
+	 * introduced (#839).
+	 */
+	public Long getBlocklistPublished() {
+		try (SqlSession session = openSession()) {
+			return getBlocklistPublished(session.getMapper(Users.class));
+		}
+	}
+
+	/**
+	 * Reads the {@link #BLOCKLIST_PUBLISHED} property.
+	 *
+	 * @see #getBlocklistPublished()
+	 */
+	public static Long getBlocklistPublished(Users users) {
+		String value = users.getProperty(BLOCKLIST_PUBLISHED);
+		if (value == null) {
+			return null;
+		}
+		try {
+			return Long.valueOf(value);
+		} catch (NumberFormatException ex) {
+			LOG.warn("Invalid value of property '{}': {}", BLOCKLIST_PUBLISHED, value);
+			return null;
 		}
 	}
 
@@ -3447,6 +3534,32 @@ public class DB {
 			LOG.info("Pruned {} activity rows from the ledger.", removed);
 		} catch (Exception ex) {
 			LOG.error("Failed to prune activity ledger.", ex);
+		}
+	}
+
+	private void runFeedRetention() {
+		try {
+			int removed = pruneFeedDeletions(System.currentTimeMillis());
+			LOG.info("Pruned {} deletions from the partner export ledger.", removed);
+		} catch (Exception ex) {
+			LOG.error("Failed to prune the partner export ledger.", ex);
+		}
+	}
+
+	/**
+	 * Removes the deletions from the partner export ledger {@code FEED_REPORTS} that are older than
+	 * the feed window ({@link PartnerExport#MAX_DAYS} days before the start of the current UTC day),
+	 * see #863. Delivered reports stay as long as the block exists, so that a later removal can still
+	 * be reported.
+	 *
+	 * @return the number of removed deletions.
+	 */
+	public int pruneFeedDeletions(long now) {
+		try (SqlSession session = openSession()) {
+			int removed = session.getMapper(FeedReports.class).pruneDeletions(PartnerExport.window(null, null, now).to()
+				- PartnerExport.MAX_DAYS * PartnerExport.DAY_MILLIS);
+			session.commit();
+			return removed;
 		}
 	}
 

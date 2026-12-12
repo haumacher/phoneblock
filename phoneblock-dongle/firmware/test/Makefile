@@ -8,7 +8,7 @@ CFLAGS  ?= -Wall -Wextra -Werror -O0 -g -I../main -I../core
 IDF_PATH ?= $(HOME)/tools/esp/esp-idf
 CJSON_DIR := $(IDF_PATH)/components/json/cJSON
 
-BINS = test_strbuf test_sip_parse test_sip_frame test_sip_srv test_sip_auth test_sip_response test_tr064_parse test_sip_client_pick test_sip_client_pick_probe test_phone_norm test_api_scan test_log_capture test_improv_proto test_blocklist_lookup test_sched_time test_smtp_body test_mail_html test_mail_calls test_mail_rcpt test_name_filter test_version_cmp test_version_marker test_http_util test_net_local test_heap_guard test_platform_linux test_log_capture_linux test_time_sync_tz test_ota_manifest test_stats test_stats_small test_display_model test_display_probe test_storage_budget test_storage_sim test_storage_hostfs test_vad test_dialog test_dialog_probe test_audio_manifest \
+BINS = test_strbuf test_sip_parse test_sip_frame test_sip_srv test_sip_auth test_sip_response test_tr064_parse test_sip_client_pick test_sip_client_pick_probe test_phone_norm test_api_scan test_log_capture test_improv_proto test_blocklist_lookup test_sched_time test_smtp_body test_mail_html test_mail_calls test_mail_rcpt test_name_filter test_version_cmp test_version_marker test_http_util test_net_local test_net_exposure test_net_exposure_probe test_heap_guard test_heap_guard_low test_heap_guard_low_probe test_platform_linux test_log_capture_linux test_time_sync_tz test_ota_manifest test_stats test_stats_small test_display_model test_display_probe test_storage_budget test_storage_sim test_storage_hostfs test_vad test_dialog test_dialog_probe test_audio_manifest \
        test_announcement test_link_proto test_http_util_probe test_hostname test_hostname_probe test_board_hw test_webhook_list test_webhook_list_probe
 
 test_sip_parse: test_sip_parse.c ../core/sip_parse.c ../core/sip_parse.h \
@@ -159,6 +159,43 @@ test_storage_sim_s3: test_storage_sim.c lfs_host/lfs_sim.c lfs_host/lfs_sim.h \
 	    test_storage_sim.c lfs_host/lfs_sim.c ../main/storage.c \
 	    ../main/storage_budget.c $(LFS_CORE) -o $@
 
+# The CardDAV address book as a block list (#765): the streaming TEL
+# extractor against answers of several servers split at every position, and
+# the run/merge writer of its PBBL file, read back through blocklist_lookup.c.
+# With AddressSanitizer: both parse server-chosen input into fixed buffers.
+BINS += test_carddav_tel test_carddav_list test_carddav_probe
+test_carddav_tel: test_carddav_tel.c ../main/carddav_tel.c ../main/carddav_tel.h
+	$(CC) $(CFLAGS) -fsanitize=address test_carddav_tel.c ../main/carddav_tel.c -o $@
+
+test_carddav_list: test_carddav_list.c ../main/carddav_list.c ../main/carddav_list.h \
+                   ../main/carddav_tel.c ../main/carddav_tel.h \
+                   ../main/blocklist_lookup.c ../main/blocklist_lookup.h \
+                   ../main/phone_norm.c ../main/phone_norm.h ../core/dial_rules.c
+	$(CC) $(CFLAGS) -fsanitize=address test_carddav_list.c ../main/carddav_list.c \
+	  ../main/carddav_tel.c ../main/blocklist_lookup.c ../main/phone_norm.c \
+	  ../core/dial_rules.c -o $@
+
+test_carddav_probe: test_carddav_probe.c ../main/carddav_list.c ../main/carddav_list.h \
+                   ../main/carddav_tel.c ../main/carddav_tel.h \
+                   ../main/blocklist_lookup.c ../main/blocklist_lookup.h \
+                   ../main/phone_norm.c ../main/phone_norm.h ../core/dial_rules.c
+	$(CC) $(CFLAGS) -fsanitize=address test_carddav_probe.c ../main/carddav_list.c \
+	  ../main/carddav_tel.c ../main/blocklist_lookup.c ../main/phone_norm.c \
+	  ../core/dial_rules.c -o $@
+
+# The fetch and the lookup order through the real blocklist_sync.c,
+# carddav_sync.c, storage.c (hostfs) and config.c, the network faked.
+BINS += test_carddav_sync
+CARDDAV_SYNC_SRCS := ../main/blocklist_sync.c ../main/carddav_sync.c ../main/carddav_list.c \
+                     ../main/carddav_tel.c ../main/blocklist_lookup.c ../main/phone_norm.c \
+                     ../core/dial_rules.c ../main/storage.c ../main/config.c ../main/dialog.c \
+                     ../main/hostname.c ../core/platform_linux.c ../main/log_capture.c
+test_carddav_sync: test_carddav_sync.c linux_test_util.h $(CARDDAV_SYNC_SRCS) \
+                   ../main/carddav_sync.h ../main/carddav_list.h ../main/blocklist_sync.h
+	$(CC) $(CFLAGS) -fsanitize=address -pthread -DSTORAGE_HOSTFS \
+	  -DPHONEBLOCK_DATA_DIR='"./.carddav-test-data"' \
+	  test_carddav_sync.c $(CARDDAV_SYNC_SRCS) -o $@
+
 test_blocklist_lookup: test_blocklist_lookup.c ../main/blocklist_lookup.c ../main/blocklist_lookup.h
 	$(CC) $(CFLAGS) test_blocklist_lookup.c ../main/blocklist_lookup.c -o $@
 
@@ -203,6 +240,18 @@ test_http_util_probe: test_http_util_probe.c ../main/http_util.c ../main/http_ut
 test_net_local: test_net_local.c ../main/net_local.c ../main/net_local.h
 	$(CC) $(CFLAGS) test_net_local.c ../main/net_local.c -o $@
 
+# Which refused web clients count as "from the internet" for the once-a-day
+# diagnostic, and its latch (#476).
+test_net_exposure: test_net_exposure.c ../main/net_exposure.c ../main/net_exposure.h \
+                   ../main/net_local.c ../main/net_local.h
+	$(CC) $(CFLAGS) -fsanitize=address test_net_exposure.c ../main/net_exposure.c \
+	  ../main/net_local.c -o $@
+
+test_net_exposure_probe: test_net_exposure_probe.c ../main/net_exposure.c ../main/net_exposure.h \
+                   ../main/net_local.c ../main/net_local.h
+	$(CC) $(CFLAGS) -fsanitize=address test_net_exposure_probe.c ../main/net_exposure.c \
+	  ../main/net_local.c -o $@
+
 # The call webhook's receiver list: parsing the multi-line field (#843).
 test_webhook_list: test_webhook_list.c ../main/webhook_list.c ../main/webhook_list.h \
                    ../main/net_local.c ../main/net_local.h ../main/strbuf.h
@@ -217,6 +266,14 @@ test_webhook_list_probe: test_webhook_list_probe.c ../main/webhook_list.c ../mai
 
 test_heap_guard: test_heap_guard.c ../main/heap_guard_scan.c ../main/heap_guard_scan.h
 	$(CC) $(CFLAGS) test_heap_guard.c ../main/heap_guard_scan.c -o $@
+
+# The one-time low-heap warning: threshold, latch, message (#770).
+test_heap_guard_low: test_heap_guard_low.c ../main/heap_guard_low.c ../main/heap_guard_low.h \
+                     ../main/strbuf.h
+	$(CC) $(CFLAGS) -fsanitize=address test_heap_guard_low.c ../main/heap_guard_low.c -o $@
+
+test_heap_guard_low_probe: test_heap_guard_low_probe.c ../main/heap_guard_low.c ../main/heap_guard_low.h ../main/strbuf.h
+	$(CC) $(CFLAGS) -fsanitize=address test_heap_guard_low_probe.c ../main/heap_guard_low.c -o $@
 
 # test_stats and test_platform_linux link only core/platform_linux.c (libc +
 # pthreads); the libcurl/OpenSSL half lives in platform_linux_net.c.
@@ -317,7 +374,7 @@ test_platform_linux_net: test_platform_linux_net.c linux_test_util.h \
 # The library of the firmware modules that the Linux tests link, and the
 # service itself, come from ../linux/Makefile, shared with debian/rules
 # (#624). Its dependency check applies to these goals.
-LINUX_GOALS := linux-firmware phoneblock_linux test-linux test_sip_digest_linux test_api_linux test_link_linux test_web_http_linux test_web_calls_linux test_web_wifi_linux test_webhook_linux test_web_dialog_linux test_web_rec_linux test_web_i18n_linux test_mail_status_linux
+LINUX_GOALS := linux-firmware phoneblock_linux test-linux test_sip_digest_linux test_api_linux test_link_linux test_web_http_linux test_web_calls_linux test_web_wifi_linux test_webhook_linux test_web_dialog_linux test_web_rec_linux test_web_i18n_linux test_mail_status_linux test_web_exposure_linux
 include ../linux/Makefile
 
 # The SIP digest response (sip_register.c) against RFC 2617 and long nonces.
@@ -343,6 +400,14 @@ test_link_linux: test_link_linux.c linux_test_util.h \
 
 test_web_calls_linux: test_web_calls_linux.c linux_test_util.h \
                       $(LINUX_BUILD_DIR)/libphoneblock_firmware_linux.a
+	$(CC) $(CFLAGS) -pthread $(LINUX_PKG_CFLAGS) $< \
+	  $(LINUX_BUILD_DIR)/libphoneblock_firmware_linux.a \
+	  $(LINUX_NET_LIBS) -o $@
+
+# The once-a-day report of a refused internet client (#476) through the real
+# web server and error ring.
+test_web_exposure_linux: test_web_exposure_linux.c linux_test_util.h \
+                         $(LINUX_BUILD_DIR)/libphoneblock_firmware_linux.a
 	$(CC) $(CFLAGS) -pthread $(LINUX_PKG_CFLAGS) $< \
 	  $(LINUX_BUILD_DIR)/libphoneblock_firmware_linux.a \
 	  $(LINUX_NET_LIBS) -o $@
@@ -456,10 +521,11 @@ test: $(BINS)
 
 # Linux build of the firmware modules plus its network tests; needs the
 # extra prerequisites listed in ../linux/Makefile.
-LINUX_BINS = test_platform_linux_net test_sip_digest_linux test_api_linux test_link_linux test_web_http_linux test_web_calls_linux test_web_wifi_linux test_webhook_linux test_web_dialog_linux test_web_rec_linux test_web_i18n_linux test_mail_status_linux
+LINUX_BINS = test_platform_linux_net test_sip_digest_linux test_api_linux test_link_linux test_web_http_linux test_web_exposure_linux test_web_calls_linux test_web_wifi_linux test_webhook_linux test_web_dialog_linux test_web_rec_linux test_web_i18n_linux test_mail_status_linux
 
 test-linux: linux-firmware phoneblock_linux $(LINUX_BINS)
 	@set -e; for b in $(LINUX_BINS); do echo "→ $$b"; ./$$b; done
+	@echo "→ test_linux_web_assets.py"; python3 test_linux_web_assets.py
 	@echo "→ test_linux_entrypoint.sh"; ./test_linux_entrypoint.sh
 	@echo "→ test_deb_version.sh"; ./test_deb_version.sh
 

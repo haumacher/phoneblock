@@ -154,6 +154,33 @@ int main(void)
     REQUIRE(cJSON_GetObjectItem(root, "total")->valueint == 13);
     cJSON_Delete(root);
 
+    // The list that answered (#765): additive "source" on local-list hits
+    // only, kept in the call file across a restart; "assessment" as before.
+    pb_check_result_t hit;
+    memset(&hit, 0, sizeof(hit));
+    hit.verdict    = VERDICT_SPAM;
+    hit.assessment = PB_ASSESS_SPAM_LIST;
+    hit.wildcard   = true;
+    hit.source     = BL_SRC_CARDDAV;
+    stats_record_call_checked("+4930888123", "", &hit);
+    stats_calls_close();
+    REQUIRE(stats_calls_open(calls_path));
+    root = get_json(port, "/api/calls?limit=2");
+    call = cJSON_GetArrayItem(cJSON_GetObjectItem(root, "calls"), 0);
+    REQUIRE(strcmp(cJSON_GetObjectItem(call, "assessment")->valuestring, "spam_list") == 0);
+    REQUIRE(cJSON_IsTrue(cJSON_GetObjectItem(call, "wildcard")));
+    REQUIRE(strcmp(cJSON_GetObjectItem(call, "source")->valuestring, "carddav") == 0);
+    call = cJSON_GetArrayItem(cJSON_GetObjectItem(root, "calls"), 1);
+    REQUIRE(cJSON_GetObjectItem(call, "source") == NULL);
+    cJSON_Delete(root);
+    // Re-rated by the user: the list hit no longer describes the call.
+    REQUIRE(stats_set_assessment("+4930888123", PB_ASSESS_LEGITIMATE) == 1);
+    root = get_json(port, "/api/calls?limit=1");
+    call = cJSON_GetArrayItem(cJSON_GetObjectItem(root, "calls"), 0);
+    REQUIRE(strcmp(cJSON_GetObjectItem(call, "assessment")->valuestring, "legitimate") == 0);
+    REQUIRE(cJSON_GetObjectItem(call, "source") == NULL);
+    cJSON_Delete(root);
+
     stats_clear_calls();
     root = get_json(port, "/api/calls");
     REQUIRE(cJSON_GetArraySize(cJSON_GetObjectItem(root, "calls")) == 0);

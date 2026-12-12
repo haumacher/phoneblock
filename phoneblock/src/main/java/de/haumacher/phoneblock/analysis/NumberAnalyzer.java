@@ -44,6 +44,28 @@ public class NumberAnalyzer {
 	 */
 	public static final String GERMAN_DIAL_PREFIX = "+49";
 
+	/**
+	 * The dial prefix of the North American Numbering Plan (US, Canada, Caribbean).
+	 *
+	 * <p>
+	 * There, the trunk prefix {@code 1} is optional: area codes never start with {@code 0} or
+	 * {@code 1}, so a national number of exactly 10 digits starting with {@code 2} to {@code 9}
+	 * is unambiguous (#432).
+	 * </p>
+	 */
+	public static final String NANP_DIAL_PREFIX = "+1";
+
+	/**
+	 * Number of digits of a national number in the North American Numbering Plan (without the
+	 * trunk prefix {@code 1}).
+	 */
+	private static final int NANP_DIGITS = 10;
+
+	/**
+	 * A complete NANP number in national format without the trunk prefix {@code 1}.
+	 */
+	private static final Pattern NANP_NATIONAL = Pattern.compile("[2-9][0-9]{" + (NANP_DIGITS - 1) + "}");
+
 	private static final Logger LOG = LoggerFactory.getLogger(NumberAnalyzer.class);
 
 	private static Node PREFIX_TREE = buildTree();
@@ -133,6 +155,13 @@ public class NumberAnalyzer {
 	 * partial number (a prefix). It is the inverse of {@link #toInternationalFormat}.
 	 * </p>
 	 *
+	 * <p>
+	 * The prefix is read like a number entered by a user from the country of the given dial
+	 * prefix: the international prefixes of that country are accepted in addition to {@code +}
+	 * and {@code 00}, a national prefix starts with the trunk prefix of that country, and in the
+	 * North American Numbering Plan the trunk prefix {@code 1} may be left out (#432).
+	 * </p>
+	 *
 	 * @return the digits-only phone-ID prefix, or {@code null} if the input is not a
 	 *         usable prefix (empty, contains a wildcard char, or shorter than
 	 *         {@link #MIN_WILDCARD_PREFIX_LENGTH}).
@@ -143,16 +172,35 @@ public class NumberAnalyzer {
 			return null;
 		}
 
+		Country userCountry = userCountry(dialPrefix);
+		List<String> trunkPrefixes = userCountry == null ? null : userCountry.getTrunkPrefixes();
+		List<String> internationalPrefixes = userCountry == null ? null : userCountry.getInternationalPrefixes();
+
 		String international;
+		String internationalPrefix;
 		if (normalized.startsWith("+")) {
 			international = normalized;
+		} else if ((internationalPrefix = PhoneHash.matchInternationalPrefix(normalized, internationalPrefixes)) != null) {
+			international = "+" + normalized.substring(internationalPrefix.length());
 		} else if (normalized.startsWith("00")) {
-			international = "+" + normalized.substring(2);
-		} else if (normalized.startsWith("0")) {
-			// National number in the user's country.
-			international = dialPrefix + normalized.substring(1);
-		} else {
 			return null;
+		} else if (NANP_DIAL_PREFIX.equals(dialPrefix) && isNanpAreaCodeStart(normalized.charAt(0))) {
+			// National number without the optional trunk prefix 1 (#432).
+			international = dialPrefix + normalized;
+		} else {
+			// National number in the user's country.
+			international = null;
+			List<String> sortedPrefixes = new ArrayList<>(trunkPrefixesOrDefault(trunkPrefixes));
+			sortedPrefixes.sort((a, b) -> Integer.compare(b.length(), a.length()));
+			for (String trunkPrefix : sortedPrefixes) {
+				if (normalized.startsWith(trunkPrefix)) {
+					international = dialPrefix + normalized.substring(trunkPrefix.length());
+					break;
+				}
+			}
+			if (international == null) {
+				return null;
+			}
 		}
 
 		String phoneId;
@@ -218,23 +266,37 @@ public class NumberAnalyzer {
 	 * Analyzes the given (normalized) phone number and reports the reason, if it is not valid.
 	 */
 	private static PhoneNumer analyze(String phone, String dialPrefix, Consumer<NumberRejection> onReject) {
-		// Look up country by dial prefix to get trunk prefix information for parsing
-		// This is used by PhoneHash.toInternationalForm() to convert national format to international
-		List<String> userTrunkPrefixes = null;
-		List<Country> countriesForDialPrefix = Countries.BY_DIAL_PREFIX.get(dialPrefix);
-		if (countriesForDialPrefix != null && !countriesForDialPrefix.isEmpty()) {
-			// Use the first country's trunk prefixes
-			// (Multiple countries can share the same dial prefix, e.g., USA/Canada with +1)
-			userTrunkPrefixes = countriesForDialPrefix.get(0).getTrunkPrefixes();
+		// Look up country by dial prefix to get the trunk and international prefixes for parsing.
+		// Multiple countries can share the same dial prefix (e.g. USA/Canada with +1), they
+		// share the prefixes, too.
+		Country userCountry = userCountry(dialPrefix);
+		List<String> userTrunkPrefixes = userCountry == null ? null : userCountry.getTrunkPrefixes();
+		List<String> userInternationalPrefixes = userCountry == null ? null : userCountry.getInternationalPrefixes();
+
+		String plus;
+		if (NANP_DIAL_PREFIX.equals(dialPrefix) && !phone.isEmpty() && isNanpAreaCodeStart(phone.charAt(0))) {
+			// National number without the optional trunk prefix 1 (#432).
+			if (NANP_NATIONAL.matcher(phone).matches()) {
+				plus = dialPrefix + phone;
+			} else {
+				onReject.accept(new NumberRejection(phone.length() < NANP_DIGITS ? Reason.TOO_SHORT : Reason.NO_NUMBER));
+				return null;
+			}
+		} else {
+			plus = PhoneHash.toInternationalForm(phone, dialPrefix, userTrunkPrefixes, userInternationalPrefixes);
+			if (plus == null) {
+				// Not a valid number.
+				onReject.accept(internationalFormRejection(phone, dialPrefix, userTrunkPrefixes, userInternationalPrefixes));
+				return null;
+			}
+			if (NANP_DIAL_PREFIX.equals(dialPrefix) && !isInternational(phone, userInternationalPrefixes)
+					&& plus.length() < NANP_DIAL_PREFIX.length() + NANP_DIGITS) {
+				// National number with trunk prefix 1, but less than 10 digits following.
+				onReject.accept(new NumberRejection(Reason.TOO_SHORT));
+				return null;
+			}
 		}
 
-		String plus = PhoneHash.toInternationalForm(phone, dialPrefix, userTrunkPrefixes);
-		if (plus == null) {
-			// Not a valid number.
-			onReject.accept(internationalFormRejection(phone, dialPrefix, userTrunkPrefixes));
-			return null;
-		}
-		
 		PrefixInfo info = findInfo(plus);
 		String countryCode = info.getCountryCode();
 		if (countryCode == null) {
@@ -301,11 +363,6 @@ public class NumberAnalyzer {
 		result.setZeroZero(zeroZero);
 
 		// Compute dial format using the user's country-specific international prefix
-		// Get user's international prefix from their country
-		List<String> userInternationalPrefixes = null;
-		if (countriesForDialPrefix != null && !countriesForDialPrefix.isEmpty()) {
-			userInternationalPrefixes = countriesForDialPrefix.get(0).getInternationalPrefixes();
-		}
 		String internationalPrefix = (userInternationalPrefixes != null && !userInternationalPrefixes.isEmpty())
 			? userInternationalPrefixes.get(0)
 			: "00";  // fallback to "00" if no data available
@@ -352,24 +409,56 @@ public class NumberAnalyzer {
 	}
 
 	/**
-	 * Distinguishes the cases in which {@link PhoneHash#toInternationalForm(String, String, List)}
+	 * Distinguishes the cases in which {@link PhoneHash#toInternationalForm(String, String, List, List)}
 	 * rejects a number.
 	 */
-	private static NumberRejection internationalFormRejection(String phone, String dialPrefix, List<String> trunkPrefixes) {
-		if (phone.startsWith("000")) {
-			return new NumberRejection(Reason.NO_NUMBER);
-		}
-		if (phone.startsWith("+") || phone.startsWith("00")) {
+	private static NumberRejection internationalFormRejection(String phone, String dialPrefix, List<String> trunkPrefixes, List<String> internationalPrefixes) {
+		if (isInternational(phone, internationalPrefixes)) {
 			return new NumberRejection(Reason.TOO_SHORT);
 		}
+		if (phone.startsWith("00")) {
+			// E.g. "000...": A country code never starts with 0.
+			return new NumberRejection(Reason.NO_NUMBER);
+		}
 
-		List<String> prefixes = trunkPrefixes == null || trunkPrefixes.isEmpty() ? List.of("0") : trunkPrefixes;
+		List<String> prefixes = trunkPrefixesOrDefault(trunkPrefixes);
 		if (prefixes.stream().anyMatch(p -> p.isEmpty() || phone.startsWith(p))) {
 			return new NumberRejection(Reason.TOO_SHORT);
 		}
 		return new NumberRejection(Reason.MISSING_TRUNK_PREFIX)
 			.setCountryCode(dialPrefix)
 			.setTrunkPrefix(prefixes.get(0));
+	}
+
+	/**
+	 * Whether the given (normalized) number is written in international format, i.e. starts with
+	 * {@code +}, {@code 00}, or one of the given international prefixes of the user's country.
+	 */
+	private static boolean isInternational(String phone, List<String> internationalPrefixes) {
+		return phone.startsWith("+") || PhoneHash.matchInternationalPrefix(phone, internationalPrefixes) != null;
+	}
+
+	/**
+	 * Whether the given digit may start an area code in the North American Numbering Plan.
+	 */
+	private static boolean isNanpAreaCodeStart(char digit) {
+		return digit >= '2' && digit <= '9';
+	}
+
+	/**
+	 * The given trunk prefixes, or {@code 0}, if none are known.
+	 */
+	private static List<String> trunkPrefixesOrDefault(List<String> trunkPrefixes) {
+		return trunkPrefixes == null || trunkPrefixes.isEmpty() ? List.of("0") : trunkPrefixes;
+	}
+
+	/**
+	 * The country whose trunk and international prefixes are used to parse numbers entered by a
+	 * user with the given dial prefix, or {@code null} if the dial prefix is unknown.
+	 */
+	private static Country userCountry(String dialPrefix) {
+		List<Country> countries = Countries.BY_DIAL_PREFIX.get(dialPrefix);
+		return countries == null || countries.isEmpty() ? null : countries.get(0);
 	}
 
 	/**

@@ -228,15 +228,17 @@ public class BlocklistVersionService implements ServletContextListener {
 
 			if (version != before) {
 				LOG.info("Completed blocklist publication, new version is {}.", version);
-
-				// CardDAV serves the published state — invalidate its caches so users
-				// see the fresh release on the next sync without waiting for TTL expiry.
-				AddressBookCache cache = AddressBookCache.getInstance();
-				if (cache != null) {
-					cache.flushAllCaches();
-				}
 			} else {
 				LOG.debug("No blocklist changes to publish.");
+			}
+
+			// CardDAV serves the published state — invalidate its caches so users
+			// see the fresh release on the next sync without waiting for TTL expiry.
+			// Also without a new version: the address book shows the publication
+			// time (#839), which changed with this run.
+			AddressBookCache cache = AddressBookCache.getInstance();
+			if (cache != null) {
+				cache.flushAllCaches();
 			}
 		} catch (Exception ex) {
 			LOG.error("Blocklist publication failed", ex);

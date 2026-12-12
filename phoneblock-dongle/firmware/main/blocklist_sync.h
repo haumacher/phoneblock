@@ -37,13 +37,21 @@
 // web-UI snapshot) can run; no-op on duplicate calls.
 void blocklist_sync_init(void);
 
-// Perform one download run (community + personal). Invoked by the shared
-// scheduler task, never inline on a caller's thread. Skips silently when
-// no PhoneBlock token is configured yet.
+// Perform one download run: the subscribed CardDAV address book first
+// (carddav_sync_run(), whenever a URL is set), then — with the local cache
+// on — community + personal. Invoked by the shared scheduler task, never
+// inline on a caller's thread. The PhoneBlock lists are skipped silently
+// when no PhoneBlock token is configured yet.
+//
+// The address book goes first because its file has precedence on the
+// storage partition (storage.h): if making room for it evicts the community
+// list, the community download right after fetches one sized for what is
+// left.
 void blocklist_sync_run(void);
 
 // Ask the scheduler to run a download as soon as possible. Returns false
-// if the scheduler is not running or a run is already in progress.
+// if the scheduler is not running, a run is already in progress, or there
+// is nothing to download (local cache off and no address book).
 bool blocklist_sync_trigger_now(void);
 
 // Deletes the cached community list to make room for a file that has
@@ -53,8 +61,8 @@ bool blocklist_sync_trigger_now(void);
 // was no community file.
 bool blocklist_sync_evict_community(void);
 
-// Combined verdict using the user's personal list first, then the
-// community list.
+// Combined verdict of the PhoneBlock lists: the user's personal list first,
+// then the community list (no address book; see blocklist_sync_check_ex()).
 //
 // `community_wildcards` is the user's "Wildcard-Sperren auswerten"
 // preference, which is documented as being about ranges *the community*
@@ -70,17 +78,26 @@ bool blocklist_sync_evict_community(void);
 blocklist_verdict_t blocklist_sync_check(const char *digits,
                                          bool community_wildcards);
 
-// As blocklist_sync_check(), but also reports where and how the hit was
-// found so the caller can label it precisely:
+// As blocklist_sync_check(), but in the full lookup order and reporting
+// where and how the hit was found, so the caller can label it precisely:
+//
+//   1. the personal list (black and white entries, its prefixes always on),
+//   2. the subscribed CardDAV address book (carddav_sync.h, #765) — black
+//      only, so a personal whitelist entry beats it,
+//   3. the community list (its prefixes per `community_wildcards`).
+//
+// `phoneblock_lists` is config_blocklist_enabled(): with the local cache off
+// only the address book is consulted — it exists nowhere else, while the
+// PhoneBlock lists then come from the live API.
+//
 //   *wildcard_out → true if the match was a range/prefix entry (vs exact).
-//   *personal_out → true if the hit came from the personal list (vs the
-//                   community list); i.e. a black/white override the user
-//                   set themselves.
-// Both are set to false on a miss. Either out-pointer may be NULL.
+//   *source_out   → the list that answered (BL_SRC_NONE on a miss).
+// Either out-pointer may be NULL.
 blocklist_verdict_t blocklist_sync_check_ex(const char *digits,
+                                            bool phoneblock_lists,
                                             bool community_wildcards,
                                             bool *wildcard_out,
-                                            bool *personal_out);
+                                            blocklist_source_t *source_out);
 
 // Status snapshot for the dashboard.
 typedef struct {

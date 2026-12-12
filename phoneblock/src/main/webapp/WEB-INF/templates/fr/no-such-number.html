@@ -11,7 +11,7 @@
 
 	<th:block th:switch="${rejection == null ? '' : rejection.reason.name()}">
 	<p data-tx="t0012:5d700b22" th:case="'TOO_SHORT'">Ce numéro est trop court pour correspondre à un numéro de téléphone complet. Veuillez saisir le numéro en indiquant l'indicatif !</p>
-	<p data-tx="t0013:726b7d22" th:case="'MISSING_TRUNK_PREFIX'">Dans ta zone d'indicatif <span th:text="${rejection.countryCode}">+49</span>, les numéros au format national commencent par <code th:text="${rejection.trunkPrefix}">0</code>. Veuillez saisir le numéro avec l'indicatif ou au format international avec <code>+</code> !</p>
+	<p data-tx="t0013:954a769a" th:case="'MISSING_TRUNK_PREFIX'">Avec l'indicatif national <span th:text="${rejection.countryCode}">+49</span>, les numéros s'écrivent en format national en commençant par <code th:text="${rejection.trunkPrefix}">0</code>. Veuillez saisir le numéro avec l'indicatif ou en format international avec <code> le +</code>!</p>
 	<p data-tx="t0014:677a6be1" th:case="'UNKNOWN_COUNTRY_CODE'">Le numéro <code th:text="${rejection.plus}">+21712345678</code> ne commence pas par un indicatif de pays valide : aucun pays ne dispose d'un indicatif correspondant au début de ce numéro. Si ce numéro t'a appelé, l'affichage du numéro a probablement été falsifié.</p>
 	<p data-tx="t0015:d45a2691" th:case="'TRUNK_PREFIX_AFTER_COUNTRY_CODE'">Selon la notation internationale, l'indicatif pays <span th:text="${rejection.countryCode}">+49</span> n'est pas suivi d'un <code th:text="${rejection.trunkPrefix}">0</code>. Veuillez ne pas ajouter le <code th:text="${rejection.trunkPrefix}">0</code> après l'indicatif pays !</p>
 	<p data-tx="t0016:2b386c4c" th:case="'TOO_SHORT_FOR_PREFIX'">Les numéros commençant par l'indicatif <code th:text="${rejection.prefix}">032</code> comportent, après l'indicatif du pays <span th:text="${rejection.countryCode}">+49</span>, au moins <span th:text="${rejection.minDigits}">11</span> chiffres, alors que le numéro recherché n'en compte que <span th:text="${rejection.digits}">10</span>. Si ce numéro t'a appelé, l'affichage du numéro a probablement été falsifié.</p>
@@ -28,14 +28,14 @@
 			<strong data-tx="t0010:11db8a31">Écriture internationale avec <span th:text="${internationalPrefix}">00</span> :</strong>
 			<code><span th:text="${internationalPrefix}">00</span>49 30 12345678</code>
 		</li>
-		<li data-tx="t0011:ddfb97e5"><strong>Ecriture nationale:</strong> <code><span th:text="${trunkPrefix}">0</span>30 12345678</code> (basé sur ton indicatif régional actuel)</li>
+		<li data-tx="t0011:65476771"><strong>Format national :</strong> <code th:text="${nationalExample}">030 12345678</code> (en fonction de l'indicatif de ton pays)</li>
 	</ul>
 
 	<div class="notification is-info">
 		<p>
-			<strong data-tx="t0008:3be3cc00">Ton indicatif régional actuel :</strong> <span th:text="${currentDialPrefix}">+49</span>
+			<strong data-tx="t0008:e8b6d6a1">Ton indicatif national actuel :</strong> <span th:text="${currentDialPrefix}">+49</span>
 		</p>
-		<p data-tx="t0009:369b0717">💡 Si tu es <a th:href="@{/login}">connecté</a>, tu peux configurer ton indicatif de manière permanente dans les <a th:href="@{/settings}">paramètres</a>. Ainsi, les numéros de téléphone nationaux seront correctement interprétés.</p>
+		<p data-tx="t0009:1d1de08f">💡 Une fois <a th:href="@{/login}">connecté</a>, tu peux configurer de manière permanente ton indicatif national dans les <a th:href="@{/settings}">paramètres</a>. Cela permet d'interpréter correctement les numéros de téléphone nationaux.</p>
 	</div>
 </div>
 </section>

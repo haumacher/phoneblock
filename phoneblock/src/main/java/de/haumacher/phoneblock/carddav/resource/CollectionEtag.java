@@ -33,6 +33,12 @@ import de.haumacher.phoneblock.analysis.NumberBlock;
  * </ul>
  *
  * <p>
+ * Once a blocklist has been published, {@link #withContact} additionally mixes in
+ * the content hash of the {@link PublicationContact}, which changes with every
+ * publication.
+ * </p>
+ *
+ * <p>
  * The composition function {@link #compose} produces the final 12-hex-char
  * SHA-1 prefix that ends up in the {@code ETag}/{@code getctag} headers.
  * </p>
@@ -108,6 +114,31 @@ public final class CollectionEtag {
 	 */
 	public static String forFullPipeline(List<NumberBlock> blocks, int settingsHash) {
 		return compose(hashBlocks(blocks), hashPersonalSingletons(List.of()), settingsHash);
+	}
+
+	/**
+	 * Mixes the content hash of the {@link PublicationContact} into a collection ETag
+	 * computed by {@link #compose} or {@link #forFullPipeline}.
+	 *
+	 * @param etag
+	 *        The collection ETag of the number blocks.
+	 * @param contactHash
+	 *        The {@link PublicationContact#contentHash()}, or {@code null}, if there is no
+	 *        such contact. Then the ETag is returned unchanged.
+	 */
+	public static String withContact(String etag, String contactHash) {
+		if (contactHash == null) {
+			return etag;
+		}
+		try {
+			MessageDigest md = MessageDigest.getInstance("SHA-1");
+			md.update(etag.getBytes(StandardCharsets.UTF_8));
+			md.update((byte) 0);
+			md.update(contactHash.getBytes(StandardCharsets.UTF_8));
+			return toHex12(md.digest());
+		} catch (NoSuchAlgorithmException ex) {
+			throw new IllegalStateException("SHA-1 not available", ex);
+		}
 	}
 
 	private static String toHex12(byte[] digest) {

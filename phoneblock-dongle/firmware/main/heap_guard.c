@@ -19,6 +19,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 
+#include "heap_guard_low.h"
 #include "heap_guard_scan.h"
 #include "rtp.h"
 #include "strbuf.h"
@@ -100,11 +101,7 @@ static esp_timer_handle_t s_timer;
 // Two tasks noting at the same instant can land in the same slot and lose one
 // entry — that costs a line of context in a diagnostic, which is not worth a
 // lock on a path meant to be free.
-#define HG_NOTES 4
-typedef struct {
-    const char *what;
-    int64_t     at_us;
-} hg_note_t;
+// (hg_note_t and HG_NOTES live in heap_guard_low.h.)
 static volatile hg_note_t s_notes[HG_NOTES];
 static volatile uint32_t  s_note_next;
 
@@ -113,6 +110,18 @@ void heap_guard_note(const char *what)
     uint32_t i = s_note_next++ % HG_NOTES;
     s_notes[i].what  = what ? what : "?";
     s_notes[i].at_us = esp_timer_get_time();
+}
+
+// Copy the ring out of its volatile storage so the formatter reads a plain
+// array. Returns the write index matching the copy.
+static uint32_t hg_snapshot_notes(hg_note_t out[HG_NOTES])
+{
+    uint32_t next = s_note_next;
+    for (uint32_t i = 0; i < HG_NOTES; i++) {
+        out[i].what  = s_notes[i].what;
+        out[i].at_us = s_notes[i].at_us;
+    }
+    return next;
 }
 
 static bool hg_walker(walker_heap_into_t heap, walker_block_info_t blk,
@@ -203,15 +212,9 @@ static void hg_summarise(hg_capture_t *c)
     int64_t now = esp_timer_get_time();
     sb_appendf(&sb, "up=%llds; recent:", (long long)(now / 1000000));
 
-    // Newest first, with each entry's age — this is the attribution: it names
-    // what the dongle was doing in the seconds before the heap went bad.
-    for (uint32_t k = 1; k <= HG_NOTES; k++) {
-        uint32_t i = (s_note_next - k) % HG_NOTES;
-        const char *what = s_notes[i].what;
-        if (!what) continue;
-        sb_appendf(&sb, " %s@-%llums", what,
-                   (unsigned long long)((now - s_notes[i].at_us) / 1000));
-    }
+    hg_note_t notes[HG_NOTES];
+    uint32_t next = hg_snapshot_notes(notes);
+    hg_append_notes(&sb, notes, next, now);
 }
 
 // noinline so the capture cannot be optimised out of the caller's frame: its
@@ -224,8 +227,34 @@ hg_panic_with_evidence(hg_capture_t *c)
     esp_system_abort(c->summary);
 }
 
+// Latch for the low-heap warning: it fires once per boot (#770).
+static bool s_low_heap_warned;
+
+// The low-water mark is kept by the allocator itself, so this costs no heap
+// walk; only the one-time warning reads the largest block. Runs in the
+// esp_timer task with its small stack: the line is built in a static buffer,
+// nothing allocates. noinline keeps its frame apart from hg_check()'s capture.
+static void __attribute__((noinline)) hg_check_low_heap(void)
+{
+    size_t min_free = esp_get_minimum_free_heap_size();
+    if (!hg_low_heap_due(&s_low_heap_warned, min_free, HG_LOW_HEAP_BYTES))
+        return;
+
+    static char msg[192];
+    hg_note_t notes[HG_NOTES];
+    uint32_t next = hg_snapshot_notes(notes);
+    hg_low_heap_format(msg, sizeof msg, min_free, esp_get_free_heap_size(),
+                       heap_caps_get_largest_free_block(MALLOC_CAP_DEFAULT),
+                       notes, next, esp_timer_get_time());
+    ESP_LOGW(TAG, "%s", msg);
+}
+
 static void hg_check(void)
 {
+    // Ahead of the early returns below: the spike may well happen during a
+    // call, or after the sentinel disarmed itself.
+    hg_check_low_heap();
+
     if (!s_armed) return;
 
     // An answered call is streaming RTP. The heap lock disables interrupts for

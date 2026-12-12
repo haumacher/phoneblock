@@ -9,6 +9,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "carddav_sync.h"
 #include "config.h"
 #include "heap_guard.h"
 #include "http_util.h"
@@ -338,6 +339,8 @@ void blocklist_sync_init(void)
     pb_mutex_lock(s_lock);
     refresh_sizes_locked();
     pb_mutex_unlock(s_lock);
+
+    carddav_sync_init();
 }
 
 void blocklist_sync_run(void)
@@ -349,11 +352,13 @@ void blocklist_sync_run(void)
     // the CDN into heap buffers, so it is worth being able to place a
     // corruption relative to it.
     heap_guard_note("blocklist:sync");
-    if (!config_blocklist_enabled()) {
+    bool pb_lists = config_blocklist_enabled();
+    if (!pb_lists && !carddav_sync_configured()) {
         // Feature switched off in the web UI: don't refresh the on-flash
         // files. The existing files stay put but are never consulted (the
         // call-time path skips them too), so they simply age out.
         pb_log_info(TAG, "skipped — local blocklist cache disabled");
+        carddav_sync_run();   // removes a list left from a cleared URL
         return;
     }
 
@@ -361,7 +366,12 @@ void blocklist_sync_run(void)
     s_status.running = true;
     pb_mutex_unlock(s_lock);
 
-    run_once();
+    carddav_sync_run();
+    if (pb_lists) {
+        run_once();
+    } else {
+        pb_log_info(TAG, "PhoneBlock lists skipped — local blocklist cache disabled");
+    }
 
     pb_mutex_lock(s_lock);
     s_status.running = false;
@@ -383,7 +393,8 @@ bool blocklist_sync_evict_community(void)
 
 bool blocklist_sync_trigger_now(void)
 {
-    if (s_lock == NULL || !config_blocklist_enabled()) {
+    if (s_lock == NULL
+            || (!config_blocklist_enabled() && !carddav_sync_configured())) {
         return false;
     }
     pb_mutex_lock(s_lock);
@@ -398,44 +409,58 @@ bool blocklist_sync_trigger_now(void)
     return scheduler_request_blocklist_sync();
 }
 
+// One of the two PhoneBlock lists.
+static blocklist_verdict_t check_file(const char *path, const char *digits,
+                                      bool wildcards, bool *wildcard)
+{
+    blocklist_verdict_t v = BLOCKLIST_UNKNOWN;
+    blocklist_t *bl = blocklist_open(path);
+    if (bl != NULL) {
+        v = blocklist_lookup_ex(bl, digits, wildcards, wildcard);
+        blocklist_close(bl);
+    }
+    return v;
+}
+
 blocklist_verdict_t blocklist_sync_check(const char *digits,
                                          bool community_wildcards)
 {
-    return blocklist_sync_check_ex(digits, community_wildcards, NULL, NULL);
+    bool wildcard;
+    blocklist_verdict_t v = check_file(BLOCKLIST_PERSONAL_PATH, digits, true,
+                                       &wildcard);
+    if (v != BLOCKLIST_UNKNOWN) return v;
+    return check_file(BLOCKLIST_COMMUNITY_PATH, digits, community_wildcards,
+                      &wildcard);
 }
 
 blocklist_verdict_t blocklist_sync_check_ex(const char *digits,
+                                            bool phoneblock_lists,
                                             bool community_wildcards,
                                             bool *wildcard_out,
-                                            bool *personal_out)
+                                            blocklist_source_t *source_out)
 {
-    if (wildcard_out) *wildcard_out = false;
-    if (personal_out) *personal_out = false;
-
-    blocklist_verdict_t v = BLOCKLIST_UNKNOWN;
     bool wildcard = false;
+    blocklist_source_t source = BL_SRC_NONE;
+    blocklist_verdict_t v = BLOCKLIST_UNKNOWN;
 
-    blocklist_t *personal = blocklist_open(BLOCKLIST_PERSONAL_PATH);
-    if (personal != NULL) {
+    if (phoneblock_lists) {
         // Always true, not community_wildcards: the personal prefixes are the
         // user's own range rules — see blocklist_sync.h (#516).
-        v = blocklist_lookup_ex(personal, digits, true, &wildcard);
-        blocklist_close(personal);
+        v = check_file(BLOCKLIST_PERSONAL_PATH, digits, true, &wildcard);
+        if (v != BLOCKLIST_UNKNOWN) source = BL_SRC_PERSONAL;
     }
-    if (v != BLOCKLIST_UNKNOWN) {
-        if (wildcard_out) *wildcard_out = wildcard;
-        if (personal_out) *personal_out = true;
-        return v;
+    if (v == BLOCKLIST_UNKNOWN) {
+        v = carddav_sync_check(digits, &wildcard);
+        if (v != BLOCKLIST_UNKNOWN) source = BL_SRC_CARDDAV;
     }
-
-    blocklist_t *community = blocklist_open(BLOCKLIST_COMMUNITY_PATH);
-    if (community != NULL) {
-        v = blocklist_lookup_ex(community, digits, community_wildcards, &wildcard);
-        blocklist_close(community);
+    if (v == BLOCKLIST_UNKNOWN && phoneblock_lists) {
+        v = check_file(BLOCKLIST_COMMUNITY_PATH, digits, community_wildcards,
+                       &wildcard);
+        if (v != BLOCKLIST_UNKNOWN) source = BL_SRC_COMMUNITY;
     }
-    if (v != BLOCKLIST_UNKNOWN && wildcard_out) {
-        *wildcard_out = wildcard;
-    }
+    if (v == BLOCKLIST_UNKNOWN) wildcard = false;
+    if (wildcard_out) *wildcard_out = wildcard;
+    if (source_out) *source_out = source;
     return v;
 }
 

@@ -20,9 +20,9 @@
 				<p data-tx="t0004:8ea3fa93">¡Bienvenido <span><th:block th:text="${settings.displayName}">usuario</th:block> <button class="button is-small is-ghost welcomename-edit-btn" data-tx="t0100:65a9dbde" title="Cambie el nombre de" type="button"> <i class="fa-solid fa-pen-to-square"></i> </button> </span> <span> <input class="input is-small welcomename-input pb-hidden pb-inline-input" name="newDisplayName" th:value="${settings.displayName}" type="text"/> <button class="button is-small is-success welcomename-save-btn pb-hidden" data-tx="t0101:a484a888" title="Guardar" type="button"> <i class="fa-solid fa-check"></i> </button> <button class="button is-small is-ghost welcomename-cancel-btn pb-hidden" data-tx="t0102:207feda3" title="Cancelar" type="button"> <i class="fa-solid fa-xmark"></i> </button> </span> !</p>
 			</form>
 
-			<div class="notification is-success" th:if="${settingsMessage}">
+			<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage != null and settingsMessageSection == null}">
 				<button class="delete" type="button"></button>
-				<span th:text="${settingsMessage}"></span>
+				<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
 			</div>
 
 			<div class="field" th:if="${settings.email}">
@@ -289,6 +289,11 @@
 <section class="section">
 <div class="content">
 	<h2 data-tx="t0058:8e777536" id="sec-contributions">Sus donaciones para el funcionamiento de PhoneBlock</h2>
+
+	<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage != null and settingsMessageSection == 'sec-contributions'}">
+		<button class="delete" type="button"></button>
+		<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
+	</div>
 	
 	<p data-tx="t0059:5bf315a2">Si has hecho una <a th:href="@{/support}">donación para el funcionamiento de PhoneBlock</a>, será listada aquí (después de algún tiempo). Para que esto funcione, estaría bien que incluyeras los primeros caracteres de tu nombre de usuario en el mensaje de transferencia, por ejemplo <code dir="ltr" id="purpose" th:text="${supporterId}"></code><span class="copyToClipboard" data-tx="t0090:3f7efe41" href="#" id="purpose_" title="Copiar en el portapapeles."><i class="fa-solid fa-copy"></i></span>. Lamentablemente, las contribuciones a través del programa de patrocinio de GitHub no pueden incluirse aquí.</p>
 	
@@ -328,7 +333,7 @@
 		<div class="field">
 		  <label class="label" data-tx="t0067:fce43ee4">Remitente</label>
 		  <p class="control has-icons-left">
-		    <input class="input" data-tx="t0089:2a2ec866" name="contrib-name" placeholder="Max Mustermann" type="text"/>
+		    <input class="input" data-tx="t0089:2a2ec866" name="contrib-name" placeholder="Max Mustermann" required="required" type="text"/>
 		    <span class="icon is-small is-left"><i class="fa-regular fa-user"></i></span>
 		  </p>
 		  <p class="help" data-tx="t0068:b7f565b6">En caso de transferencia bancaria, el nombre del titular de la cuenta que ha efectuado la transferencia. Indique también a continuación la fecha de la transferencia.</p>
@@ -337,7 +342,7 @@
 		<div class="field">
 		  <label class="label" data-tx="t0069:73a7fbc0">fecha</label>
 		  <p class="control has-icons-left">
-		    <input class="input" name="contrib-date" type="date"/>
+		    <input class="input" name="contrib-date" required="required" type="date"/>
 		  </p>
 		  <p class="help" data-tx="t0070:99e4757b">La fecha de la transferencia bancaria. Indique también el nombre completo del titular de la cuenta que ha efectuado la transferencia.</p>
 		</div>

@@ -37,6 +37,7 @@ public class TestDiagnosticsMatcher {
 	private SchedulerService _scheduler;
 	private DataSource _dataSource;
 	private DB _db;
+	private DiagRule _seededExposed;
 
 	/** Records notifier calls; notifyUser returns a configurable result. */
 	private static class CapturingNotifier implements Notifier {
@@ -59,8 +60,23 @@ public class TestDiagnosticsMatcher {
 		_scheduler.contextInitialized(null);
 		_dataSource = TestDB.createTestDataSource();
 		_db = new DB(_dataSource, _scheduler);
-		// Start from a clean rule set (drop the seeded SHADOW rules).
+		// Start from a clean rule set (drop the seeded SHADOW rules), keeping a
+		// copy of the seeded internet-exposure rule for the test of its pattern.
 		try (Connection c = _dataSource.getConnection(); Statement s = c.createStatement()) {
+			try (ResultSet rs = s.executeQuery("SELECT MATCH_TAG, MATCH_REGEX, STATE, MIN_EVENTS, "
+					+ "MIN_DISTINCT_DAYS FROM DIAG_RULE WHERE NAME = 'Dongle web UI internet-exposed'")) {
+				assertTrue(rs.next(), "internet-exposure rule should be seeded");
+				_seededExposed = new DiagRule();
+				_seededExposed.setName("exposed");
+				_seededExposed.setSource("DONGLE");
+				_seededExposed.setMatchTag(rs.getString(1));
+				_seededExposed.setMatchRegex(rs.getString(2));
+				_seededExposed.setState(rs.getString(3));
+				_seededExposed.setMinEvents(rs.getInt(4));
+				_seededExposed.setMinDistinctDays(rs.getInt(5));
+				_seededExposed.setCategory("security-exposed");
+				_seededExposed.setActor(DiagRule.ACTOR_USER);
+			}
 			s.execute("DELETE FROM DIAG_RULE");
 		}
 	}
@@ -193,25 +209,30 @@ public class TestDiagnosticsMatcher {
 
 	@Test
 	public void testSecurityRuleFiresOnFirstEvent() throws Exception {
-		// The internet-exposed rule: tag-agnostic, matches malformed-HTTP scanner
-		// garbage, threshold 1/1 so it fires on the very first detected probe.
-		DiagRule r = new DiagRule();
-		r.setName("exposed");
-		r.setSource("DONGLE");
-		r.setMatchTag(null);
-		r.setMatchRegex("parse_block|Bad request syntax");
-		r.setCategory("security-exposed");
-		r.setActor(DiagRule.ACTOR_USER);
-		r.setState(DiagRule.SHADOW);
-		r.setMinEvents(1);
-		r.setMinDistinctDays(1);
-		insertRule(r);
+		// The seeded internet-exposed rule matches the dongle's own report of a
+		// refused internet client (#476), as uploaded, on its first occurrence;
+		// it stays in SHADOW.
+		assertEquals(DiagRule.SHADOW, _seededExposed.getState());
+		assertEquals(1, _seededExposed.getMinEvents());
+		insertRule(_seededExposed);
 
-		// One malformed-request line, one event, same day.
-		ingest("httpd_parse", "httpd_parse: parse_block: incomplete (1/9) with parser error = 16", "dev-x", 1, T0);
+		// The old trigger, parser errors of scanners, no longer counts.
+		ingest("httpd_parse", "httpd_parse: parse_block: incomplete (1/9) with parser error = 16", "dev-y", 1, T0);
+		ingest("httpd_uri", "httpd_uri: Method '3' not allowed for URI '/HNAP1/'", "dev-y", 1, T0);
+
+		DiagEvent e = new DongleRecognizer().recognize(TinylogLine.parse(
+			"[2026-12-12 10:00:00] WARN: [de.haumacher.phoneblock.dongle.logreport.LogReportServlet]: "
+			+ "Dongle error [user=user-1, agent=PhoneBlock-Dongle/2.0.3 (00000000-0000-4000-8000-000000000476)]: "
+			+ "E +86412s web_auth: request from the internet refused: check the port forwarding in your router"));
+		assertNotNull(e);
+		ingest(e.tag(), e.message(), e.originId(), 1, T0);
+		assertEquals("web_auth: request from the internet refused: check the port forwarding in your router",
+			text("SELECT SIGNATURE FROM DIAG_SIGNATURE WHERE TAG = 'web_auth'"));
+
 		runMatcher(new CapturingNotifier(), T0 + 1000);
 
 		assertEquals(1, scalar("SELECT COUNT(*) FROM DIAG_NOTIFICATION"));
+		assertEquals("00000000-0000-4000-8000-000000000476", text("SELECT ORIGIN_ID FROM DIAG_NOTIFICATION"));
 		assertEquals("PENDING", text("SELECT STATE FROM DIAG_NOTIFICATION"));
 	}
 

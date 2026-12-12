@@ -4,7 +4,9 @@
 package de.haumacher.phoneblock.carddav.resource;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -33,6 +35,17 @@ public class AddressBookResource extends AbstractAddressBook {
 
 	private final Map<String, AddressResource> _addressById;
 
+	/**
+	 * The {@link PublicationContact} resource, or {@code null}, if no blocklist has been
+	 * published yet.
+	 */
+	private final PublicationContactResource _contact;
+
+	/**
+	 * All child resources: the number blocks followed by the publication contact.
+	 */
+	private final Collection<Resource> _children;
+
 	private final String _etag;
 
 	/**
@@ -52,7 +65,7 @@ public class AddressBookResource extends AbstractAddressBook {
 	 */
 	public AddressBookResource(String rootUrl, String serverRoot, String resourcePath, String principal,
 			List<NumberBlock> numbers, String etag) {
-		this(rootUrl, serverRoot, resourcePath, principal, numbers, etag, block -> null);
+		this(rootUrl, serverRoot, resourcePath, principal, numbers, etag, block -> null, null);
 	}
 
 	/**
@@ -64,6 +77,22 @@ public class AddressBookResource extends AbstractAddressBook {
 	 */
 	AddressBookResource(String rootUrl, String serverRoot, String resourcePath, String principal,
 			List<NumberBlock> numbers, String etag, Function<NumberBlock, BlockFragments> fragments) {
+		this(rootUrl, serverRoot, resourcePath, principal, numbers, etag, fragments, null);
+	}
+
+	/**
+	 * Creates a {@link AddressBookResource} with an additional {@link PublicationContact}.
+	 *
+	 * @param fragments
+	 *        Lookup of the shared {@link BlockFragments} for a block, returning {@code null}
+	 *        for blocks that are rendered per request.
+	 * @param contact
+	 *        The {@link PublicationContact} to show in addition to the blocks, or {@code null}.
+	 *        Its content hash must already be part of the given ETag.
+	 */
+	AddressBookResource(String rootUrl, String serverRoot, String resourcePath, String principal,
+			List<NumberBlock> numbers, String etag, Function<NumberBlock, BlockFragments> fragments,
+			PublicationContact contact) {
 		super(rootUrl, resourcePath);
 		_serverRoot = serverRoot;
 		_principal = principal;
@@ -73,6 +102,17 @@ public class AddressBookResource extends AbstractAddressBook {
 			.stream()
 			.map(r -> newAddressResource(r, r.getName(), fragments.apply(r)))
 			.collect(Collectors.toMap(AddressResource::getId, r -> r));
+
+		if (contact == null) {
+			_contact = null;
+			_children = Collections.unmodifiableCollection(_addressById.values());
+		} else {
+			_contact = new PublicationContactResource(contact, getRootUrl(), getResourcePath() + PublicationContact.ID);
+			List<Resource> children = new ArrayList<>(_addressById.size() + 1);
+			children.addAll(_addressById.values());
+			children.add(_contact);
+			_children = Collections.unmodifiableList(children);
+		}
 	}
 
 	private AddressResource newAddressResource(NumberBlock block, String id, BlockFragments fragments) {
@@ -81,7 +121,7 @@ public class AddressBookResource extends AbstractAddressBook {
 
 	@Override
 	public Collection<? extends Resource> list() {
-		return _addressById.values();
+		return _children;
 	}
 
 	@Override
@@ -117,6 +157,12 @@ public class AddressBookResource extends AbstractAddressBook {
 	}
 
 	public Resource lookupAddress(String id) {
+		if (PublicationContact.ID.equals(id)) {
+			// Never a number block, not even for a PUT: The contact must not add anything
+			// to the blocklist. Before the first publication, there is no such contact.
+			return _contact;
+		}
+
 		// Relative URL.
 		AddressResource result = _addressById.get(id);
 		if (result == null) {
@@ -138,23 +184,46 @@ public class AddressBookResource extends AbstractAddressBook {
 	 */
 	public void renderMultiGet(RenderContext ctx, MultiStatusWriter out,
 			List<String> hrefs, List<QName> properties) throws XMLStreamException, IOException {
-		XMLStreamWriter writer = out.xml();
 		for (String url : hrefs) {
-			writer.writeStartElement(DavSchema.DAV_NS, "response");
-			writer.writeStartElement(DavSchema.DAV_NS, "href");
-			writer.writeCharacters(url);
-			writer.writeEndElement();
+			writeCardResponse(ctx, out, url, get(url), properties);
+		}
+	}
 
-			Resource content = get(url);
-			if (content != null) {
-				content.writeMultiGetPropstat(ctx, out, properties);
-			} else {
-				writer.writeStartElement(DavSchema.DAV_NS, "propstat");
-				writeStatus(writer, HttpServletResponse.SC_NOT_FOUND, "Not Found");
-				writer.writeEndElement();
-			}
+	/**
+	 * Renders the multistatus body of a {@code <c:addressbook-query>} REPORT
+	 * request matching all cards: one {@code <d:response>} per {@link #list()
+	 * child}, in the same format as {@link #renderMultiGet(RenderContext,
+	 * MultiStatusWriter, List, List)} with the URLs of all children.
+	 */
+	public void renderQuery(RenderContext ctx, MultiStatusWriter out, List<QName> properties)
+			throws XMLStreamException, IOException {
+		for (Resource content : list()) {
+			writeCardResponse(ctx, out, content.url(this), content, properties);
+		}
+	}
+
+	/**
+	 * Writes the {@code <d:response>} of a single card of a REPORT response.
+	 *
+	 * @param content
+	 *        The card, or {@code null} if the href does not resolve to a card.
+	 */
+	private static void writeCardResponse(RenderContext ctx, MultiStatusWriter out, String url, Resource content,
+			List<QName> properties) throws XMLStreamException, IOException {
+		XMLStreamWriter writer = out.xml();
+		writer.writeStartElement(DavSchema.DAV_NS, "response");
+		writer.writeStartElement(DavSchema.DAV_NS, "href");
+		writer.writeCharacters(url);
+		writer.writeEndElement();
+
+		if (content != null) {
+			content.writeMultiGetPropstat(ctx, out, properties);
+		} else {
+			writer.writeStartElement(DavSchema.DAV_NS, "propstat");
+			writeStatus(writer, HttpServletResponse.SC_NOT_FOUND, "Not Found");
 			writer.writeEndElement();
 		}
+		writer.writeEndElement();
 	}
 
 	private static void writeStatus(XMLStreamWriter writer, int code, String reason)

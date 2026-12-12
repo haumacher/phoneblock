@@ -35,6 +35,7 @@ import de.haumacher.phoneblock.app.api.model.UserComment;
 import de.haumacher.phoneblock.db.BlockList;
 import de.haumacher.phoneblock.db.DB;
 import de.haumacher.phoneblock.db.ExternalReports;
+import de.haumacher.phoneblock.db.FeedReports;
 import de.haumacher.phoneblock.db.SpamReports;
 import de.haumacher.phoneblock.db.TestDB;
 import de.haumacher.phoneblock.db.Users;
@@ -115,8 +116,8 @@ class TestPartnerExchange {
 		// Other secret, other ids.
 		List<PartnerReport> otherSecret;
 		try (SqlSession session = _db.openSession()) {
-			otherSecret = PartnerExport.export(session.getMapper(ExternalReports.class),
-				"other".getBytes(StandardCharsets.UTF_8), PartnerExport.window(null, null, NOW));
+			otherSecret = PartnerExport.export(session.getMapper(FeedReports.class),
+				"other".getBytes(StandardCharsets.UTF_8), PartnerExport.window(null, null, NOW), false).reports();
 		}
 		assertNotEquals(report.senderId(), otherSecret.get(0).senderId());
 		assertNotEquals(report.id(), otherSecret.get(0).id());
@@ -332,7 +333,7 @@ class TestPartnerExchange {
 		try (SqlSession session = _db.openSession()) {
 			long userId = session.getMapper(Users.class).getUserId("alice");
 			assertTrue(session.getMapper(BlockList.class).removePersonalization(userId,
-				NumberAnalyzer.getPhoneId(number("+493012345691"))));
+				NumberAnalyzer.getPhoneId(number("+493012345691")), YESTERDAY + 3000));
 			session.commit();
 		}
 
@@ -586,7 +587,539 @@ class TestPartnerExchange {
 		}
 	}
 
+	// ---- export ledger: deletions and edits (#863) ----
+
+	@Test
+	void testRemoveBeforeDelivery() throws Exception {
+		_db.createUser("alice", "Alice", "de", "+49");
+		_db.addRating("alice", number("+493012345671"), "+49", Rating.G_FRAUD, null, "de", YESTERDAY + 1000);
+		corroborate("+493012345671", 1);
+		assertEquals(List.of("alice|+493012345671|" + (YESTERDAY + 1000) + "|report|undelivered"), feedRows());
+
+		removeEntry("alice", "+493012345671", YESTERDAY + 2000);
+
+		assertEquals(List.of(), feedRows(), "The partner never hears about an undelivered report.");
+		assertEquals(List.of(), exportFeed(null, null, true).reports());
+	}
+
+	@Test
+	void testRemoveAfterDelivery() throws Exception {
+		_db.createUser("alice", "Alice", "de", "+49");
+		_db.addRating("alice", number("+493012345671"), "+49", Rating.G_FRAUD, "Fake bank", "de", YESTERDAY + 1000);
+		corroborate("+493012345671", 1);
+
+		List<PartnerReport> delivered = deliver();
+		assertEquals(1, delivered.size());
+		PartnerReport report = delivered.get(0);
+		assertFalse(report.deleted());
+		assertEquals(List.of("alice|+493012345671|" + (YESTERDAY + 1000) + "|report|delivered"), feedRows());
+
+		removeEntry("alice", "+493012345671", YESTERDAY + 5000);
+		assertEquals(List.of("alice|+493012345671|" + (YESTERDAY + 5000) + "|deleted|delivered"), feedRows());
+
+		List<PartnerReport> feed = exportFeed(null, null, true).reports();
+		assertEquals(1, feed.size());
+		PartnerReport deletion = feed.get(0);
+		assertTrue(deletion.deleted());
+		assertEquals(report.id(), deletion.id(), "A deletion carries the id of the report.");
+		assertEquals(report.senderId(), deletion.senderId());
+		assertEquals("+493012345671", deletion.phone());
+		assertEquals(YESTERDAY + 5000, deletion.created());
+		assertNull(deletion.text());
+		assertNull(deletion.score());
+		assertNull(deletion.typeId());
+
+		String json = toJson(feed);
+		assertEquals("{\"comments\":[{\"id\":\"" + report.id() + "\",\"phone\":\"+493012345671\",\"senderId\":\""
+			+ report.senderId() + "\",\"created\":" + (YESTERDAY + 5000) + ",\"deleted\":true}]}", json);
+
+		// The deletion is parsed back by the import's reader.
+		PartnerReport parsed = PartnerReport.parseFeed(new StringReader(json)).reports().get(0);
+		assertEquals(deletion, parsed);
+	}
+
+	/**
+	 * Without <code>includeDeleted</code>, the feed contains active reports only, in today's format.
+	 */
+	@Test
+	void testFeedWithoutIncludeDeleted() throws Exception {
+		_db.createUser("alice", "Alice", "de", "+49");
+		_db.addRating("alice", number("+493012345671"), "+49", Rating.G_FRAUD, null, "de", YESTERDAY + 1000);
+		_db.addRating("alice", number("+493012345672"), "+49", Rating.C_PING, null, "de", YESTERDAY + 2000);
+		corroborate("+493012345671", 1);
+		corroborate("+493012345672", 1);
+		deliver();
+
+		removeEntry("alice", "+493012345671", YESTERDAY + 3000);
+
+		List<PartnerReport> feed = export(null, null);
+		assertEquals(List.of("+493012345672"), phones(feed));
+		assertFalse(toJson(feed).contains("deleted"), toJson(feed));
+
+		assertEquals(2, exportFeed(null, null, true).reports().size());
+	}
+
+	@Test
+	void testMoveToWhitelist() throws Exception {
+		_db.createUser("alice", "Alice", "de", "+49");
+		_db.addRating("alice", number("+493012345671"), "+49", Rating.G_FRAUD, null, "de", YESTERDAY + 1000);
+		corroborate("+493012345671", 3);
+		String id = deliver().get(0).id();
+
+		_db.addRating("alice", number("+493012345671"), "+49", Rating.A_LEGITIMATE, "My dentist", "de", YESTERDAY + 5000);
+
+		List<PartnerReport> feed = exportFeed(null, null, true).reports();
+		assertEquals(1, feed.size());
+		assertTrue(feed.get(0).deleted());
+		assertEquals(id, feed.get(0).id());
+		assertEquals(YESTERDAY + 5000, feed.get(0).created());
+
+		// A comment edit on the whitelist entry does not revive the report.
+		try (SqlSession session = _db.openSession()) {
+			session.getMapper(SpamReports.class).updateUserComment(userId("alice"), phoneId("+493012345671"), "Dentist",
+				YESTERDAY + 6000);
+			session.commit();
+		}
+		assertEquals(List.of("alice|+493012345671|" + (YESTERDAY + 5000) + "|deleted|delivered"), feedRows());
+	}
+
+	@Test
+	void testBlockAgainSameId() throws Exception {
+		_db.createUser("alice", "Alice", "de", "+49");
+		_db.addRating("alice", number("+493012345671"), "+49", Rating.G_FRAUD, null, "de", YESTERDAY + 1000);
+		corroborate("+493012345671", 1);
+		String id = deliver().get(0).id();
+
+		removeEntry("alice", "+493012345671", YESTERDAY + 2000);
+		_db.addRating("alice", number("+493012345671"), "+49", Rating.C_PING, null, "de", YESTERDAY + 3000);
+
+		List<PartnerReport> feed = exportFeed(null, null, true).reports();
+		assertEquals(1, feed.size(), "One entry per (user, phone), the deletion was replaced.");
+		assertFalse(feed.get(0).deleted());
+		assertEquals(id, feed.get(0).id(), "Blocking again keeps the id.");
+		assertEquals(YESTERDAY + 3000, feed.get(0).created());
+		assertEquals(10, feed.get(0).typeId());
+
+		// Still known to the partner: removing it again, even before the next delivery, is a deletion.
+		removeEntry("alice", "+493012345671", YESTERDAY + 4000);
+		feed = exportFeed(null, null, true).reports();
+		assertEquals(1, feed.size());
+		assertTrue(feed.get(0).deleted());
+		assertEquals(id, feed.get(0).id());
+	}
+
+	@Test
+	void testEditSendsAgain() throws Exception {
+		_db.createUser("alice", "Alice", "de", "+49");
+		_db.addRating("alice", number("+493012345671"), "+49", Rating.D_POLL, null, "de", YESTERDAY + 1000);
+		corroborate("+493012345671", 1);
+		String id = deliver().get(0).id();
+
+		// Category changed by rating again.
+		_db.addRating("alice", number("+493012345671"), "+49", Rating.G_FRAUD, null, "de", YESTERDAY + 2000);
+		List<PartnerReport> feed = export(null, null);
+		assertEquals(1, feed.size());
+		assertEquals(id, feed.get(0).id());
+		assertEquals(YESTERDAY + 2000, feed.get(0).created());
+		assertEquals(8, feed.get(0).typeId());
+		assertEquals(2, votes("+493012345671"), "Rating again casts no second vote.");
+
+		// Comment edited on the settings page / through the API.
+		try (SqlSession session = _db.openSession()) {
+			SpamReports reports = session.getMapper(SpamReports.class);
+			assertEquals(1, reports.updateUserComment(userId("alice"), phoneId("+493012345671"), "Kostenfalle", YESTERDAY + 3000));
+			session.commit();
+		}
+		feed = export(null, null);
+		assertEquals(YESTERDAY + 3000, feed.get(0).created());
+		assertEquals("Kostenfalle", feed.get(0).text());
+
+		// Unchanged values are no edit.
+		try (SqlSession session = _db.openSession()) {
+			SpamReports reports = session.getMapper(SpamReports.class);
+			reports.updateUserComment(userId("alice"), phoneId("+493012345671"), "Kostenfalle", YESTERDAY + 4000);
+			reports.updateUserRating(userId("alice"), phoneId("+493012345671"), Rating.G_FRAUD, YESTERDAY + 4000);
+			session.commit();
+		}
+		assertEquals(YESTERDAY + 3000, export(null, null).get(0).created());
+
+		// A new comment row with text (rating again with a comment).
+		_db.addRating("alice", number("+493012345671"), "+49", Rating.G_FRAUD, "Falsche Bank", "de", YESTERDAY + 5000);
+		feed = export(null, null);
+		assertEquals(YESTERDAY + 5000, feed.get(0).created());
+		assertEquals("Falsche Bank", feed.get(0).text());
+		assertEquals(List.of("alice|+493012345671|" + (YESTERDAY + 5000) + "|report|delivered"), feedRows());
+	}
+
+	@Test
+	void testAccountDeletion() throws Exception {
+		_db.createUser("alice", "Alice", "de", "+49");
+		_db.createUser("bob", "Bob", "de", "+49");
+		_db.addRating("alice", number("+493012345671"), "+49", Rating.G_FRAUD, null, "de", YESTERDAY + 1000);
+		_db.addRating("bob", number("+493012345671"), "+49", Rating.G_FRAUD, null, "de", YESTERDAY + 1500);
+		corroborate("+493012345671", 1);
+		String id = deliver().get(0).id();
+
+		// Not yet delivered.
+		_db.addRating("alice", number("+493012345672"), "+49", Rating.C_PING, null, "de", YESTERDAY + 2000);
+
+		_db.deleteUser("alice", YESTERDAY + 5000);
+
+		List<PartnerReport> feed = exportFeed(null, null, true).reports();
+		assertEquals(2, feed.size());
+		assertEquals(YESTERDAY + 1500, feed.get(0).created(), "Bob's report is untouched.");
+		assertFalse(feed.get(0).deleted());
+		assertTrue(feed.get(1).deleted());
+		assertEquals(id, feed.get(1).id());
+		assertEquals(YESTERDAY + 5000, feed.get(1).created());
+		assertEquals(2, feedRows().size(), "Alice's undelivered report is dropped.");
+	}
+
+	@Test
+	void testRemoveOldDeliveredReport() throws Exception {
+		_db.createUser("alice", "Alice", "de", "+49");
+		addBlocklistEntry("alice", "+493012345671", TODAY - 20 * DAY);
+		corroborate("+493012345671", 2);
+		assertEquals(List.of(), export(0L, NOW), "Outside the feed window.");
+
+		// Delivered back then.
+		try (SqlSession session = _db.openSession()) {
+			assertEquals(1, session.getMapper(FeedReports.class).markDelivered(userId("alice"), phoneId("+493012345671")));
+			session.commit();
+		}
+
+		removeEntry("alice", "+493012345671", YESTERDAY + 1000);
+
+		List<PartnerReport> feed = exportFeed(null, null, true).reports();
+		assertEquals(1, feed.size());
+		assertTrue(feed.get(0).deleted());
+		assertEquals(YESTERDAY + 1000, feed.get(0).created());
+	}
+
+	@Test
+	void testCleanup() throws Exception {
+		_db.createUser("alice", "Alice", "de", "+49");
+		for (int n = 1; n <= 4; n++) {
+			addBlocklistEntry("alice", "+49301234567" + n, TODAY - 30 * DAY);
+		}
+		try (SqlSession session = _db.openSession()) {
+			FeedReports mapper = session.getMapper(FeedReports.class);
+			for (int n = 1; n <= 4; n++) {
+				mapper.markDelivered(userId("alice"), phoneId("+49301234567" + n));
+			}
+			session.commit();
+		}
+		removeEntry("alice", "+493012345671", TODAY - 11 * DAY);
+		removeEntry("alice", "+493012345672", TODAY - 10 * DAY);
+		removeEntry("alice", "+493012345673", YESTERDAY);
+
+		assertEquals(1, _db.pruneFeedDeletions(NOW));
+
+		assertEquals(List.of(
+			"alice|+493012345672|" + (TODAY - 10 * DAY) + "|deleted|delivered",
+			"alice|+493012345673|" + YESTERDAY + "|deleted|delivered",
+			"alice|+493012345674|" + (TODAY - 30 * DAY) + "|report|delivered"), feedRows(),
+			"Deletions in the feed window and delivered reports of existing blocks stay.");
+	}
+
+	/**
+	 * Blocks from the web and the API ({@link DB#addRating(String, PhoneNumer, String, Rating, String, String, long)}),
+	 * from CardDAV and from intercepted calls all reach the ledger, wildcards and whitelist entries do
+	 * not.
+	 */
+	@Test
+	void testAllBlockPathsReachLedger() throws Exception {
+		_db.createUser("alice", "Alice", "de", "+49");
+
+		// Web rating, POST /api/rate, settings blacklist.
+		_db.addRating("alice", number("+493012345671"), "+49", Rating.G_FRAUD, null, "de", YESTERDAY + 1000);
+
+		// Whitelist entry and wildcards.
+		_db.addRating("alice", number("+493012345672"), "+49", Rating.A_LEGITIMATE, null, "de", YESTERDAY + 2000);
+		_db.addWildcard("alice", "+4930999", true, YESTERDAY + 3000);
+		_db.addWildcard("alice", "+4930888", false, YESTERDAY + 3000);
+
+		// Intercepted call (auto-adds a block).
+		interceptCall("alice", "+493012345673", YESTERDAY + 4000);
+
+		// Fritz!Box CardDAV block.
+		putCardDav("alice", "+493012345674");
+
+		List<String> rows = feedRows();
+		assertEquals(3, rows.size(), rows.toString());
+		assertEquals("alice|+493012345671|" + (YESTERDAY + 1000) + "|report|undelivered", rows.get(0));
+		assertEquals("alice|+493012345673|" + (YESTERDAY + 4000) + "|report|undelivered", rows.get(1));
+		assertTrue(rows.get(2).startsWith("alice|+493012345674|"), rows.get(2));
+	}
+
+	private void putCardDav(String login, String phone) throws Exception {
+		java.lang.reflect.Field instance = de.haumacher.phoneblock.db.DBService.class.getDeclaredField("INSTANCE");
+		instance.setAccessible(true);
+		Object before = instance.get(null);
+		de.haumacher.phoneblock.carddav.resource.AddressBookCache cache =
+			new de.haumacher.phoneblock.carddav.resource.AddressBookCache(() -> _db);
+		cache.contextInitialized(null);
+		instance.set(null, _db);
+		try {
+			String vCard = "BEGIN:VCARD\nVERSION:3.0\nUID:test\nFN:Test\nTEL;TYPE=WORK:" + phone + "\nEND:VCARD";
+			jakarta.servlet.http.HttpServletRequest request = (jakarta.servlet.http.HttpServletRequest) java.lang.reflect.Proxy.newProxyInstance(
+				getClass().getClassLoader(), new Class<?>[] { jakarta.servlet.http.HttpServletRequest.class },
+				(proxy, m, args) -> {
+					if ("getReader".equals(m.getName())) {
+						return new java.io.BufferedReader(new StringReader(vCard));
+					}
+					throw new UnsupportedOperationException(m.getName());
+				});
+			int[] status = new int[1];
+			jakarta.servlet.http.HttpServletResponse response = (jakarta.servlet.http.HttpServletResponse) java.lang.reflect.Proxy.newProxyInstance(
+				getClass().getClassLoader(), new Class<?>[] { jakarta.servlet.http.HttpServletResponse.class },
+				(proxy, m, args) -> {
+					if ("setStatus".equals(m.getName())) {
+						status[0] = (Integer) args[0];
+					}
+					return null;
+				});
+			new de.haumacher.phoneblock.carddav.resource.AddressResource(null, "https://x", "/x", login).put(request, response);
+			assertEquals(204, status[0]);
+		} finally {
+			instance.set(null, before);
+			cache.contextDestroyed(null);
+		}
+	}
+
+	// ---- import: deletions and edits (#863) ----
+
+	private static final String REPORT_ID = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb01";
+
+	private static String report(long created, String fields) {
+		return "{\"id\": \"" + REPORT_ID + "\", \"phone\": \"+493012345681\", \"senderId\": \"s1\", \"created\": " + created
+			+ (fields.isEmpty() ? "" : ", " + fields) + "}";
+	}
+
+	private static String feed(String... entries) {
+		return "{\"comments\": [" + String.join(", ", entries) + "]}";
+	}
+
+	private int importFeed(String json) throws IOException {
+		try (SqlSession session = _db.openSession()) {
+			int counted = service().importReports(_db, session, PartnerReport.parseFeed(new StringReader(json)).reports(),
+				new ArrayList<>(), NOW);
+			session.commit();
+			return counted;
+		}
+	}
+
+	@Test
+	void testImportDeletion() throws Exception {
+		corroborate("+493012345681", 1);
+		double evidenceBefore = numberValue("+493012345681", "SPAM_EVIDENCE");
+
+		assertEquals(1, importFeed(feed(report(YESTERDAY + 1000, "\"text\": \"Robocall\", \"score\": 1, \"typeId\": 9"))));
+		assertEquals(2, votes("+493012345681"));
+		assertEquals(1, ratingCount("+493012345681", "ADVERTISING"));
+		assertEquals(1, comments("+493012345681").size());
+
+		assertEquals(0, importFeed(feed(report(YESTERDAY + 5000, "\"deleted\": true"))));
+
+		assertEquals(1, votes("+493012345681"), "Vote taken back.");
+		assertEquals(0, ratingCount("+493012345681", "ADVERTISING"), "Rating counter taken back.");
+		assertEquals(List.of(), comments("+493012345681"), "Comment taken back.");
+		assertEquals(evidenceBefore, numberValue("+493012345681", "SPAM_EVIDENCE"), evidenceBefore * 1e-9,
+			"Spam evidence taken back.");
+		assertNull(ledgerRow());
+		assertEquals(List.of(), feedRows(), "Imports never reach the export ledger.");
+	}
+
+	@Test
+	void testImportUnknownDeletion() throws Exception {
+		assertEquals(0, importFeed(feed(report(YESTERDAY + 5000, "\"deleted\": true"))));
+		assertEquals(0, votes("+493012345681"));
+		assertNull(ledgerRow());
+	}
+
+	@Test
+	void testImportEdit() throws Exception {
+		importFeed(feed(report(YESTERDAY + 1000, "\"text\": \"Werbung\", \"score\": 1, \"typeId\": 9")));
+		double evidence = numberValue("+493012345681", "SPAM_EVIDENCE");
+
+		assertEquals(1, importFeed(feed(report(YESTERDAY + 2000, "\"text\": \"Gewinnspiel\", \"typeId\": 3"))));
+
+		assertEquals(1, votes("+493012345681"), "The edit replaces the counted report.");
+		assertEquals(0, ratingCount("+493012345681", "ADVERTISING"));
+		assertEquals(1, ratingCount("+493012345681", "GAMBLE"));
+		assertEquals(List.of("nize|Gewinnspiel|F_GAMBLE|" + REPORT_ID), comments("+493012345681"));
+		assertTrue(numberValue("+493012345681", "SPAM_EVIDENCE") >= evidence * (1 - 1e-9), "One report's evidence.");
+		assertEquals(YESTERDAY + 2000, ledgerRow().created());
+		assertEquals(Rating.F_GAMBLE, ledgerRow().rating());
+	}
+
+	@Test
+	void testImportEditToTrustworthy() throws Exception {
+		importFeed(feed(report(YESTERDAY + 1000, "\"text\": \"Werbung\", \"score\": 1, \"typeId\": 9")));
+		assertEquals(1, votes("+493012345681"));
+
+		assertEquals(0, importFeed(feed(report(YESTERDAY + 2000, "\"text\": \"Doch seriös\", \"score\": 5, \"typeId\": 2"))));
+
+		assertEquals(0, votes("+493012345681"));
+		assertEquals(0, ratingCount("+493012345681", "ADVERTISING"));
+		assertEquals(List.of(), comments("+493012345681"), "A trustworthy report is not stored.");
+		assertNull(ledgerRow());
+	}
+
+	@Test
+	void testImportDeletedAndReAddedSameWindow() throws Exception {
+		importFeed(feed(report(YESTERDAY + 1000, "\"score\": 1, \"typeId\": 9")));
+
+		String sameDay = feed(
+			report(YESTERDAY + 2000, "\"deleted\": true"),
+			report(YESTERDAY + 3000, "\"score\": 1, \"typeId\": 10"));
+		assertEquals(1, importFeed(sameDay));
+		assertEquals(1, votes("+493012345681"));
+		assertEquals(0, ratingCount("+493012345681", "ADVERTISING"));
+		assertEquals(1, ratingCount("+493012345681", "PING"));
+		assertEquals(YESTERDAY + 3000, ledgerRow().created());
+
+		// Repeated window: nothing changes.
+		assertEquals(0, importFeed(sameDay));
+		assertEquals(1, votes("+493012345681"));
+		assertEquals(1, ratingCount("+493012345681", "PING"));
+		assertEquals(YESTERDAY + 3000, ledgerRow().created());
+	}
+
+	@Test
+	void testImportOlderVersionsSkipped() throws Exception {
+		importFeed(feed(report(YESTERDAY + 3000, "\"score\": 1, \"typeId\": 9")));
+
+		assertEquals(0, importFeed(feed(report(YESTERDAY + 3000, "\"score\": 1, \"typeId\": 3"))), "Same version.");
+		assertEquals(0, importFeed(feed(report(YESTERDAY + 2000, "\"score\": 1, \"typeId\": 3"))), "Older version.");
+		assertEquals(0, importFeed(feed(report(YESTERDAY + 2000, "\"deleted\": true"))), "Older deletion.");
+
+		assertEquals(1, votes("+493012345681"));
+		assertEquals(1, ratingCount("+493012345681", "ADVERTISING"));
+		assertEquals(0, ratingCount("+493012345681", "GAMBLE"));
+		assertEquals(YESTERDAY + 3000, ledgerRow().created());
+	}
+
+	/**
+	 * A feed in the format before #863 (no <code>deleted</code> field) is read as active reports.
+	 */
+	@Test
+	void testParseWithoutDeletedField() throws Exception {
+		List<PartnerReport> reports = PartnerReport.parseFeed(new StringReader(FIXTURE)).reports();
+		assertEquals(7, reports.size());
+		assertTrue(reports.stream().noneMatch(PartnerReport::deleted));
+
+		assertFalse(PartnerReport.parseFeed(new StringReader(feed(report(1, "\"deleted\": false")))).reports().get(0).deleted());
+		assertFalse(PartnerReport.parseFeed(new StringReader(feed(report(1, "\"deleted\": null")))).reports().get(0).deleted());
+		assertTrue(PartnerReport.parseFeed(new StringReader(feed(report(1, "\"deleted\": true")))).reports().get(0).deleted());
+	}
+
+	/**
+	 * Runs the real {@code db-migration-55.sql}: the exact blocks of the feed window of existing
+	 * accounts, as not delivered.
+	 */
+	@Test
+	void testMigration55() throws Exception {
+		_db.createUser("alice", "Alice", "de", "+49");
+		long alice = userId("alice");
+		long now = System.currentTimeMillis();
+
+		try (Connection connection = _dataSource.getConnection(); Statement statement = connection.createStatement()) {
+			statement.execute("DROP TABLE FEED_REPORTS");
+			statement.execute("insert into PERSONALIZATION (USERID, PHONE, BLOCKED, WILDCARD, CREATED) values "
+				+ "(" + alice + ", '0301234567', true, false, " + (now - DAY) + "), "
+				+ "(" + alice + ", '0301234568', true, false, " + (now - 20 * DAY) + "), "
+				+ "(" + alice + ", '0301234569', false, false, " + (now - DAY) + "), "
+				+ "(" + alice + ", '030999', true, true, " + (now - DAY) + "), "
+				+ "(999999, '0301234567', true, false, " + (now - DAY) + ")");
+		}
+
+		try (Connection connection = _dataSource.getConnection();
+				java.io.InputStream in = SpamReports.class.getResourceAsStream("db-migration-55.sql")) {
+			assertNotNull(in, "db-migration-55.sql must be on the classpath");
+			org.apache.ibatis.jdbc.ScriptRunner sr = new org.apache.ibatis.jdbc.ScriptRunner(connection);
+			sr.setAutoCommit(true);
+			sr.setStopOnError(true);
+			sr.setLogWriter(null);
+			sr.runScript(new java.io.InputStreamReader(in, StandardCharsets.UTF_8));
+		}
+
+		assertEquals(List.of("alice|+49301234567|" + (now - DAY) + "|report|undelivered"), feedRows());
+	}
+
 	// ---- helpers ----
+
+	private long userId(String login) {
+		try (SqlSession session = _db.openSession()) {
+			return session.getMapper(Users.class).getUserId(login);
+		}
+	}
+
+	private static String phoneId(String phone) {
+		return NumberAnalyzer.getPhoneId(number(phone));
+	}
+
+	/**
+	 * Removes a personal entry like the settings page and <code>DELETE /api/blacklist</code>.
+	 */
+	private void removeEntry(String login, String phone, long now) {
+		String id = phoneId(phone);
+		try (SqlSession session = _db.openSession()) {
+			assertTrue(_db.removePersonalEntry(session.getMapper(BlockList.class), session.getMapper(SpamReports.class),
+				userId(login), id, id, "+49", now));
+			session.commit();
+		}
+	}
+
+	/**
+	 * Requests the full feed window with deletions and marks the delivered reports, like
+	 * {@link PartnerReportsServlet} after a successful response.
+	 */
+	private List<PartnerReport> deliver() {
+		PartnerExport.Export export = exportFeed(0L, NOW, true);
+		try (SqlSession session = _db.openSession()) {
+			export.markDelivered(session.getMapper(FeedReports.class));
+			session.commit();
+		}
+		return export.reports();
+	}
+
+	/**
+	 * The rows of the export ledger as <code>login|phone|changed|report-or-deleted|delivered</code>.
+	 */
+	private List<String> feedRows() throws Exception {
+		List<String> result = new ArrayList<>();
+		try (SqlSession session = _db.openSession();
+				Statement statement = session.getConnection().createStatement();
+				ResultSet rows = statement.executeQuery("""
+					select u.LOGIN, f.PHONE, f.CHANGED, f.DELETED, f.DELIVERED
+					from FEED_REPORTS f left outer join USERS u on u.ID = f.USERID
+					order by f.USERID, f.PHONE
+					""")) {
+			while (rows.next()) {
+				result.add(rows.getString(1) + "|" + NumberAnalyzer.toInternationalFormat(rows.getString(2)) + "|"
+					+ rows.getLong(3) + "|" + (rows.getBoolean(4) ? "deleted" : "report") + "|"
+					+ (rows.getBoolean(5) ? "delivered" : "undelivered"));
+			}
+		}
+		return result;
+	}
+
+	private ExternalReports.LedgerRow ledgerRow() {
+		try (SqlSession session = _db.openSession()) {
+			return session.getMapper(ExternalReports.class).getReport(NizeImportService.SOURCE, REPORT_ID);
+		}
+	}
+
+	private double numberValue(String phone, String column) throws Exception {
+		try (SqlSession session = _db.openSession();
+				PreparedStatement statement = session.getConnection().prepareStatement("select " + column + " from NUMBERS where PHONE = ?")) {
+			statement.setString(1, phoneId(phone));
+			try (ResultSet result = statement.executeQuery()) {
+				return result.next() ? result.getDouble(1) : 0.0;
+			}
+		}
+	}
 
 	private static NizeImportService service() {
 		return new NizeImportService(null, null, IndexUpdateService.NONE);
@@ -638,8 +1171,13 @@ class TestPartnerExchange {
 
 
 	private List<PartnerReport> export(Long from, Long to) {
+		return exportFeed(from, to, false).reports();
+	}
+
+	private PartnerExport.Export exportFeed(Long from, Long to, boolean includeDeleted) {
 		try (SqlSession session = _db.openSession()) {
-			return PartnerExport.export(session.getMapper(ExternalReports.class), SECRET, PartnerExport.window(from, to, NOW));
+			return PartnerExport.export(session.getMapper(FeedReports.class), SECRET, PartnerExport.window(from, to, NOW),
+				includeDeleted);
 		}
 	}
 

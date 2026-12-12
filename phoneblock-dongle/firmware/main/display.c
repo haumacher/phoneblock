@@ -903,7 +903,21 @@ static void end_call(bool timeout)
     if (timeout && esp_timer_get_time() - s_call_started_us < CALL_TIMEOUT_US - 1000) {
         was_active = false;
     }
-    if (was_active) s_call_active = false;
+    if (was_active) {
+        s_call_active = false;
+        // List changes during the call were not shown (display_calls_changed()
+        // leaves the live caller alone): a re-rated caller is redrawn from the
+        // list now, a deleted or cleared one leaves the screen.
+        if (s_page != DM_PAGE_NONE) {
+            int index = dm_page_resolve(s_page, s_mem->call.seq,
+                                        s_mem->recent, s_mem->recent_n);
+            if (index != DM_PAGE_NONE
+                && s_mem->recent[index].seq != s_mem->call.seq) {
+                index = DM_PAGE_NONE;
+            }
+            show_page(index);
+        }
+    }
     xSemaphoreGive(s_state);
     if (!was_active) return;
     if (!timeout) esp_timer_stop(s_call_timer);
@@ -949,8 +963,8 @@ void display_calls_changed(void)
     }
     s_mem->recent_n = n;
     // A cleared list takes a held or paged caller off the screen as well.
-    if (stage && n == 0 && !s_call_active && s_page != DM_PAGE_NONE) {
-        show_page(DM_PAGE_NONE);
+    if (stage && !s_call_active && s_page != DM_PAGE_NONE) {
+        show_page(dm_page_resolve(s_page, s_mem->call.seq, s_mem->recent, n));
     }
     xSemaphoreGive(s_state);
     free(stage);

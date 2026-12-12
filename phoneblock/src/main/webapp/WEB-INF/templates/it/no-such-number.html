@@ -11,7 +11,7 @@
 
 	<th:block th:switch="${rejection == null ? '' : rejection.reason.name()}">
 	<p data-tx="t0012:5d700b22" th:case="'TOO_SHORT'">Il numero è troppo corto per essere un numero di telefono completo. Inserisci il numero con il prefisso!</p>
-	<p data-tx="t0013:726b7d22" th:case="'MISSING_TRUNK_PREFIX'">Nella tua zona con prefisso <span th:text="${rejection.countryCode}">+49</span>, i numeri in formato nazionale iniziano con <code th:text="${rejection.trunkPrefix}">0</code>. Inserisci il numero con il prefisso oppure in formato internazionale con <code>+</code>!</p>
+	<p data-tx="t0013:954a769a" th:case="'MISSING_TRUNK_PREFIX'">Con il prefisso nazionale <span th:text="${rejection.countryCode}">+49</span>, i numeri nel formato nazionale iniziano con <code th:text="${rejection.trunkPrefix}">0</code>. Inserisci il numero con il prefisso o nel formato internazionale con <code> il segno +</code>!</p>
 	<p data-tx="t0014:677a6be1" th:case="'UNKNOWN_COUNTRY_CODE'">Il numero <code th:text="${rejection.plus}">+21712345678</code> non inizia con un prefisso internazionale valido: a nessun Paese è stato assegnato un prefisso che inizi con questo numero. Se hai ricevuto una chiamata da questo numero, è probabile che l'indicazione del numero chiamante sia stata falsificata.</p>
 	<p data-tx="t0015:d45a2691" th:case="'TRUNK_PREFIX_AFTER_COUNTRY_CODE'">Secondo le convenzioni internazionali, il prefisso internazionale <span th:text="${rejection.countryCode}">+49</span> non è seguito da <code th:text="${rejection.trunkPrefix}">0</code>. Ti preghiamo di omettere lo <code th:text="${rejection.trunkPrefix}">0</code> dopo il prefisso internazionale!</p>
 	<p data-tx="t0016:2b386c4c" th:case="'TOO_SHORT_FOR_PREFIX'">I numeri con il prefisso <code th:text="${rejection.prefix}">032</code> hanno, dopo il prefisso internazionale <span th:text="${rejection.countryCode}">+49</span>, almeno <span th:text="${rejection.minDigits}">11</span> cifre, mentre il numero che stai cercando ne ha solo <span th:text="${rejection.digits}">10</span>. Se hai ricevuto una chiamata da questo numero, è probabile che l'identificativo del chiamante sia stato falsificato.</p>
@@ -28,14 +28,14 @@
 			<strong data-tx="t0010:11db8a31">Notazione internazionale con <span th:text="${internationalPrefix}">00</span>:</strong>
 			<code><span th:text="${internationalPrefix}">00</span>49 30 12345678</code>
 		</li>
-		<li data-tx="t0011:ddfb97e5"><strong>Sillabazione nazionale:</strong> <code><span th:text="${trunkPrefix}">0</span>30 12345678</code> (in base al vostro attuale prefisso)</li>
+		<li data-tx="t0011:65476771"><strong>Formato nazionale:</strong> <code th:text="${nationalExample}">030 12345678</code> (in base al prefisso nazionale attualmente in uso)</li>
 	</ul>
 
 	<div class="notification is-info">
 		<p>
-			<strong data-tx="t0008:3be3cc00">Il vostro attuale prefisso telefonico:</strong> <span th:text="${currentDialPrefix}">+49</span>
+			<strong data-tx="t0008:e8b6d6a1">Il tuo prefisso del Paese attuale:</strong> <span th:text="${currentDialPrefix}">+49</span>
 		</p>
-		<p data-tx="t0009:369b0717">💡 Se si è <a th:href="@{/login}">logati</a>, è possibile configurare in modo permanente il proprio prefisso telefonico nelle <a th:href="@{/settings}">impostazioni</a>. In questo modo si garantisce la corretta interpretazione dei numeri telefonici nazionali.</p>
+		<p data-tx="t0009:1d1de08f">💡 Una volta <a th:href="@{/login}">effettuato l'accesso</a>, puoi impostare in modo permanente il prefisso del tuo Paese nelle <a th:href="@{/settings}">impostazioni</a>. In questo modo, i numeri di telefono nazionali verranno interpretati correttamente.</p>
 	</div>
 </div>
 </section>

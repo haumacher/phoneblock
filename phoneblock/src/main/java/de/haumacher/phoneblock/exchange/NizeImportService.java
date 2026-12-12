@@ -49,12 +49,22 @@ import jakarta.servlet.ServletContextListener;
  *
  * <p>
  * Only reports classified as spam (see {@link #classify(Integer, Integer)}) are counted. A counted
- * report is recorded in the ledger {@code EXTERNAL_REPORTS} (deduplicated by its id) and counts as
+ * report is recorded in the ledger {@code EXTERNAL_REPORTS} (by its id) and counts as
  * one vote at its creation time through {@link DB#addRating(SpamReports, PhoneNumer, String, UserComment, boolean)},
  * which also creates a {@code COMMENTS} row (with {@code SERVICE = 'nize'} and no user), if the
- * report has a text. The import never writes {@code PERSONALIZATION}, so imported reports can
- * never appear in the own partner feed ({@link PartnerReportsServlet}). Reports that are not
- * counted are not stored at all.
+ * report has a text. The import never writes {@code PERSONALIZATION} nor a comment with a user,
+ * so imported reports can never appear in the own partner feed ({@link PartnerReportsServlet}).
+ * Reports that are not counted are not stored at all.
+ * </p>
+ *
+ * <p>
+ * The feed is requested with deletions (#863). The partner's <code>id</code> identifies the pair
+ * (reporter, phone): a known <code>id</code> with a newer <code>created</code> is an edit, the
+ * counted version is taken back ({@link DB#revertExternalReport}) and the new one is processed like
+ * a first report (if it is no longer spam, it just stays removed). A deletion takes the counted
+ * report back and removes its ledger row; an unknown <code>id</code> is ignored. A known
+ * <code>id</code> with the same or an older <code>created</code> is skipped, so repeated windows
+ * stay harmless.
  * </p>
  *
  * <p>Configuration via JNDI or system properties:</p>
@@ -217,7 +227,7 @@ public class NizeImportService implements ServletContextListener {
 				}
 
 				List<PhoneNumer> becameSpam = new ArrayList<>();
-				int counted = importReports(db, session, feed.reports(), becameSpam);
+				int counted = importReports(db, session, feed.reports(), becameSpam, now);
 				total += counted;
 
 				String position = day.plusDays(1).toString();
@@ -246,18 +256,25 @@ public class NizeImportService implements ServletContextListener {
 	 * @return The number of reports counted.
 	 */
 	int importReports(DB db, SqlSession session, List<PartnerReport> reports, List<PhoneNumer> becameSpam) {
+		return importReports(db, session, reports, becameSpam, System.currentTimeMillis());
+	}
+
+	/**
+	 * Counts the given partner reports, without commit.
+	 *
+	 * @param becameSpam Output: the numbers that crossed the spam threshold.
+	 * @param now The current time, the time reports are taken back at.
+	 * @return The number of reports counted.
+	 */
+	int importReports(DB db, SqlSession session, List<PartnerReport> reports, List<PhoneNumer> becameSpam, long now) {
 		SpamReports spamReports = session.getMapper(SpamReports.class);
 		ExternalReports ledger = session.getMapper(ExternalReports.class);
 
 		int counted = 0;
+		int withdrawn = 0;
 		for (PartnerReport report : reports) {
-			Rating rating = classify(report.score(), report.typeId());
-			if (rating == null) {
-				continue;
-			}
-
 			String id = report.id();
-			if (id == null || id.isBlank() || report.created() == null || report.phone() == null) {
+			if (id == null || id.isBlank() || report.created() == null) {
 				LOG.debug("Skipping incomplete Nize report: {}", report);
 				continue;
 			}
@@ -266,7 +283,34 @@ public class NizeImportService implements ServletContextListener {
 				LOG.debug("Skipping Nize report with overlong id: {}", id);
 				continue;
 			}
+			long created = report.created().longValue();
 
+			ExternalReports.LedgerRow known = ledger.getReport(SOURCE, id);
+			if (known != null) {
+				if (created <= known.created()) {
+					// Already processed (repeated window), or older than the counted version.
+					continue;
+				}
+
+				// Deletion or edit: take back the counted version.
+				db.revertExternalReport(spamReports, SOURCE, id, known.phone(), known.rating(), known.created(), now);
+				ledger.removeReport(SOURCE, id);
+				withdrawn++;
+			}
+			if (report.deleted()) {
+				// An unknown id was never counted, nothing to take back.
+				continue;
+			}
+
+			Rating rating = classify(report.score(), report.typeId());
+			if (rating == null) {
+				continue;
+			}
+
+			if (report.phone() == null) {
+				LOG.debug("Skipping incomplete Nize report: {}", report);
+				continue;
+			}
 			PhoneNumer number = parseInternational(report.phone());
 			if (number == null) {
 				LOG.debug("Skipping Nize report with unparseable phone number: {}", report.phone());
@@ -279,11 +323,6 @@ public class NizeImportService implements ServletContextListener {
 				continue;
 			}
 
-			if (ledger.hasReport(SOURCE, id)) {
-				continue;
-			}
-
-			long created = report.created().longValue();
 			String sender = report.senderId();
 			if (sender != null && sender.length() > MAX_ID_LENGTH) {
 				sender = sender.substring(0, MAX_ID_LENGTH);
@@ -304,6 +343,9 @@ public class NizeImportService implements ServletContextListener {
 				becameSpam.add(number);
 			}
 			counted++;
+		}
+		if (withdrawn > 0) {
+			LOG.info("Nize import: {} counted reports taken back (edited or deleted).", withdrawn);
 		}
 		return counted;
 	}

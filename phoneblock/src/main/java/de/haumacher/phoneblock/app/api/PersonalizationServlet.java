@@ -222,10 +222,11 @@ public class PersonalizationServlet extends HttpServlet {
 				}
 				boolean blocked = req.getServletPath().equals(BLACKLIST_PATH);
 				BlockList blockList = session.getMapper(BlockList.class);
-				blockList.removePersonalization(userId, prefix);
+				long now = System.currentTimeMillis();
+				blockList.removePersonalization(userId, prefix, now);
 				// Covered concrete blocks are kept (they carry the user's per-user evidence) and only
 				// hidden from display/export by the wildcard-cover filter — not deleted.
-				blockList.addWildcard(userId, prefix, blocked, System.currentTimeMillis());
+				blockList.addWildcard(userId, prefix, blocked, now);
 				session.commit();
 				resp.setStatus(HttpServletResponse.SC_NO_CONTENT);
 				return;
@@ -248,7 +249,7 @@ public class PersonalizationServlet extends HttpServlet {
 			}
 
 			SpamReports spamReports = session.getMapper(SpamReports.class);
-			int updated = spamReports.updateUserComment(userId, phone, comment);
+			int updated = spamReports.updateUserComment(userId, phone, comment, System.currentTimeMillis());
 
 			// If no existing comment was updated, create a new one
 			if (updated == 0) {

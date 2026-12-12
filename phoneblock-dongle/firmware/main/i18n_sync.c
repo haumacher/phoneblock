@@ -27,6 +27,7 @@
 #include "config.h"
 #include "dialog_manifest.h"
 #include "dialog_store.h"
+#include "heap_guard.h"
 #include "http_util.h"
 #include "platform.h"
 #ifndef CONFIG_PHONEBLOCK_OTA_BASE_URL
@@ -181,6 +182,7 @@ static bool http_get_buf(const char *url, char *body, size_t cap,
     pb_http_stream_t *stream = NULL;
     int64_t content_len = 0;
     int status = 0;
+    heap_guard_note("i18n:fetch");
     int rc = pb_http_stream_open(url, headers, 1, 15000, &stream, &status,
                                  &content_len);
     if (rc != PB_HTTP_OK) {
@@ -258,6 +260,7 @@ static storage_dl_t download_to_tmp(void *ctx, char *err, size_t err_cap)
         { "User-Agent", http_util_user_agent() },
     };
     int status = 0;
+    heap_guard_note("i18n:asset");
     int rc = pb_http_stream_open(a->url, headers, 1, 30000, &stream, &status,
                                  &content_length);
     if (rc != PB_HTTP_OK) {

@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "net_exposure.h"
 #include "web_http.h"
 
 // Decides whether a request originates from the local network, honouring
@@ -19,6 +20,10 @@
 // header is consulted ONLY when the immediate peer is local, so a remote
 // client can never spoof its way to a "local" verdict.
 bool web_client_is_local(web_http_request_t *req);
+// The same decision with the reason of a refusal: LOCAL exactly when
+// web_client_is_local() is true, OUTSIDE when the client is known to come
+// from the internet, UNKNOWN for every other refusal (see net_exposure.h).
+netloc_client_t web_client_locality(web_http_request_t *req);
 bool web_local_ipv4_string(char *out, size_t capacity);
 
 // Locality of a host for an outbound request (the call webhook, which may

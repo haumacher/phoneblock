@@ -85,7 +85,10 @@ static void verdict_label(const stats_call_t *c, char *out, size_t cap)
                     "scope", scope, (const char *)NULL);
         break;
     case PB_ASSESS_SPAM_LIST:
-        mail_render(out, cap, mail_i18n_str("verdict.spam_blocklist"),
+        // The subscribed address book (#765) is the user's own list.
+        mail_render(out, cap, mail_i18n_str(c->source == BL_SRC_CARDDAV
+                                            ? "verdict.spam_own_list"
+                                            : "verdict.spam_blocklist"),
                     "scope", scope, (const char *)NULL);
         break;
     case PB_ASSESS_NAME_PATTERN:

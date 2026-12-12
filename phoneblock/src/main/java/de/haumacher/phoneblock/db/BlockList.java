@@ -19,7 +19,7 @@ import org.apache.ibatis.annotations.Update;
  * users.
  * </p>
  */
-public interface BlockList {
+public interface BlockList extends FeedReports {
 	
 	/**
 	 * All numbers that the user with the given user ID has explicitly blocked.
@@ -101,8 +101,24 @@ public interface BlockList {
 	 * purpose: H2 caches the result of an uncorrelated {@code NOT EXISTS} within a transaction and
 	 * would then miss a row inserted earlier in the same transaction.</p>
 	 *
+	 * <p>An added entry is recorded as report in the partner export ledger (see {@link FeedReports},
+	 * #863) with {@code created} as change time.</p>
+	 *
 	 * @return The number of inserted rows: {@code 1} if the entry was added, {@code 0} if an entry
 	 *         for the number already exists.
+	 */
+	default int addPersonalization(long userId, String phone, byte[] sha1, long created) {
+		int inserted = insertBlockedEntry(userId, phone, sha1, created);
+		if (inserted > 0) {
+			feedReport(userId, phone, created);
+		}
+		return inserted;
+	}
+
+	/**
+	 * The plain insert of {@link #addPersonalization(long, String, byte[], long)}.
+	 *
+	 * <p>Never call directly: it bypasses the partner export ledger.</p>
 	 */
 	@Insert("""
 			insert into PERSONALIZATION (USERID, PHONE, SHA1, BLOCKED, CREATED, LAST_ACTIVITY)
@@ -112,7 +128,7 @@ public interface BlockList {
 				select 1 from PERSONALIZATION e where e.USERID = v.USERID and e.PHONE = v.PHONE
 			)
 			""")
-	int addPersonalization(long userId, String phone, byte[] sha1, long created);
+	int insertBlockedEntry(long userId, String phone, byte[] sha1, long created);
 
 	/**
 	 * Records new spam/legit activity (a topped-up call or re-rating) for an existing
@@ -136,13 +152,33 @@ public interface BlockList {
 	DBPersonalization getPersonalizationActivity(long userId, String phone);
 	
 	/**
-	 * Removes a blocklist entry for the user with the given user ID.
+	 * Removes a personal entry (block, allow, or wildcard stored under the given key) for the user
+	 * with the given user ID.
+	 *
+	 * <p>A removed block is withdrawn from the partner export ledger (see {@link FeedReports}, #863):
+	 * a delivered report becomes a deletion at {@code now}, an undelivered one is dropped. Allow-list
+	 * entries and wildcards have no ledger row.</p>
+	 *
+	 * @return Whether an entry was removed.
+	 */
+	default boolean removePersonalization(long userId, String phone, long now) {
+		boolean removed = deleteEntry(userId, phone);
+		if (removed) {
+			feedWithdraw(userId, phone, now);
+		}
+		return removed;
+	}
+
+	/**
+	 * The plain delete of {@link #removePersonalization(long, String, long)}.
+	 *
+	 * <p>Never call directly: it bypasses the partner export ledger.</p>
 	 */
 	@Delete("""
 			delete from PERSONALIZATION 
 			where USERID=#{userId} and PHONE=#{phone}
 			""")
-	boolean removePersonalization(long userId, String phone);
+	boolean deleteEntry(long userId, String phone);
 	
 	/**
 	 * Retrieves the personalization state of a phone number. 

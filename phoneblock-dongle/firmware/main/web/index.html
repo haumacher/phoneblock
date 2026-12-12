@@ -1653,6 +1653,28 @@ function renderStatus(){
     +   esc(t('status.localcache.run_now')) + '</button>'
     + '  <span id="blMsg" class="muted after"></span>'
     + '</p></details>'
+    + '<details id="carddavSection" class="adminsec" style="display:none">'
+    + '<summary>' + esc(t('status.carddav.title')) + '</summary>'
+    + '<p class="muted">' + esc(t('status.carddav.intro')) + '</p>'
+    + '<div class="form stack">'
+    + '  <label>' + esc(t('status.carddav.url'))
+    +     '<input id="cdUrl" type="url" autocomplete="off" spellcheck="false"></label>'
+    + '  <label>' + esc(t('status.carddav.user'))
+    +     '<input id="cdUser" type="text" autocomplete="off" spellcheck="false"></label>'
+    + '  <label>' + esc(t('status.carddav.pass'))
+    +     '<input id="cdPass" type="password" autocomplete="new-password">'
+    +     '<span id="cdPassKeep" class="hint"></span></label>'
+    + '</div>'
+    + '<p class="help">' + esc(t('status.carddav.url.help')) + '</p>'
+    + '<p id="cdStatus" class="muted status-line"></p>'
+    + '<p id="cdNote" class="muted"></p>'
+    + '<p class="actions">'
+    + '  <button id="cdSave" class="btn-primary btn-sm">'
+    +   esc(t('status.carddav.save')) + '</button>'
+    + '  <button id="cdRun" class="btn-ghost btn-sm">'
+    +   esc(t('status.carddav.run_now')) + '</button>'
+    + '  <span id="cdMsg" class="muted after"></span>'
+    + '</p></details>'
     + '<details id="nameFilterSection" class="adminsec" style="display:none">'
     + '<summary>' + esc(t('status.names.title')) + '</summary>'
     + '<p class="muted">' + esc(t('status.names.intro')) + '</p>'
@@ -1935,6 +1957,7 @@ function renderStatus(){
     +   'Panic auslösen (Dev)</button></p>';
   // Freshly (re)built DOM — let the next poll prefill the mail form once.
   mailPrefilled = false;
+  carddavPrefilled = false;
   dialogPrefilled = false;
   wifiPowerPrefilled = false;
   dlgReset();   // the speaker list and the editor are new elements, unwired
@@ -1983,6 +2006,7 @@ let tokenLink = false;
 // does not overwrite what the user is typing.
 let mailPrefilled = false;
 let namesPrefilled = false;
+let carddavPrefilled = false;
 let webhookPrefilled = false;
 let webhookSaved = [];   // the saved webhook URLs, for the test button
 let wifiPowerPrefilled = false;
@@ -1999,7 +2023,7 @@ let dialogPrefilled = false;
 // useful before SIP and the token are configured.
 const DASHBOARD_SECTIONS = ['heroSlot', 'statusSection', 'callsSection',
   'regionSection', 'callsCfgSection', 'thresholdsSection', 'errorsSection', 'resetSection',
-  'annSection', 'anonSection', 'localCacheSection', 'nameFilterSection', 'syncSection',
+  'annSection', 'anonSection', 'localCacheSection', 'carddavSection', 'nameFilterSection', 'syncSection',
   'pbSection',
   'fwSection', 'mailSection', 'webhookSection', 'authSection'];
 
@@ -2318,6 +2342,7 @@ async function refreshAll(){
   const syncSec       = $('syncSection');
   const pbSec         = $('pbSection');
   const localCacheSec = $('localCacheSection');
+  const carddavSec    = $('carddavSection');
   const nameFilterSec = $('nameFilterSection');
   const fwSec         = $('fwSection');
   const mailSec       = $('mailSection');
@@ -2342,6 +2367,7 @@ async function refreshAll(){
     syncSec.style.display = 'none';
     pbSec.style.display = 'none';
     localCacheSec.style.display = 'none';
+    carddavSec.style.display = 'none';
     nameFilterSec.style.display = 'none';
     resetSec.style.display = 'none';
     fwSec.style.display = 'none';
@@ -2361,6 +2387,7 @@ async function refreshAll(){
   syncSec.style.display = '';
   pbSec.style.display = '';
   localCacheSec.style.display = '';
+  carddavSec.style.display = '';
   nameFilterSec.style.display = '';
   resetSec.style.display = '';
   fwSec.style.display = '';
@@ -2464,6 +2491,117 @@ async function refreshAll(){
       }
       refreshAll();
     };
+  }
+
+  // Subscribed CardDAV address book (#765): URL, user and a write-only
+  // password (like the SMTP one, #792), the state of the last fetch, and
+  // "fetch now" (the blocklist download, which fetches the address book
+  // first). Prefilled once, so a poll cannot overwrite what is being typed.
+  const cd = s.carddav;
+  if (!cd){
+    carddavSec.style.display = 'none';
+  } else {
+    if (!carddavPrefilled){
+      $('cdUrl').value  = cd.url  || '';
+      $('cdUser').value = cd.user || '';
+      carddavPrefilled = true;
+    }
+    $('cdPassKeep').textContent = cd.pass_set ? t('status.mail.pass.keep') : '';
+    const cdStatus = $('cdStatus');
+    // When the list on flash was fetched: from its own time stamp (kept
+    // across reboots), else from this boot's last successful run.
+    const nowEpoch = (s.time || {}).epoch_s || 0;
+    const fetchedWhen = cd.fetched_epoch_s && nowEpoch >= cd.fetched_epoch_s
+      ? fmtClock(nowEpoch - cd.fetched_epoch_s)
+      : (cd.last_ok && cd.last_ago_s >= 0 ? fmtClock(cd.last_ago_s) : '–');
+    const cdErr = () => {
+      if (cd.last_http === 401 || cd.last_http === 403)
+        return t('status.carddav.err.auth', {code: cd.last_http});
+      if (cd.last_http === 404) return t('status.carddav.err.notfound');
+      return cd.last_error || '–';
+    };
+    if (!cd.url){
+      cdStatus.textContent = t('status.carddav.off');
+      cdStatus.style.color = 'var(--muted)';
+    } else if (cd.running){
+      cdStatus.textContent = t('status.carddav.running');
+      cdStatus.style.color = 'var(--warn)';
+    } else if (cd.ever_ran && !cd.last_ok){
+      cdStatus.textContent = t('status.carddav.last_fail',
+        {when: cd.last_ago_s >= 0 ? fmtClock(cd.last_ago_s) : '–', err: cdErr()});
+      cdStatus.style.color = 'var(--err)';
+    } else if (cd.have_list){
+      cdStatus.textContent = t('status.carddav.have',
+        {count: cd.count || 0, when: fetchedWhen});
+      cdStatus.style.color = cd.truncated ? 'var(--warn)' : 'var(--ok)';
+    } else {
+      cdStatus.textContent = t('status.carddav.never');
+      cdStatus.style.color = 'var(--muted)';
+    }
+    const notes = [];
+    if (cd.url && cd.have_list && cd.ever_ran && !cd.last_ok && !cd.running)
+      notes.push(t('status.carddav.kept'));
+    if (cd.url && cd.have_list && cd.truncated)
+      notes.push(t('status.carddav.truncated', {seen: cd.seen, limit: cd.limit}));
+    if (cd.url && cd.have_list && cd.skipped)
+      notes.push(t('status.carddav.skipped', {n: cd.skipped}));
+    $('cdNote').textContent = notes.join(' ');
+    const cdRun = $('cdRun'), cdSave = $('cdSave');
+    cdRun.disabled = !cd.url || !!cd.running;
+    if (!cdSave.onclick){
+      const cdMsg = (text, color) => {
+        const m = $('cdMsg');
+        m.textContent = text;
+        m.style.color = color;
+      };
+      cdSave.onclick = async () => {
+        const url = $('cdUrl').value.trim();
+        if (url && !/^https?:\/\/[^\s\/:]/i.test(url)){
+          $('cdUrl').focus();
+          cdMsg(t('status.carddav.err.url'), 'var(--err)');
+          return;
+        }
+        const body = new URLSearchParams();
+        body.append('carddav_url', url);
+        body.append('carddav_user', $('cdUser').value.trim());
+        // Only a typed password is sent; an absent field keeps the stored one.
+        const pw = $('cdPass').value;
+        if (pw) body.append('carddav_pass', pw);
+        cdSave.disabled = true;
+        cdMsg('', '');
+        try {
+          const r = await fetch('api/config', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body: body.toString(),
+          });
+          const d = await r.json().catch(() => ({}));
+          if (r.ok){
+            $('cdPass').value = '';
+            cdMsg(t('status.carddav.saved'), 'var(--ok)');
+          } else {
+            cdMsg(t('status.carddav.save_fail', {msg: d.message || r.status}), 'var(--err)');
+          }
+        } catch (_){
+          cdMsg('Network error', 'var(--err)');
+        }
+        cdSave.disabled = false;
+        refreshAll();
+      };
+      cdRun.onclick = async () => {
+        cdRun.disabled = true;
+        cdMsg('', '');
+        try {
+          const r = await fetch('api/blocklist-sync/run', {method: 'POST'});
+          const d = await r.json().catch(() => ({}));
+          cdMsg(d.ok ? t('status.carddav.triggered') : t('status.carddav.busy'),
+                d.ok ? 'var(--ok)' : 'var(--warn)');
+        } catch (_){
+          cdMsg('Network error', 'var(--err)');
+        }
+        refreshAll();
+      };
+    }
   }
 
   // Caller-name filter: one text field holding the '|'-separated patterns
@@ -3275,7 +3413,10 @@ async function refreshAll(){
                                : 'status.calls.verdict.scope.number');
     switch (c.assessment) {
       case 'blacklist': return t('status.calls.verdict.blacklist', {scope});
-      case 'spam_list': return t('status.calls.verdict.spam_list', {scope});
+      case 'spam_list':
+        // A hit in the subscribed address book (#765) is the user's own list.
+        return t(c.source === 'carddav' ? 'status.calls.verdict.own_list'
+                                        : 'status.calls.verdict.spam_list', {scope});
       case 'name_pattern': return t('status.calls.verdict.name_pattern');
       case 'test':       return t('status.calls.verdict.test');
       case 'anonymous':  return t('status.calls.verdict.anonymous');

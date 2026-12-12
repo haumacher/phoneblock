@@ -1139,7 +1139,7 @@
 		"/partner/reports": {
 			"get": {
 				"summary": "Partner report exchange feed",
-				"description": "Incremental feed of the spam reports made directly by PhoneBlock users, for the mutual exchange with a partner service. The feed consists of the blocked personal block-list entries of PhoneBlock users (no wildcards), windowed on their creation time. Imported data (meta search, other partner feeds) is never included, so reports supplied by a partner are not echoed back. A report is only delivered if its number has at least 2 community votes (all sources) at the time the feed is requested; otherwise it is not delivered. Legitimate (whitelist) reports are never included. The window is clamped to [today 00:00 UTC - 10 days, today 00:00 UTC]; reports become available the day after they are made. Items are sorted by 'created' in ascending order. Requires an API key with the partner capability, which is granted by the PhoneBlock operator only.",
+				"description": "Incremental feed of the spam reports made directly by PhoneBlock users, for the mutual exchange with a partner service. The feed consists of the blocked personal block-list entries of PhoneBlock users (no wildcards), windowed on the time of their last change. Imported data (meta search, other partner feeds) is never included, so reports supplied by a partner are not echoed back. A report is only delivered if its number has at least 2 community votes (all sources) at the time the feed is requested; otherwise it is not delivered. Legitimate (whitelist) reports are never included. The 'id' identifies the pair (reporter, phone): an edited report (changed category or comment, or blocked again) comes again with the same 'id' and a newer 'created' and replaces the previous one. With includeDeleted=true, the feed also contains deletions of reports that were delivered before (block removed, number moved to the whitelist, or account deleted). The window is clamped to [today 00:00 UTC - 10 days, today 00:00 UTC]; reports become available the day after they are made. Items are sorted by 'created' in ascending order, a deletion before a report with the same time. Requires an API key with the partner capability, which is granted by the PhoneBlock operator only.",
 				"parameters": [
 					{
 						"name": "from",
@@ -1160,6 +1160,16 @@
 							"type": "integer",
 							"format": "int64"
 						}
+					},
+					{
+						"name": "includeDeleted",
+						"in": "query",
+						"description": "Whether to include deletions (entries with 'deleted': true) of reports delivered before. Without it, the feed contains active reports only.",
+						"required": false,
+						"schema": {
+							"type": "boolean",
+							"default": false
+						}
 					}
 				],
 				"responses": {
@@ -1177,7 +1187,7 @@
 												"properties": {
 													"id": {
 														"type": "string",
-														"description": "Stable anonymized report ID (32 hex characters), use for deduplication."
+														"description": "Stable anonymized report ID (32 hex characters) of the pair (reporter, phone). An edit or a deletion carries the same ID and replaces the previous entry."
 													},
 													"phone": {
 														"type": "string",
@@ -1190,7 +1200,7 @@
 													"created": {
 														"type": "integer",
 														"format": "int64",
-														"description": "Report creation time, Unix timestamp in milliseconds (UTC)."
+														"description": "Time of the report's last change (creation, edit, or deletion), Unix timestamp in milliseconds (UTC)."
 													},
 													"text": {
 														"type": "string",
@@ -1203,9 +1213,13 @@
 													"typeId": {
 														"type": "integer",
 														"description": "Report category: 1 unknown, 3 sweepstakes, 5 aggressive advertising, 6 survey, 8 cost trap, 10 ping calls."
+													},
+													"deleted": {
+														"type": "boolean",
+														"description": "Present and true for a deletion (only with includeDeleted=true): the report with this ID was withdrawn. A deletion carries only id, phone, senderId, created and deleted."
 													}
 												},
-												"required": ["id", "phone", "senderId", "created", "score", "typeId"]
+												"required": ["id", "phone", "senderId", "created"]
 											}
 										}
 									}
@@ -1220,6 +1234,13 @@
 											"text": "Calls about a prize draw.",
 											"score": 1,
 											"typeId": 3
+										},
+										{
+											"id": "9b2d4f6a8c0e1b3d5f7a9c1e3b5d7f9a",
+											"phone": "+4930123456780",
+											"senderId": "7c1e2a9b4d3f6e5a8b0c1d2e3f4a5b6c",
+											"created": 1763859600000,
+											"deleted": true
 										}
 									]
 								}

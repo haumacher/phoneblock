@@ -5,6 +5,8 @@
 
 #include <stdint.h>
 
+#include "blocklist_lookup.h"   // blocklist_source_t
+
 typedef enum {
     VERDICT_LEGITIMATE,
     VERDICT_SPAM,
@@ -128,6 +130,10 @@ typedef struct {
     int             direct_votes;   // direct community votes against the number
     int             range_votes;    // raw neighbourhood (range) votes
     bool            wildcard;        // local-cache hit was a range/prefix, not exact
+    // The local list that answered (BL_SRC_NONE for the live API): tells an
+    // address-book hit ("Eigene Blockliste", #765) from a community one,
+    // both PB_ASSESS_SPAM_LIST.
+    blocklist_source_t source;
     char            label[32];
     char            location[80];
 } pb_check_result_t;

@@ -11,7 +11,8 @@
 //    shows (STORAGE_REFORMAT_WARNING).
 //
 //  * The daily cycle the firmware runs (i18n assets after an update,
-//    community + personal blocklist every day, now and then an upload of the
+//    the subscribed address book (#765) and community + personal blocklist
+//    every day, now and then an upload of the
 //    user's own announcement, in dialog mode the clip set at the partition's
 //    tier): the shared budget, the 4 KB write buffer, precedence of the
 //    rarely written files (eviction of the community cache), the user's
@@ -48,6 +49,7 @@
 #include "storage.h"
 #include "storage_budget.h"
 #include "blocklist_sync.h"
+#include "carddav_list.h"   // CARDDAV_LIST_FILE_MAX
 
 #define KB 1024L
 
@@ -95,6 +97,7 @@ typedef struct {
     long list;        // community list the server would send unbounded
     bool upload;      // the user records a new announcement on UPLOAD_DAY
     bool dialog;      // ab_mode=dialog: the German dialog clip set (#429)
+    long carddav;     // subscribed address book's list file (#765), 0 = none
 } device_t;
 
 // The dialog clip set (#429): one file, clip table in its header, at the
@@ -218,8 +221,49 @@ static void new_i18n(const device_t *d, long delta)
     if (d->dialog) new_dialog(delta);
 }
 
+// carddav_sync.c: the address book's list sorted into PBBL through a run
+// file (carddav_list.h) — the runs and the new list both on flash next to the
+// old list, CARDDAV_FETCH_ROOM claimed up front with the precedence of the
+// rarely written files — then the runs removed and the list renamed over the
+// old one.
+static storage_dl_t sim_carddav_attempt(void *ctx, char *err, size_t cap)
+{
+    long size = *(const long *)ctx;
+    storage_make_room(CARDDAV_FETCH_ROOM, NULL);
+    size_t w;
+    // A list that fits the RAM buffer is written without runs.
+    long runs = size > CARDDAV_RUN_RECORDS * 8 ? size - 16 : 0;
+    bool ok = (runs == 0 || sim_write_file("/carddav.bin.runs", (size_t) runs,
+                                           1024, &w))
+           && sim_write_file("/carddav.bin.tmp", (size_t) size, 1024, &w);
+    int e = sim_last_err();
+    sim_unlink("/carddav.bin.runs");
+    if (ok) return STORAGE_DL_OK;
+    snprintf(err, cap, "fwrite short at %zu: littlefs %d", w, e);
+    sim_unlink("/carddav.bin.tmp");
+    return e == LFS_ERR_NOSPC ? STORAGE_DL_FULL : STORAGE_DL_FAILED;
+}
+
+static void new_carddav(long size)
+{
+    sim_unlink("/carddav.bin.tmp");
+    char err[64];
+    if (!storage_download("/carddav.bin.tmp", sim_carddav_attempt, &size, err, sizeof(err))) {
+        s_out.write_failures++;
+        printf("    write failed: /carddav.bin.tmp (%s)\n", err);
+        return;
+    }
+    if (!sim_rename("/carddav.bin.tmp", "/carddav.bin")) {
+        s_out.write_failures++;
+        printf("    rename failed: /carddav.bin.tmp\n");
+    }
+}
+
 static void new_blocklist(const device_t *d)
 {
+    // blocklist_sync_run(): the address book first, so a community list it
+    // evicts is fetched again right after, sized for what is left.
+    if (d->carddav) new_carddav(d->carddav);
     // sync_one(): old file first, then the budget of what is left.
     sim_unlink("/community.bin");
     int64_t budget = storage_community_budget();
@@ -653,15 +697,15 @@ static void test_policy(void)
     printf("daily cycle: %d days without a failed write\n", DAYS);
     static const device_t devices[] = {
         // custom    ann       ui       list        upload dialog
-        {   0,       79 * KB,  29 * KB,   40 * KB,  true,  false }, // default
-        {   0,       79 * KB,  29 * KB, 1000 * KB,  false, false }, // #529
-        {   0,       79 * KB,  29 * KB, 1000 * KB,  true,  false },
-        {   0,       96 * KB,  49 * KB, 1000 * KB,  true,  false }, // largest assets
-        {  60 * KB,  73 * KB,  27 * KB, 1000 * KB,  true,  false },
-        { 120 * KB,  96 * KB,  49 * KB,   40 * KB,  true,  false },
-        { 175 * KB,  79 * KB,  29 * KB,   40 * KB,  false, false }, // #542
-        { 175 * KB,  79 * KB,  29 * KB, 1000 * KB,  true,  false },
-        { 220 * KB,  96 * KB,  49 * KB, 1000 * KB,  true,  false }, // max recording
+        {   0,       79 * KB,  29 * KB,   40 * KB,  true,  false, 0 }, // default
+        {   0,       79 * KB,  29 * KB, 1000 * KB,  false, false, 0 }, // #529
+        {   0,       79 * KB,  29 * KB, 1000 * KB,  true,  false, 0 },
+        {   0,       96 * KB,  49 * KB, 1000 * KB,  true,  false, 0 }, // largest assets
+        {  60 * KB,  73 * KB,  27 * KB, 1000 * KB,  true,  false, 0 },
+        { 120 * KB,  96 * KB,  49 * KB,   40 * KB,  true,  false, 0 },
+        { 175 * KB,  79 * KB,  29 * KB,   40 * KB,  false, false, 0 }, // #542
+        { 175 * KB,  79 * KB,  29 * KB, 1000 * KB,  true,  false, 0 },
+        { 220 * KB,  96 * KB,  49 * KB, 1000 * KB,  true,  false, 0 }, // max recording
     };
     for (size_t i = 0; i < sizeof(devices) / sizeof(devices[0]); i++) {
         const device_t *d = &devices[i];
@@ -680,14 +724,14 @@ static void test_policy(void)
     printf("daily cycle, dialog mode: %d days\n", DAYS);
     static const device_t dialog_rows[] = {
         // custom ann       ui       list        upload dialog
-        {  0,    79 * KB,  29 * KB,   40 * KB,  false, true }, // default list
-        {  0,    79 * KB,  29 * KB,   40 * KB,  true,  true }, // upload refused
-        {  0,    79 * KB,  29 * KB, 1000 * KB,  true,  true }, // #529
-        {  0,    96 * KB,  49 * KB, 1000 * KB,  true,  true }, // largest assets
+        {  0,    79 * KB,  29 * KB,   40 * KB,  false, true, 0 }, // default list
+        {  0,    79 * KB,  29 * KB,   40 * KB,  true,  true, 0 }, // upload refused
+        {  0,    79 * KB,  29 * KB, 1000 * KB,  true,  true, 0 }, // #529
+        {  0,    96 * KB,  49 * KB, 1000 * KB,  true,  true, 0 }, // largest assets
         // Switched from announcement mode with a maximal own recording: the
         // recording goes with the switch.
-        { 220 * KB, 96 * KB, 49 * KB, 1000 * KB, true,  true },
-        { 175 * KB, 79 * KB, 29 * KB,   40 * KB, false, true }, // #542
+        { 220 * KB, 96 * KB, 49 * KB, 1000 * KB, true,  true, 0 },
+        { 175 * KB, 79 * KB, 29 * KB,   40 * KB, false, true, 0 }, // #542
     };
     for (size_t i = 0; i < sizeof(dialog_rows) / sizeof(dialog_rows[0]); i++) {
         const device_t *d = &dialog_rows[i];
@@ -709,11 +753,11 @@ static void test_policy(void)
 
     // Without an own recording the community cache must not be starved: a
     // default list is kept every day, a large one gets a real budget.
-    device_t plain = { 0, 79 * KB, 29 * KB, 40 * KB, false, false };
+    device_t plain = { 0, 79 * KB, 29 * KB, 40 * KB, false, false, 0 };
     outcome_t o = run(&plain);
     CHECK(o.refusals == 0 && o.community_bytes == 40 * KB,
           "default list cached every day (%d days without)", o.refusals);
-    device_t big = { 0, 79 * KB, 29 * KB, 1000 * KB, false, false };
+    device_t big = { 0, 79 * KB, 29 * KB, 1000 * KB, false, false, 0 };
     o = run(&big);
     CHECK(o.refusals == 0 && o.community_bytes >= SIM_BUCKET,
           "large list gets at least the %ld KB bucket (%ld KB)", SIM_BUCKET / KB,
@@ -723,7 +767,7 @@ static void test_policy(void)
 static void test_anonymous_announcement(void)
 {
     printf("custom anonymous announcement and community budget\n");
-    device_t d = { 240 * KB, 96 * KB, 49 * KB, 1000 * KB, false, false };
+    device_t d = { 240 * KB, 96 * KB, 49 * KB, 1000 * KB, false, false, 0 };
     memset(&s_out, 0, sizeof(s_out));
     s_evictions = 0;
     s_dialog_have = -1;
@@ -758,9 +802,9 @@ static void test_recordings(void)
     printf("S3 call recordings (#663): %d days, %d calls a day\n", DAYS, CALLS_PER_DAY);
     static const device_t dialog_rows[] = {
         // custom ann       ui       list        upload dialog
-        {  0,    79 * KB,  29 * KB,   40 * KB,  false, true }, // default list
-        {  0,    79 * KB,  29 * KB, 1000 * KB,  true,  true }, // the 512 KB bucket
-        {  0,    96 * KB,  49 * KB, 1000 * KB,  true,  true }, // largest assets
+        {  0,    79 * KB,  29 * KB,   40 * KB,  false, true, 0 }, // default list
+        {  0,    79 * KB,  29 * KB, 1000 * KB,  true,  true, 0 }, // the 512 KB bucket
+        {  0,    96 * KB,  49 * KB, 1000 * KB,  true,  true, 0 }, // largest assets
     };
     s_rec_on = true;
     for (size_t i = 0; i < sizeof(dialog_rows) / sizeof(dialog_rows[0]); i++) {
@@ -792,8 +836,8 @@ static void test_recordings(void)
     // once 200 newer calls have come in (day 40), not before.
     static const device_t back_rows[] = {
         // custom    ann       ui       list        upload dialog
-        {   0,       96 * KB,  49 * KB, 1000 * KB,  true,  false },
-        { 220 * KB,  96 * KB,  49 * KB, 1000 * KB,  true,  false },
+        {   0,       96 * KB,  49 * KB, 1000 * KB,  true,  false, 0 },
+        { 220 * KB,  96 * KB,  49 * KB, 1000 * KB,  true,  false, 0 },
     };
     s_rec_leftover = true;
     for (size_t i = 0; i < sizeof(back_rows) / sizeof(back_rows[0]); i++) {
@@ -815,13 +859,49 @@ static void test_recordings(void)
 }
 #endif
 
+// The subscribed address book (#765) at its maximum, in every mode: no failed
+// write, its list on flash at the end, and the community cache still gets a
+// list every day — with a full address book in dialog mode on the 640 KB
+// partitions at least the server's smallest bucket.
+static void test_carddav(void)
+{
+    printf("address book list (#765) at %d B, %d B claimed per fetch: %d days\n",
+           CARDDAV_LIST_FILE_MAX, CARDDAV_FETCH_ROOM, DAYS);
+    static const device_t rows[] = {
+        // custom    ann       ui       list        upload dialog carddav
+        {   0,       79 * KB,  29 * KB,   40 * KB,  true,  false, CARDDAV_LIST_FILE_MAX },
+        {   0,       96 * KB,  49 * KB, 1000 * KB,  true,  false, CARDDAV_LIST_FILE_MAX },
+        { 220 * KB,  96 * KB,  49 * KB, 1000 * KB,  true,  false, CARDDAV_LIST_FILE_MAX },
+        {   0,       79 * KB,  29 * KB, 1000 * KB,  false, true,  CARDDAV_LIST_FILE_MAX },
+        {   0,       96 * KB,  49 * KB, 1000 * KB,  true,  true,  CARDDAV_LIST_FILE_MAX },
+        { 175 * KB,  79 * KB,  29 * KB,   40 * KB,  false, true,  2 * KB },
+    };
+    for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        const device_t *d = &rows[i];
+        outcome_t o = run(d);
+        long want = d->list < 64 * KB ? d->list : 64 * KB;
+        CHECK(o.write_failures == 0 && sim_log_count('W') == 0
+              && sim_log_count('E') == 0
+              && sim_file_size("/carddav.bin") == d->carddav
+              && sim_file_size("/carddav.bin.tmp") < 0
+              && sim_file_size("/carddav.bin.runs") < 0
+              && (!d->dialog || o.dialog_present)
+              && o.refusals == 0 && o.community_days == DAYS
+              && o.community_bytes >= want,
+              "%s, address book %ld KB: %d failed writes, community %ld KB "
+              "(on %d of %d days), %d evictions", describe(d), d->carddav / KB,
+              o.write_failures, o.community_bytes > 0 ? o.community_bytes / KB : 0,
+              o.community_days, DAYS, s_evictions);
+    }
+}
+
 static void test_self_healing(void)
 {
     printf("an oversized list is replaced by one within the budget\n");
     // A community list larger than the budget allows (left by a firmware
     // with another budget). The sync deletes it before computing the
     // budget, so the very first list it asks for already fits.
-    device_t d = { 0, 79 * KB, 29 * KB, 1000 * KB, false, false };
+    device_t d = { 0, 79 * KB, 29 * KB, 1000 * KB, false, false, 0 };
     memset(&s_out, 0, sizeof(s_out));
     sim_init();
     new_i18n(&d, 0);
@@ -843,7 +923,7 @@ static void test_self_healing(void)
 static void test_dialog_replacement(void)
 {
     printf("dialog set replaced delete-first\n");
-    device_t d = { 0, 96 * KB, 49 * KB, 1000 * KB, false, true };
+    device_t d = { 0, 96 * KB, 49 * KB, 1000 * KB, false, true, 0 };
     memset(&s_out, 0, sizeof(s_out));
     s_evictions = 0;
     s_dialog_have = -1;
@@ -936,6 +1016,7 @@ int main(void)
     test_replace();
     test_policy();
     test_anonymous_announcement();
+    test_carddav();
     test_self_healing();
     test_dialog_replacement();
 #ifdef SIM_S3

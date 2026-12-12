@@ -11,7 +11,7 @@
 
 	<th:block th:switch="${rejection == null ? '' : rejection.reason.name()}">
 	<p data-tx="t0012:5d700b22" th:case="'TOO_SHORT'">Numret är för kort för att vara ett fullständigt telefonnummer. Ange numret med riktnummer!</p>
-	<p data-tx="t0013:726b7d22" th:case="'MISSING_TRUNK_PREFIX'">I ditt riktnummerområde <span th:text="${rejection.countryCode}">+49</span> börjar nummer i nationellt format med <code th:text="${rejection.trunkPrefix}">0</code>. Ange numret med riktnummer eller i internationellt format med <code>+</code>!</p>
+	<p data-tx="t0013:954a769a" th:case="'MISSING_TRUNK_PREFIX'">När du anger landskoden <span th:text="${rejection.countryCode}">+49</span> börjar numren i nationellt format med <code th:text="${rejection.trunkPrefix}">0</code>. Ange numret med landskoden eller i internationellt format med <code>+</code>!</p>
 	<p data-tx="t0014:677a6be1" th:case="'UNKNOWN_COUNTRY_CODE'">Numret <code th:text="${rejection.plus}">+21712345678</code> börjar inte med något giltigt landsnummer – inget land har tilldelats ett landsnummer som detta nummer börjar med. Om du har blivit uppringd av detta nummer har nummervisningen troligen förfalskats.</p>
 	<p data-tx="t0015:d45a2691" th:case="'TRUNK_PREFIX_AFTER_COUNTRY_CODE'">Enligt internationell skrivkonvention följs landskoden <span th:text="${rejection.countryCode}">+49</span> inte av <code th:text="${rejection.trunkPrefix}">0</code>. Lämna därför bort <code th:text="${rejection.trunkPrefix}">0</code> efter landskoden!</p>
 	<p data-tx="t0016:2b386c4c" th:case="'TOO_SHORT_FOR_PREFIX'">Nummer med riktnummer <code th:text="${rejection.prefix}">032</code> har minst <span th:text="${rejection.countryCode}">11</span> siffror efter landskoden <span th:text="${rejection.minDigits}">+49</span>, men det nummer du söker har bara <span th:text="${rejection.digits}">10</span>. Om du har blivit uppringd av detta nummer har nummervisningen troligen förfalskats.</p>
@@ -28,14 +28,14 @@
 			<strong data-tx="t0010:11db8a31">Internationell notation med <span th:text="${internationalPrefix}">00</span>:</strong>
 			<code><span th:text="${internationalPrefix}">00</span>49 30 12345678</code>
 		</li>
-		<li data-tx="t0011:ddfb97e5"><strong>Nationell stavning:</strong> <code><span th:text="${trunkPrefix}">0</span>30 12345678</code> (baserat på ditt aktuella riktnummer)</li>
+		<li data-tx="t0011:65476771"><strong>Nationellt format:</strong> <code th:text="${nationalExample}">030 12345678</code> (baserat på ditt aktuella landsnummer)</li>
 	</ul>
 
 	<div class="notification is-info">
 		<p>
-			<strong data-tx="t0008:3be3cc00">Ditt nuvarande riktnummer:</strong> <span th:text="${currentDialPrefix}">+49</span>
+			<strong data-tx="t0008:e8b6d6a1">Ditt nuvarande landsnummer:</strong> <span th:text="${currentDialPrefix}">+49</span>
 		</p>
-		<p data-tx="t0009:369b0717">💡 Om du är <a th:href="@{/login}">inloggad</a> kan du permanent konfigurera ditt riktnummer i <a th:href="@{/settings}">inställningar</a>. På så sätt säkerställs att nationella telefonnummer tolkas korrekt.</p>
+		<p data-tx="t0009:1d1de08f">💡 När du är <a th:href="@{/login}">inloggad</a> kan du ställa in ditt landsnummer permanent i <a th:href="@{/settings}">inställningarna</a>. På så sätt tolkas nationella telefonnummer korrekt.</p>
 	</div>
 </div>
 </section>

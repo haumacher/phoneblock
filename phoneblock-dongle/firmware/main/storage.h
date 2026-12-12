@@ -18,7 +18,12 @@
 //  * Precedence. The rarely written files come first: storage_make_room()
 //    evicts the cached community list when one of them needs the space. The
 //    community list gets what remains — storage_community_budget(), sent to
-//    the server as &maxBytes.
+//    the server as &maxBytes. The subscribed address book's list
+//    (carddav_sync.c, #765, at most CARDDAV_LIST_FILE_MAX, ~64 KB) has the
+//    same precedence: its daily fetch claims CARDDAV_FETCH_ROOM (~125 KB: the
+//    sorted runs plus the new list, carddav_list.h) next to the old copy and
+//    runs right before the community download, which then fetches a list
+//    sized for what is left (test_storage_sim.c, test_carddav()).
 //
 //  * One write buffer. Every file goes to flash through storage_file_open()'s
 //    STORAGE_WRITE_BUF stdio buffer.
