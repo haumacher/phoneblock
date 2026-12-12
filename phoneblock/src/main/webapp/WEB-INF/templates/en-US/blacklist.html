@@ -18,21 +18,34 @@
 
 		<p data-tx="t0005:7a770612">On this page you can see all the numbers that you have personally blocked. A number on your blacklist will always be blocked on your devices, even if it does not yet have a high rating in the community database.</p>
 
-		<div class="notification is-success" th:if="${settingsMessage}">
+		<p data-tx="t0035:99432cc1">With a wildcard block, you block all numbers that begin with a certain prefix - and only on your own devices, without changing the community rating. If a wildcard catches a call, your device reports the number to the community; the wider the prefix, the lower the weight of this message.</p>
+
+		<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage}">
 			<button class="delete" type="button"></button>
-			<span th:text="${settingsMessage}"></span>
+			<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
 		</div>
 	</div>
 
 	<div class="content">
-		<p data-tx="t0006:4dc69521" th:if="${blacklist.empty}">You have not explicitly blocked any numbers. To block a number, search for the number using the search field above and write a negative comment, or make a phone book entry for the number in the blocklist in your FRITZ!</p>
+		<p data-tx="t0006:4dc69521" th:if="${blacklist.empty and wildcards.empty}">You have not explicitly blocked any numbers. To block a number, search for the number using the search field above and write a negative comment, or make a phone book entry for the number in the blocklist in your FRITZ!</p>
 
-		<th:block th:unless="${blacklist.empty}">
-			<p data-tx="t0007:7a2801d3">You have explicitly blocked these numbers. You can remove an accidental block here:</p>
+		<th:block th:unless="${blacklist.empty and wildcards.empty}">
+			<p data-tx="t0007:35fc0d9e">You have explicitly blocked these numbers and wildcard blocks. You can remove a block that was entered by mistake here:</p>
 
 			<form id="bulkDelete" method="post" th:action="@{/update-settings(action='lists')}">
 				<input name="redirect" type="hidden" value="/blacklist"/>
 			</form>
+
+			<div class="field list-entry" th:each="wildcard : ${wildcards}">
+				<label class="checkbox">
+					<input form="bulkDelete" th:name="|wc-${wildcard.phone}|" type="checkbox"/>
+					<strong th:text="|${wildcard.display}*|"></strong>
+					<span class="tag is-light is-warning" data-tx="t0036:bee5b886" title="Wildcard block: blocks all numbers starting with this digit">
+						<span class="icon"><i class="fa-solid fa-asterisk"></i></span>
+						<span data-tx="t0037:ee21126a">Wildcard</span>
+					</span>
+				</label>
+			</div>
 
 			<div class="field list-entry" th:each="entry : ${blacklist}" th:with="phoneInfo=${#converters.analyze(entry.phone)}">
 				<label class="checkbox">
@@ -96,17 +109,17 @@
 			<input name="redirect" type="hidden" value="/blacklist"/>
 
 			<div class="field">
-				<label class="label" data-tx="t0011:7309300c">Block number</label>
-				<p class="control has-icons-left">
-					<input class="input" data-tx="t0012:4e762f67" name="add-bl" placeholder="New spam number" type="tel"/>
-					<span class="icon is-small is-left">☎</span>
-				</p>
-				<p class="help" data-tx="t0013:7b65bad4">Here, you can enter one or more spam phone numbers, separated by commas, in any format: 07041-123456789, +49171123456789, 0034 123456789. The numbers will then be added to your personal blocklist.</p>
+				<label class="label" data-tx="t0011:c682fa04">Block Numbers or Wildcards</label>
+				<div class="control">
+					<textarea class="textarea" data-tx="t0012:c0fde036" name="add-bl" placeholder="e.g., 030 1234567 or +49301234*" rows="3"></textarea>
+				</div>
+				<p class="help" data-tx="t0013:189fa1aa">You can enter one or more entries here, separated by a line break, comma, or semicolon. A complete phone number in any format (e.g., 030 1234567 or +49 40 1234567) will be added to your personal blocklist and counts as a vote for the community. An entry ending with * (e.g., +49301234*) is a wildcard block: It blocks all numbers starting with that prefix, but only on your devices and without counting as a community vote. Don’t forget the *: Without the *, even a long prefix will be counted as a phone number.</p>
 			</div>
 
 			<div class="field">
 				<label class="label" data-tx="t0019:b2ec7c34">Type of call</label>
 				<div th:replace="~{fragments/page :: ratingButtons(name='add-bl-rating', selected='B_MISSED', excludeLegitimate=true)}"></div>
+				<p class="help" data-tx="t0038:559cade">The call type and comment apply only to phone numbers, not to wildcard blocks.</p>
 			</div>
 
 			<div class="field">
@@ -121,58 +134,6 @@
 					<button class="button is-primary" type="submit">
 						<span class="icon"><i class="fa-solid fa-ban"></i></span>
 						<span data-tx="t0017:6464e726">Add Block</span>
-					</button>
-				</p>
-			</div>
-		</form>
-	</div>
-
-	<div class="content">
-		<h2 data-tx="t0034:11a76919">Wildcard blocks</h2>
-
-		<p data-tx="t0035:99432cc1">With a wildcard block, you block all numbers that begin with a certain prefix - and only on your own devices, without changing the community rating. If a wildcard catches a call, your device reports the number to the community; the wider the prefix, the lower the weight of this message.</p>
-
-		<th:block th:unless="${wildcards.empty}">
-			<p data-tx="t0036:363f6171">You block these prefixes using a wildcard. You can remove a block here:</p>
-
-			<form id="wildcardDelete" method="post" th:action="@{/update-settings(action='lists')}">
-				<input name="redirect" type="hidden" value="/blacklist"/>
-			</form>
-
-			<div class="field list-entry" th:each="wildcard : ${wildcards}">
-				<label class="checkbox">
-					<input form="wildcardDelete" th:name="|wc-${wildcard.phone}|" type="checkbox"/>
-					<strong th:text="|${wildcard.display}*|"></strong>
-				</label>
-			</div>
-
-			<div class="field is-grouped">
-				<p class="control">
-					<button class="button is-danger" form="wildcardDelete" type="submit">
-						<span class="icon"><i class="fa-solid fa-trash"></i></span>
-						<span data-tx="t0037:74d7495f">Delete</span>
-					</button>
-				</p>
-			</div>
-		</th:block>
-
-		<form method="post" th:action="@{/update-settings(action='lists')}">
-			<input name="redirect" type="hidden" value="/blacklist"/>
-
-			<div class="field">
-				<label class="label" data-tx="t0038:1cf90653">Add a wildcard block</label>
-				<p class="control has-icons-left">
-					<input class="input" data-tx="t0039:90bb03f9" name="add-wc" placeholder="z. B. +49301234" type="tel"/>
-					<span class="icon is-small is-left"><i class="fa-solid fa-asterisk"></i></span>
-				</p>
-				<p class="help" data-tx="t0040:32e878da">Enter a number prefix (e.g. an area code with a number block). All numbers beginning with this prefix will be blocked on your devices.</p>
-			</div>
-
-			<div class="field is-grouped">
-				<p class="control">
-					<button class="button is-primary" type="submit">
-						<span class="icon"><i class="fa-solid fa-asterisk"></i></span>
-						<span data-tx="t0041:86dfe9e9">Add wildcard</span>
 					</button>
 				</p>
 			</div>

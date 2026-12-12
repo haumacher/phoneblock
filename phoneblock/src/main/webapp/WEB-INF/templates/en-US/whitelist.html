@@ -18,9 +18,9 @@
 
 		<p data-tx="t0005:1f03ef52">On this page you can see all the numbers that you have excluded from the blocking. A number on your whitelist will never be blocked, even if it is reported as SPAM in the community database.</p>
 
-		<div class="notification is-success" th:if="${settingsMessage}">
+		<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage}">
 			<button class="delete" type="button"></button>
-			<span th:text="${settingsMessage}"></span>
+			<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
 		</div>
 	</div>
 

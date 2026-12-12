@@ -18,21 +18,34 @@
 
 		<p data-tx="t0005:7a770612">Op deze pagina kun je alle nummers zien die je persoonlijk hebt geblokkeerd. Een nummer op je zwarte lijst wordt altijd geblokkeerd op je apparaten, zelfs als het nog geen hoge beoordeling heeft in de database van de community.</p>
 
-		<div class="notification is-success" th:if="${settingsMessage}">
+		<p data-tx="t0035:99432cc1">Met een wildcardblokkering blokkeer je alle nummers die beginnen met een bepaald voorvoegsel - en alleen op je eigen apparaten, zonder de classificatie van de community te wijzigen. Als een wildcard een oproep opvangt, rapporteert je apparaat het nummer aan de community; hoe breder het voorvoegsel, hoe lager het gewicht van deze melding.</p>
+
+		<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage}">
 			<button class="delete" type="button"></button>
-			<span th:text="${settingsMessage}"></span>
+			<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
 		</div>
 	</div>
 
 	<div class="content">
-		<p data-tx="t0006:4dc69521" th:if="${blacklist.empty}">Je hebt geen nummers expliciet geblokkeerd. Om een nummer te blokkeren, zoekt u naar het nummer met behulp van het zoekveld hierboven en schrijft u een negatieve opmerking, of maakt u een telefoonboekvermelding voor het nummer in de blokkadelijst in uw FRITZ!</p>
+		<p data-tx="t0006:4dc69521" th:if="${blacklist.empty and wildcards.empty}">Je hebt geen nummers expliciet geblokkeerd. Om een nummer te blokkeren, zoekt u naar het nummer met behulp van het zoekveld hierboven en schrijft u een negatieve opmerking, of maakt u een telefoonboekvermelding voor het nummer in de blokkadelijst in uw FRITZ!</p>
 
-		<th:block th:unless="${blacklist.empty}">
-			<p data-tx="t0007:7a2801d3">Je hebt deze nummers expliciet geblokkeerd. Je kunt een per ongeluk geblokkeerde nummer hier annuleren:</p>
+		<th:block th:unless="${blacklist.empty and wildcards.empty}">
+			<p data-tx="t0007:35fc0d9e">Deze nummers en wildcard-blokkeringen heb je expliciet geblokkeerd. Een per ongeluk ingestelde blokkering kun je hier opheffen:</p>
 
 			<form id="bulkDelete" method="post" th:action="@{/update-settings(action='lists')}">
 				<input name="redirect" type="hidden" value="/blacklist"/>
 			</form>
+
+			<div class="field list-entry" th:each="wildcard : ${wildcards}">
+				<label class="checkbox">
+					<input form="bulkDelete" th:name="|wc-${wildcard.phone}|" type="checkbox"/>
+					<strong th:text="|${wildcard.display}*|"></strong>
+					<span class="tag is-light is-warning" data-tx="t0036:bee5b886" title="Wildcard-blokkering: blokkeert alle nummers die zo beginnen">
+						<span class="icon"><i class="fa-solid fa-asterisk"></i></span>
+						<span data-tx="t0037:ee21126a">Joker</span>
+					</span>
+				</label>
+			</div>
 
 			<div class="field list-entry" th:each="entry : ${blacklist}" th:with="phoneInfo=${#converters.analyze(entry.phone)}">
 				<label class="checkbox">
@@ -96,17 +109,17 @@
 			<input name="redirect" type="hidden" value="/blacklist"/>
 
 			<div class="field">
-				<label class="label" data-tx="t0011:7309300c">Bloknummer</label>
-				<p class="control has-icons-left">
-					<input class="input" data-tx="t0012:4e762f67" name="add-bl" placeholder="Nieuw SPAM-nummer" type="tel"/>
-					<span class="icon is-small is-left">☎</span>
-				</p>
-				<p class="help" data-tx="t0013:7b65bad4">Je kunt hier een of meer SPAM-telefoonnummers invoeren, gescheiden door komma's, in een willekeurig formaat: 07041-123456789, +49171123456789, 0034 123456789. De nummers worden dan toegevoegd aan je persoonlijke blokkadelijst.</p>
+				<label class="label" data-tx="t0011:c682fa04">Nummers of jokertekens blokkeren</label>
+				<div class="control">
+					<textarea class="textarea" data-tx="t0012:c0fde036" name="add-bl" placeholder="bijv. 030 1234567 of +49301234*" rows="3"></textarea>
+				</div>
+				<p class="help" data-tx="t0013:189fa1aa">Je kunt hier één of meerdere vermeldingen invoeren, gescheiden door een regeleinde, komma of puntkomma. Een volledig telefoonnummer in een willekeurig formaat (bijv. 030 1234567 of +49 40 1234567) wordt toegevoegd aan je persoonlijke blokkeerlijst en telt als een stem voor de community. Een vermelding met een * aan het einde (bijv. +49301234*) is een wildcard-blokkering: deze blokkeert alle nummers die zo beginnen, alleen op jouw apparaten en zonder stem voor de community. Vergeet de * niet: zonder * wordt ook een lang begin van een nummer als telefoonnummer geteld.</p>
 			</div>
 
 			<div class="field">
 				<label class="label" data-tx="t0019:b2ec7c34">Type oproep</label>
 				<div th:replace="~{fragments/page :: ratingButtons(name='add-bl-rating', selected='B_MISSED', excludeLegitimate=true)}"></div>
+				<p class="help" data-tx="t0038:559cade">Het type oproep en de opmerking gelden alleen voor telefoonnummers, niet voor blokkeringen met jokertekens.</p>
 			</div>
 
 			<div class="field">
@@ -121,58 +134,6 @@
 					<button class="button is-primary" type="submit">
 						<span class="icon"><i class="fa-solid fa-ban"></i></span>
 						<span data-tx="t0017:6464e726">Slot toevoegen</span>
-					</button>
-				</p>
-			</div>
-		</form>
-	</div>
-
-	<div class="content">
-		<h2 data-tx="t0034:11a76919">Wildcardverboden</h2>
-
-		<p data-tx="t0035:99432cc1">Met een wildcardblokkering blokkeer je alle nummers die beginnen met een bepaald voorvoegsel - en alleen op je eigen apparaten, zonder de classificatie van de community te wijzigen. Als een wildcard een oproep opvangt, rapporteert je apparaat het nummer aan de community; hoe breder het voorvoegsel, hoe lager het gewicht van deze melding.</p>
-
-		<th:block th:unless="${wildcards.empty}">
-			<p data-tx="t0036:363f6171">Je blokkeert deze voorvoegsels met behulp van een jokerteken. U kunt hier een blokkering verwijderen:</p>
-
-			<form id="wildcardDelete" method="post" th:action="@{/update-settings(action='lists')}">
-				<input name="redirect" type="hidden" value="/blacklist"/>
-			</form>
-
-			<div class="field list-entry" th:each="wildcard : ${wildcards}">
-				<label class="checkbox">
-					<input form="wildcardDelete" th:name="|wc-${wildcard.phone}|" type="checkbox"/>
-					<strong th:text="|${wildcard.display}*|"></strong>
-				</label>
-			</div>
-
-			<div class="field is-grouped">
-				<p class="control">
-					<button class="button is-danger" form="wildcardDelete" type="submit">
-						<span class="icon"><i class="fa-solid fa-trash"></i></span>
-						<span data-tx="t0037:74d7495f">Verwijder</span>
-					</button>
-				</p>
-			</div>
-		</th:block>
-
-		<form method="post" th:action="@{/update-settings(action='lists')}">
-			<input name="redirect" type="hidden" value="/blacklist"/>
-
-			<div class="field">
-				<label class="label" data-tx="t0038:1cf90653">Jokertekenslot toevoegen</label>
-				<p class="control has-icons-left">
-					<input class="input" data-tx="t0039:90bb03f9" name="add-wc" placeholder="z. B. +49301234" type="tel"/>
-					<span class="icon is-small is-left"><i class="fa-solid fa-asterisk"></i></span>
-				</p>
-				<p class="help" data-tx="t0040:32e878da">Voer een nummervoorvoegsel in (bijvoorbeeld een netnummer met een nummerblokkering). Alle nummers die beginnen met dit voorvoegsel worden geblokkeerd op uw apparaten.</p>
-			</div>
-
-			<div class="field is-grouped">
-				<p class="control">
-					<button class="button is-primary" type="submit">
-						<span class="icon"><i class="fa-solid fa-asterisk"></i></span>
-						<span data-tx="t0041:86dfe9e9">Jokerteken toevoegen</span>
 					</button>
 				</p>
 			</div>

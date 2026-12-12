@@ -5,8 +5,12 @@ package de.haumacher.phoneblock.app;
 
 import java.io.IOException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map.Entry;
+import java.util.stream.Collectors;
 
 import org.apache.ibatis.session.SqlSession;
 
@@ -44,6 +48,12 @@ public class SettingsServlet extends HttpServlet {
 	public static final String KEY_ID_PREFIX = "key-";
 	public static final String PATH = "/settings";
 	public static final String ACTION_PATH = "/update-settings";
+
+	/**
+	 * Session attribute set to {@link Boolean#TRUE} together with {@code settingsMessage}, if the
+	 * message reports a problem (e.g. rejected list entries) and must be shown as warning.
+	 */
+	public static final String SETTINGS_MESSAGE_WARNING = "settingsMessageWarning";
 
 	@Override
 	protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
@@ -212,6 +222,8 @@ public class SettingsServlet extends HttpServlet {
 		Rating addBlRating = parseBlacklistRating(req.getParameter("add-bl-rating"));
 		String addWlComment = nullIfBlank(req.getParameter("add-wl-comment"));
 
+		ListInput.Result addResult = null;
+
 		DB db = DBService.getInstance();
 		try (SqlSession session = db.openSession()) {
 			Users users = session.getMapper(Users.class);
@@ -236,77 +248,20 @@ public class SettingsServlet extends HttpServlet {
 					}
 				}
 
+				long now = System.currentTimeMillis();
+				String lang = settings.getLang();
 				for (Entry<String, String[]> entry : req.getParameterMap().entrySet()) {
 					String key = entry.getKey();
 					if (key.equals("add-wl")) {
-						String addValues = entry.getValue()[0];
-						for (String value : addValues.split("[,;]")) {
-							String phoneId = NumberAnalyzer.toId(value, dialPrefix);
-							if (phoneId == null) {
-								continue;
-							}
-
-							long now = System.currentTimeMillis();
-							PhoneNumer number = NumberAnalyzer.analyzePhoneID(phoneId);
-							if (number != null) {
-								db.addRating(userName, number, dialPrefix, Rating.A_LEGITIMATE, addWlComment, settings.getLang(), now);
-							}
-						}
+						addResult = addWhitelistEntries(db, userName, dialPrefix, lang,
+							entry.getValue()[0], addWlComment, now);
 					}
 					else if (key.equals("add-bl")) {
-						String addValues = entry.getValue()[0];
-						for (String value : addValues.split("[,;]")) {
-							String phone = NumberAnalyzer.toId(value, dialPrefix);
-							if (phone == null) {
-								continue;
-							}
-
-							long now = System.currentTimeMillis();
-							PhoneNumer number = NumberAnalyzer.analyzePhoneID(phone);
-							if (number != null) {
-								db.addRating(userName, number, dialPrefix, addBlRating, addBlComment, settings.getLang(), now);
-							}
-						}
+						addResult = addBlacklistEntries(db, userName, dialPrefix, lang,
+							entry.getValue()[0], addBlRating, addBlComment, now);
 					}
-					else if (key.equals("add-wc")) {
-						// Personal wildcard-prefix block (#377): no community vote, honored only by
-						// the user's own devices.
-						String addValues = entry.getValue()[0];
-						for (String value : addValues.split("[,;]")) {
-							String prefix = NumberAnalyzer.toWildcardId(value, dialPrefix);
-							if (prefix == null) {
-								continue;
-							}
-							blocklist.removePersonalization(owner, prefix);
-							// Covered concrete blocks are kept (they carry the user's per-user
-							// evidence) and only hidden from display/export by the wildcard-cover
-							// filter — not deleted.
-							blocklist.addWildcard(owner, prefix, true, System.currentTimeMillis());
-						}
-					}
-					else if (key.startsWith("bl-")) {
-						String rawPhone = key.substring("bl-".length());
-						String phone = NumberAnalyzer.toId(rawPhone);
-						if (phone == null) {
-							// Safety: DB content may be inconsistent.
-							blocklist.removePersonalization(owner, rawPhone);
-						} else {
-							removeWithEvidence(db, blocklist, spamReports, owner, phone, dialPrefix);
-						}
-					}
-
-					else if (key.startsWith("wl-")) {
-						String rawPhone = key.substring("wl-".length());
-						String phone = NumberAnalyzer.toId(rawPhone);
-						if (phone == null) {
-							blocklist.removePersonalization(owner, rawPhone);
-						} else {
-							removeWithEvidence(db, blocklist, spamReports, owner, phone, dialPrefix);
-						}
-					}
-					else if (key.startsWith("wc-")) {
-						// Remove a wildcard-prefix block (#377); the form key carries the stored phone-ID prefix.
-						blocklist.removeWildcard(owner, key.substring("wc-".length()));
+					else {
+						removeEntry(db, blocklist, spamReports, owner, dialPrefix, key);
 					}
 				}
 			}
@@ -316,12 +271,121 @@ public class SettingsServlet extends HttpServlet {
 
 		AddressBookCache.getInstance().flushUserCache(userName);
 
+		if (addResult != null && !addResult.isEmpty()) {
+			HttpSession httpSession = req.getSession();
+			httpSession.setAttribute("settingsMessage", listMessage(I18N.getUserLanguage(req).locale, addResult));
+			if (addResult.rejected().isEmpty()) {
+				httpSession.removeAttribute(SETTINGS_MESSAGE_WARNING);
+			} else {
+				httpSession.setAttribute(SETTINGS_MESSAGE_WARNING, Boolean.TRUE);
+			}
+		}
+
 		if ("/blacklist".equals(redirect) || "/whitelist".equals(redirect)) {
 			resp.sendRedirect(req.getContextPath() + redirect);
 			return;
 		}
 
 		forwardToSettings(req, resp, "blacklist");
+	}
+
+	/**
+	 * Adds the entries entered on the blacklist page (#848): numbers are rated (personal block plus
+	 * community vote), entries with a trailing {@code *} become personal wildcard blocks without
+	 * community vote. Rating and comment apply to the numbers only.
+	 *
+	 * @return The classification of the input, for the feedback message.
+	 */
+	static ListInput.Result addBlacklistEntries(DB db, String userName, String dialPrefix, String lang,
+			String text, Rating rating, String comment, long now) {
+		ListInput.Result result = ListInput.parse(text, dialPrefix, true);
+		addNumbers(db, userName, dialPrefix, lang, result, rating, comment, now);
+		for (String prefix : result.wildcards()) {
+			// Personal wildcard-prefix block (#377): no community vote, honored only by the user's
+			// own devices. The international form does not depend on the user's dial prefix.
+			db.addWildcard(userName, NumberAnalyzer.toInternationalFormat(prefix), true, now);
+		}
+		return result;
+	}
+
+	/**
+	 * Adds the entries entered on the whitelist page. Wildcards are rejected there.
+	 *
+	 * @return The classification of the input, for the feedback message.
+	 */
+	static ListInput.Result addWhitelistEntries(DB db, String userName, String dialPrefix, String lang,
+			String text, String comment, long now) {
+		ListInput.Result result = ListInput.parse(text, dialPrefix, false);
+		addNumbers(db, userName, dialPrefix, lang, result, Rating.A_LEGITIMATE, comment, now);
+		return result;
+	}
+
+	private static void addNumbers(DB db, String userName, String dialPrefix, String lang, ListInput.Result result,
+			Rating rating, String comment, long now) {
+		for (String phoneId : result.numbers()) {
+			PhoneNumer number = NumberAnalyzer.analyzePhoneID(phoneId);
+			if (number != null) {
+				db.addRating(userName, number, dialPrefix, rating, comment, lang, now);
+			}
+		}
+	}
+
+	/**
+	 * Handles a deletion checkbox of the list pages: {@code bl-<phone>}, {@code wl-<phone>} or
+	 * {@code wc-<prefix>}. Other keys are ignored.
+	 */
+	static void removeEntry(DB db, BlockList blocklist, SpamReports spamReports, long owner, String dialPrefix,
+			String key) {
+		if (key.startsWith("bl-") || key.startsWith("wl-")) {
+			String rawPhone = key.substring(3);
+			String phone = NumberAnalyzer.toId(rawPhone);
+			if (phone == null) {
+				// Safety: DB content may be inconsistent.
+				blocklist.removePersonalization(owner, rawPhone);
+			} else {
+				removeWithEvidence(db, blocklist, spamReports, owner, phone, dialPrefix);
+			}
+		}
+		else if (key.startsWith("wc-")) {
+			// Remove a wildcard-prefix block (#377); the form key carries the stored phone-ID prefix.
+			blocklist.removeWildcard(owner, key.substring("wc-".length()));
+		}
+	}
+
+	/**
+	 * Builds the feedback message after adding entries to a personal list: what was added as number,
+	 * what as wildcard, and every rejected entry with the reason. Lines are separated by a line
+	 * break (the templates render the message with {@code white-space: pre-line}).
+	 */
+	static String listMessage(Locale locale, ListInput.Result result) {
+		List<String> lines = new ArrayList<>();
+		if (!result.numbers().isEmpty()) {
+			lines.add(I18N.getMessage(locale, "lists.added.numbers", result.numbers().stream()
+				.map(NumberAnalyzer::toInternationalFormat).collect(Collectors.joining(", "))));
+		}
+		if (!result.wildcards().isEmpty()) {
+			lines.add(I18N.getMessage(locale, "lists.added.wildcards", result.wildcards().stream()
+				.map(prefix -> NumberAnalyzer.toInternationalFormat(prefix) + "*").collect(Collectors.joining(", "))));
+		}
+		if (!result.rejected().isEmpty()) {
+			lines.add(I18N.getMessage(locale, "lists.rejected"));
+			for (ListInput.Rejection rejection : result.rejected()) {
+				lines.add(I18N.getMessage(locale, rejectionKey(rejection.reason()), rejection.input(), rejection.suggestion()));
+			}
+		}
+		return String.join("\n", lines);
+	}
+
+	private static String rejectionKey(ListInput.Reason reason) {
+		switch (reason) {
+			case TOO_SHORT: return "lists.rejected.too-short";
+			case TOO_SHORT_USE_WILDCARD: return "lists.rejected.too-short-wildcard";
+			case WILDCARD_POSITION: return "lists.rejected.wildcard-position";
+			case WILDCARD_INVALID: return "lists.rejected.wildcard-invalid";
+			case WILDCARD_NOT_ALLOWED: return "lists.rejected.wildcard-not-allowed";
+			case INVALID_NUMBER:
+			default: return "lists.rejected.invalid-number";
+		}
 	}
 
 	/**

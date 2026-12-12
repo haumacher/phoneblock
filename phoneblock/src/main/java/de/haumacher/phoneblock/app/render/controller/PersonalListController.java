@@ -13,6 +13,7 @@ import org.apache.ibatis.session.SqlSession;
 import org.thymeleaf.context.WebContext;
 
 import de.haumacher.phoneblock.app.LoginFilter;
+import de.haumacher.phoneblock.app.SettingsServlet;
 import de.haumacher.phoneblock.app.api.model.PhoneInfo;
 import de.haumacher.phoneblock.app.render.RatingDisplay;
 import de.haumacher.phoneblock.db.BlockList;
@@ -54,7 +55,12 @@ public abstract class PersonalListController extends RequireLoginController {
 			if (settingsMessage != null) {
 				request.setAttribute("settingsMessage", settingsMessage);
 				httpSession.removeAttribute("settingsMessage");
+
+				// Rejected entries are reported with warning style (#848).
+				request.setAttribute(SettingsServlet.SETTINGS_MESSAGE_WARNING,
+					httpSession.getAttribute(SettingsServlet.SETTINGS_MESSAGE_WARNING) != null);
 			}
+			httpSession.removeAttribute(SettingsServlet.SETTINGS_MESSAGE_WARNING);
 		}
 
 		request.setAttribute("settings", settings);
