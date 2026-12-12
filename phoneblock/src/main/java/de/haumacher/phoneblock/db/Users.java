@@ -375,7 +375,7 @@ public interface Users {
 			""")
 	List<DBUserSettings> getNewInactiveUsers(long lastAccessBefore, long registeredAfter, long registeredBefore);
 	
-	@Select("select u.ID, u.LOGIN u.DISPLAYNAME, u.LOCALE, u.DIAL, u.NATIONAL, u.EMAIL, u.MIN_VOTES, u.MAX_LENGTH, u.WILDCARDS, u.LASTACCESS, u.CREDIT from USERS u "
+	@Select("select u.ID, u.LOGIN, u.DISPLAYNAME, u.LOCALE, u.DIAL, u.NATIONAL, u.EMAIL, u.MIN_VOTES, u.MAX_LENGTH, u.WILDCARDS, u.LASTACCESS, u.CREDIT from USERS u "
 			+ "where not u.WELCOME "
 			+ "and u.LASTACCESS > #{accessAfter} "
 			+ "and u.REGISTERED > #{registeredAfter} "
@@ -385,8 +385,32 @@ public interface Users {
 	@Update("update USERS set NOTIFIED=true where ID=#{id}")
 	int markNotified(long id);
 	
-	@Update("update USERS set WELCOME=true where ID=#{id}")
+	/**
+	 * Marks the user as welcomed.
+	 *
+	 * <p>
+	 * Also resets {@code NOTIFIED}: a user who received a help mail is sent a welcome mail as
+	 * feedback, when his blocklist access works again (see {@link #getLastAccess(String)}). A
+	 * welcome mail sent for another reason (e.g. for the mobile app) is that feedback, too.
+	 * </p>
+	 */
+	@Update("update USERS set WELCOME=true, NOTIFIED=false where ID=#{id}")
 	int markWelcome(long id);
+
+	/**
+	 * Atomically claims the general welcome mail for the given user.
+	 *
+	 * <p>
+	 * Succeeds (returns 1) only if no welcome mail has been sent yet, or if the user was notified
+	 * about a failing blocklist access in the meantime (the welcome mail is then the feedback that
+	 * access works again). Since the condition and the mark are a single statement, from
+	 * concurrent callers only one succeeds and sends the mail.
+	 * </p>
+	 *
+	 * @return The number of updated rows: 1, if the caller must send the welcome mail, 0 otherwise.
+	 */
+	@Update("update USERS set WELCOME=true, NOTIFIED=false where LOGIN=#{login} and (not WELCOME or NOTIFIED)")
+	int claimWelcome(String login);
 	
 	@Update("update USERS set MIN_VOTES=#{minVotes}, MAX_LENGTH=#{maxLength}, WILDCARDS=#{wildcards}, DIAL=#{dial}, NATIONAL=#{nationalOnly} where ID=#{id}")
 	int updateSettings(long id, int minVotes, int maxLength, boolean wildcards, String dial, boolean nationalOnly);
