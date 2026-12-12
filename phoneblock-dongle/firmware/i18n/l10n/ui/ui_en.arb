@@ -541,6 +541,7 @@
   "status.rec.delete.confirm": "Delete this recording? The call will remain in the list.",
   "status.rec.failed": "The recording could not be loaded.",
   "status.system.display.dim": "Turn off display after",
+  "status.system.display.dim.s3": "Dim display after",
   "status.system.display.dim.30": "30 seconds",
   "status.system.display.dim.60": "60 seconds (default)",
   "status.system.display.dim.120": "2 minutes",

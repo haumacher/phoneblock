@@ -17,7 +17,9 @@ window.PBDisplay = (() => {
       opts.push('<option value="always">' + esc(t('status.system.display.dim.always')) + '</option>');
     }
     box.innerHTML = ''
-      + '<p class="opt"><label for="displayDim">' + esc(t('status.system.display.dim')) + '</label> '
+      + '<p class="opt"><label for="displayDim">'
+      + esc(t(d.dim_always_ok ? 'status.system.display.dim' : 'status.system.display.dim.s3'))
+      + '</label> '
       + '<select id="displayDim">' + opts.join('') + '</select></p>'
       + '<p class="hint">' + esc(t('status.system.display.dim.hint')) + '</p>'
       + (d.buttons ? '<p class="hint">' + esc(t('status.system.display.dim.hint.buttons')) + '</p>' : '')

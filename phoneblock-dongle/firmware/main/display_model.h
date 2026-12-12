@@ -280,6 +280,11 @@ int dm_page_press(int index, dm_button_t button, bool lit, bool calling,
 // newest) or DM_PAGE_NONE if it is not listed (counters only).
 int dm_page_of_call(const stats_call_t *call);
 
+// dm_page_resolve keeps the shown call by sequence after a list change, or
+// clamps its old position to the remaining calls (the logo if none remain).
+int dm_page_resolve(int index, uint32_t seq,
+                    const stats_call_t *calls, int count);
+
 // One button's debounce: sampled at a fixed period, the level must be low
 // (pressed) in DM_BUTTON_STABLE successive samples to count, once per
 // press; DM_BUTTON_STABLE successive released samples re-arm it. Held and

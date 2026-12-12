@@ -116,9 +116,9 @@ $(LINUX_BUILD_DIR)/phoneblock-dongle: ../main/main_linux.c \
 	  $(LDFLAGS) $(LINUX_NET_LIBS) -o $@
 
 # The web UI without its whole-line // comments, like the ESP build (#676).
-$(LINUX_WEB_DIR)/index.html.gz: ../main/web/index.html ../scripts/strip-js-comments.py
+$(LINUX_WEB_DIR)/index.html.gz: ../main/web/index.html ../scripts/strip-js-comments.py ../linux/Makefile
 	mkdir -p $(@D)
-	python3 ../scripts/strip-js-comments.py $< $@.stripped
+	python3 ../scripts/strip-js-comments.py $< $@.stripped --drop display-ui
 	gzip -9 -n -c $@.stripped > $@
 	rm -f $@.stripped
 
@@ -132,9 +132,11 @@ $(LINUX_WEB_DIR)/ab-logo-bot.svg: ../main/web/ab-logo-bot.svg
 	mkdir -p $(@D)
 	install -m 0644 $< $@
 
-$(LINUX_WEB_DIR)/ui_en.json: ../i18n/l10n/ui/ui_en.arb
+$(LINUX_WEB_DIR)/ui_en.json: ../i18n/l10n/ui/ui_en.arb ../linux/Makefile
 	mkdir -p $(@D)
-	python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); json.dump({k:v for k,v in d.items() if k=="@@locale" or not k.startswith("@")},open(sys.argv[2],"w",encoding="utf-8"),ensure_ascii=False,separators=(",",":"))' $< $@
+	python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); \
+	json.dump({k:v for k,v in d.items() if (k=="@@locale" or not k.startswith("@")) \
+	and not k.startswith("status.system.display.")},open(sys.argv[2],"w",encoding="utf-8"),ensure_ascii=False,separators=(",",":"))' $< $@
 
 phoneblock_linux: $(LINUX_BUILD_DIR)/phoneblock-dongle $(LINUX_WEB_ASSETS)
 

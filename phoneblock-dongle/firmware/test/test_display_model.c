@@ -771,6 +771,20 @@ static void test_paging(void)
     CHECK(dm_page_of_call(&unlisted) == DM_PAGE_NONE
           && dm_page_of_call(NULL) == DM_PAGE_NONE,
           "a counters-only call is not in the paging");
+
+    stats_call_t calls[3] = {0};
+    calls[0].seq = 9;
+    calls[1].seq = 7;
+    calls[2].seq = 5;
+    CHECK(dm_page_resolve(0, 7, calls, 3) == 1
+          && dm_page_resolve(2, 7, calls, 2) == 1,
+          "the same call stays shown when its position changes");
+    CHECK(dm_page_resolve(1, 8, calls, 3) == 1
+          && dm_page_resolve(4, 8, calls, 3) == 2,
+          "a deleted call keeps its position or clamps to the last call");
+    CHECK(dm_page_resolve(1, 7, calls, 0) == DM_PAGE_NONE
+          && dm_page_resolve(DM_PAGE_NONE, 7, calls, 3) == DM_PAGE_NONE,
+          "an empty list or the logo stays on the logo");
 }
 
 static void test_button_debounce(void)

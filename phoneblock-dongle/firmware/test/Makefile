@@ -459,6 +459,7 @@ LINUX_BINS = test_platform_linux_net test_sip_digest_linux test_api_linux test_l
 
 test-linux: linux-firmware phoneblock_linux $(LINUX_BINS)
 	@set -e; for b in $(LINUX_BINS); do echo "→ $$b"; ./$$b; done
+	@echo "→ test_linux_web_assets.py"; python3 test_linux_web_assets.py
 	@echo "→ test_linux_entrypoint.sh"; ./test_linux_entrypoint.sh
 	@echo "→ test_deb_version.sh"; ./test_deb_version.sh
 

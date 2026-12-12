@@ -564,6 +564,16 @@ int dm_page_of_call(const stats_call_t *call)
     return call && call->seq != 0 ? 0 : DM_PAGE_NONE;
 }
 
+int dm_page_resolve(int index, uint32_t seq,
+                    const stats_call_t *calls, int count)
+{
+    if (index == DM_PAGE_NONE || count <= 0) return DM_PAGE_NONE;
+    for (int i = 0; i < count; i++) {
+        if (calls[i].seq == seq) return i;
+    }
+    return index < count ? index : count - 1;
+}
+
 bool dm_button_sample(dm_button_state_t *state, bool low)
 {
     if (!low) {
