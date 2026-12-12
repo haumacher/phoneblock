@@ -111,6 +111,13 @@ typedef struct {
     i18n_dialog_state_t dialog_state;
     uint32_t dialog_bytes;   // size of the set being downloaded
     char  dialog_error[64];  // reason of I18N_DIALOG_FAILED / _UNAVAILABLE
+    // Where the localized suppressed-number announcement (#847) stands, in the
+    // dialog set's terms: IDLE while the option is off, blocked by dialog mode
+    // or replaced by an own recording; PENDING until a pass got to it; OK when
+    // the file is on the device; UNAVAILABLE when the audio channel has none
+    // for [ui_lang, en, de]; FAILED when the last attempt failed. Lets the web
+    // UI tell "being downloaded" from "none for this language".
+    i18n_dialog_state_t anon_state;
 } i18n_sync_status_t;
 
 void i18n_sync_snapshot(i18n_sync_status_t *out);

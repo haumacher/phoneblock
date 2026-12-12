@@ -577,6 +577,26 @@ static void test_is_known_contact(void)
     expect_known_contact(false, "SPAM");
 }
 
+static void test_anonymous_caller(void)
+{
+    report_bool("anonymous caller", "anonymous",
+                true, sip_is_anonymous_caller("sip:anonymous@anonymous.invalid", "anonymous"));
+    report_bool("anonymous caller", "WITHHELD",
+                true, sip_is_anonymous_caller("sips:WITHHELD@example.net", "WITHHELD"));
+    report_bool("anonymous caller", "sip:@fritz.box",
+                true, sip_is_anonymous_caller("sip:@fritz.box", ""));
+    report_bool("anonymous caller", "**622",
+                false, sip_is_anonymous_caller("sip:**622@fritz.box", "**622"));
+    report_bool("anonymous caller", "*21#",
+                false, sip_is_anonymous_caller("sip:*21#@fritz.box", "*21#"));
+    report_bool("anonymous caller", "12345",
+                false, sip_is_anonymous_caller("sip:12345@example.net", "12345"));
+    report_bool("anonymous caller", "malformed",
+                false, sip_is_anonymous_caller("", ""));
+    report_bool("anonymous caller", "null",
+                false, sip_is_anonymous_caller(NULL, NULL));
+}
+
 static void test_looks_dialable(void)
 {
     expect_dialable(true,  "01234");
@@ -814,6 +834,7 @@ int main(void)
     test_parse_tag();
     test_parse_uri();
     test_user_from_uri();
+    test_anonymous_caller();
     test_parse_display_name();
     test_is_phone_number_like();
     test_is_known_contact();

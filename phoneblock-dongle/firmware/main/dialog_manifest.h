@@ -23,13 +23,13 @@
 //
 // 2. The index (downloaded, SHA-256 checked, kept on the device as
 //    dialog-speakers.json, dialog_store.h) lists the locale's speakers, each
-//    with the set in up to three size tiers (storage_budget.h), each ONE file
+//    with the set in up to two size tiers (storage_budget.h), each ONE file
 //    with its clip table in the header (dialog.h):
 //
 //      { "speakers": [
 //          { "id": "leonie", "name": "Leonie", "gender": "female",
 //            "preview": "tts/fr/leonie/hello-1.mp3",
-//            "sets": [ { "path": "dialog-fr-leonie-s-5e6f7a8b.bin",
+//            "sets": [ { "path": "dialog-fr-leonie-m-5e6f7a8b.bin",
 //                        "sha256": "<hex>", "bytes": 117995 }, ... ] },
 //          { "id": "roger", ... } ] }
 //

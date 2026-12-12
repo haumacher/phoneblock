@@ -24,6 +24,9 @@
 //     "assets": {
 //       "de": { "announcement": { "path": "announcement-de-1a2b3c4d.alaw",
 //                                 "sha256": "<hex>", "bytes": 78762 },
+//               "announcement_anon": {
+//                   "path": "announcement-anon-de-1a2b3c4d.alaw",
+//                   "sha256": "<hex>", "bytes": 78762 },
 //               "dialog": { "path": "dialog-de-9c0d1e2f.json", ... } },
 //                           // the speaker index, dialog_manifest.h
 //       ... } }
@@ -58,3 +61,8 @@ const cJSON *audio_manifest_assets(const cJSON *root);
 // further fields ignored). False and *out zeroed if none has.
 bool audio_manifest_announcement(const cJSON *assets, const char *const *chain,
                                  int chain_n, audio_asset_t *out);
+
+// The suppressed-caller announcement, resolved along the same locale chain.
+bool audio_manifest_announcement_anon(const cJSON *assets,
+                                      const char *const *chain,
+                                      int chain_n, audio_asset_t *out);

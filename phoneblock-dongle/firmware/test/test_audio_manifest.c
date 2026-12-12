@@ -30,8 +30,10 @@ static int checks = 0;
 static const char *CHANNEL =
     "{\"format\":1,\"assets\":{"
     "\"de\":{\"announcement\":" ASSET("announcement-de-01234567.alaw", SHA, 78762) ","
+    "\"announcement_anon\":" ASSET("announcement-anon-de-01234567.alaw", SHA2, 65432) ","
     "\"dialog\":" ASSET("dialog-de-01234567.json", SHA, 2210) "},"
     "\"en\":{\"announcement\":" ASSET("announcement-en-fedcba98.alaw", SHA2, 70001) ","
+    "\"announcement_anon\":" ASSET("announcement-anon-en-fedcba98.alaw", SHA, 60001) ","
     "\"dialog\":" ASSET("dialog-en-fedcba98.json", SHA2, 1100) "},"
     "\"fr\":{\"announcement\":" ASSET("announcement-fr-01234567.alaw", SHA, 80000) "}}}";
 
@@ -147,6 +149,31 @@ static void test_announcement_chain(void)
     cJSON_Delete(as);
 }
 
+static void test_anonymous_announcement_chain(void)
+{
+    cJSON *root = cJSON_Parse(CHANNEL);
+    const cJSON *assets = audio_manifest_assets(root);
+    audio_asset_t a;
+
+    const char *de[] = { "de", "en" };
+    CHECK(audio_manifest_announcement_anon(assets, de, 2, &a));
+    CHECK(strcmp(a.lang, "de") == 0 &&
+          strcmp(a.path, "announcement-anon-de-01234567.alaw") == 0 &&
+          strcmp(a.sha256, SHA2) == 0 && a.bytes == 65432);
+
+    // Missing French anonymous audio falls back to English, independently of
+    // the French spam announcement in the same locale.
+    const char *fr[] = { "fr", "en", "de" };
+    CHECK(audio_manifest_announcement_anon(assets, fr, 3, &a));
+    CHECK(strcmp(a.lang, "en") == 0 && a.bytes == 60001 &&
+          strcmp(a.sha256, SHA) == 0);
+
+    const char *missing[] = { "it", "nl" };
+    CHECK(!audio_manifest_announcement_anon(assets, missing, 2, &a));
+    CHECK(a.lang == NULL && a.path == NULL && a.bytes == 0);
+    cJSON_Delete(root);
+}
+
 // The dialog index comes from the same manifest: content-addressed paths,
 // missing locales (French has none) fall back along the chain; the index
 // then names each speaker's tiers.
@@ -194,6 +221,7 @@ int main(void)
     test_format_gate();
     test_paths();
     test_announcement_chain();
+    test_anonymous_announcement_chain();
     test_dialog_from_channel();
     printf("test_audio_manifest: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

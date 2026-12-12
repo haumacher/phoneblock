@@ -4,6 +4,8 @@
 
 #include "storage_budget.h"
 
+#include "announcement.h"
+
 static uint64_t div_up(uint64_t a, uint64_t b)
 {
     return (a + b - 1) / b;
@@ -86,4 +88,18 @@ uint64_t storage_budget_lfs_dialog(const storage_lfs_geometry_t *g,
     if (room >= STORAGE_DIALOG_PLAIN_FS_MAX) return STORAGE_DIALOG_PLAIN_FS_MAX;
     if (room >= STORAGE_DIALOG_TIER_M) return STORAGE_DIALOG_TIER_M;
     return 0;
+}
+
+bool storage_budget_anon_coexists_with_dialog(const storage_lfs_geometry_t *g,
+                                              uint64_t total)
+{
+    if (!g) return true;
+
+    uint64_t room = storage_budget_lfs_dialog_room(g, total);
+    uint64_t available_blocks = storage_budget_lfs_file_blocks(g, room);
+    uint64_t dialog_bytes = storage_budget_lfs_dialog(g, total);
+    if (dialog_bytes < STORAGE_DIALOG_TIER_M) dialog_bytes = STORAGE_DIALOG_TIER_M;
+    uint64_t required_blocks = storage_budget_lfs_file_blocks(g, dialog_bytes)
+        + storage_budget_lfs_file_blocks(g, ANNOUNCEMENT_ANON_MAX_BYTES);
+    return available_blocks >= required_blocks;
 }

@@ -156,8 +156,9 @@ bool storage_budget_lfs_asset_fits(const storage_lfs_geometry_t *g,
 // community list, at most, in bytes: the largest UI pack (49 KB on the CDN),
 // the mail pack (~2 KB), the personal list (a few KB), the speakers index
 // (DIALOG_INDEX_MAX_BYTES, dialog_manifest.h) and the call list. The dialog
-// marker is in the reserve. No announcement: dialog mode removes it and the
-// own recording.
+// marker is in the reserve. The spam announcement and own recording are
+// removed in dialog mode; an anonymous announcement may coexist on large
+// partitions.
 #define STORAGE_LFS_DIALOG_PEERS \
     { 52u * 1024u, 4096u, 4096u, 8192u, STORAGE_LFS_CALLS_BYTES }
 
@@ -174,6 +175,12 @@ uint64_t storage_budget_lfs_dialog_room(const storage_lfs_geometry_t *g,
 // storage_budget_lfs_dialog_room(); 0 if none is (no published set fits).
 uint64_t storage_budget_lfs_dialog(const storage_lfs_geometry_t *g,
                                    uint64_t total);
+
+// Whether the 120 KB maximum anonymous announcement and the selected dialog
+// budget (at least M) fit with the other files budgeted above. A NULL geometry
+// represents a plain filesystem, which has no fixed partition budget.
+bool storage_budget_anon_coexists_with_dialog(const storage_lfs_geometry_t *g,
+                                              uint64_t total);
 
 // --- Call recordings (#663) --------------------------------------------------
 //

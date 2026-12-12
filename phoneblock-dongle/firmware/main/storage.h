@@ -76,6 +76,10 @@ int64_t storage_community_budget(void);
 // own set (POST /api/dialog) are held to it.
 uint64_t storage_dialog_budget(void);
 
+// Whether dialog mode and the maximum anonymous announcement share the
+// storage partition; a plain filesystem has no fixed size limit.
+bool storage_anon_dialog_exclusive(void);
+
 // Makes room for a rarely written file of `bytes` that is about to be written
 // (precedence over the community cache). If the partition's budget does not
 // allow it, the cached community list is evicted first; if that is still not

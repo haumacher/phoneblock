@@ -266,6 +266,17 @@ void storage_make_room(size_t bytes, const char *replaces)
 
 #endif  // STORAGE_HOSTFS
 
+bool storage_anon_dialog_exclusive(void)
+{
+#ifdef STORAGE_HOSTFS
+    return false;
+#else
+    size_t total, used;
+    if (!storage_info(&total, &used)) return true;
+    return !storage_budget_anon_coexists_with_dialog(&s_geometry, total);
+#endif
+}
+
 bool storage_file_open(storage_file_t *sf, const char *path)
 {
     sf->buf = NULL;
