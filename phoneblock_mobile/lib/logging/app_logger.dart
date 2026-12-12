@@ -3,10 +3,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'caller_source.dart';
+import 'log_masking.dart';
 
 /// Singleton wrapper around the native log channel. Safe to use from
 /// anywhere, including before [init] has completed (calls are buffered
 /// until the channel is ready).
+///
+/// Message, error and stack trace are passed through [maskSecrets] before
+/// they are written, so an access token or password that ends up in a log
+/// message (e.g. as part of a URL) never reaches the log file.
 class AppLogger {
   AppLogger._();
   static AppLogger instance = AppLogger._();
@@ -56,10 +61,10 @@ class AppLogger {
     final entry = _PendingEntry(
       level: level,
       tag: tag,
-      msg: msg,
+      msg: maskSecrets(msg),
       src: extractCallerSource(),
-      error: error?.toString(),
-      stack: stack?.toString(),
+      error: error == null ? null : maskSecrets(error.toString()),
+      stack: stack == null ? null : maskSecrets(stack.toString()),
     );
     if (!_ready) {
       _pending.add(entry);

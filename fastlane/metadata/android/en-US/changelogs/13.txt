@@ -12,3 +12,4 @@ Version 1.4.0:
 * No lost Fritz!Box calls (#361)
 * Blocklist catch-up (#503)
 * Restricted Fritz!Box user suffices (#268)
+* No access token in the log (#872)
