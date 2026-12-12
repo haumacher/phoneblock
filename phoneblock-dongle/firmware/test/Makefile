@@ -9,7 +9,7 @@ IDF_PATH ?= $(HOME)/tools/esp/esp-idf
 CJSON_DIR := $(IDF_PATH)/components/json/cJSON
 
 BINS = test_strbuf test_sip_parse test_sip_frame test_sip_srv test_sip_auth test_sip_response test_tr064_parse test_sip_client_pick test_sip_client_pick_probe test_phone_norm test_api_scan test_log_capture test_improv_proto test_blocklist_lookup test_sched_time test_smtp_body test_mail_html test_mail_calls test_mail_rcpt test_name_filter test_version_cmp test_version_marker test_http_util test_net_local test_heap_guard test_platform_linux test_log_capture_linux test_time_sync_tz test_ota_manifest test_stats test_stats_small test_display_model test_display_probe test_storage_budget test_storage_sim test_storage_hostfs test_vad test_dialog test_dialog_probe test_audio_manifest \
-       test_announcement test_link_proto test_http_util_probe test_hostname test_hostname_probe test_board_hw
+       test_announcement test_link_proto test_http_util_probe test_hostname test_hostname_probe test_board_hw test_webhook_list test_webhook_list_probe
 
 test_sip_parse: test_sip_parse.c ../core/sip_parse.c ../core/sip_parse.h \
                 ../core/dial_rules.c ../core/dial_rules.h \
@@ -202,6 +202,18 @@ test_http_util_probe: test_http_util_probe.c ../main/http_util.c ../main/http_ut
 
 test_net_local: test_net_local.c ../main/net_local.c ../main/net_local.h
 	$(CC) $(CFLAGS) test_net_local.c ../main/net_local.c -o $@
+
+# The call webhook's receiver list: parsing the multi-line field (#843).
+test_webhook_list: test_webhook_list.c ../main/webhook_list.c ../main/webhook_list.h \
+                   ../main/net_local.c ../main/net_local.h ../main/strbuf.h
+	$(CC) $(CFLAGS) -fsanitize=address test_webhook_list.c ../main/webhook_list.c \
+	  ../main/net_local.c -o $@
+
+# Review probe: what the list accepts reads back unsplit (#843).
+test_webhook_list_probe: test_webhook_list_probe.c ../main/webhook_list.c ../main/webhook_list.h \
+                         ../main/net_local.c ../main/net_local.h ../main/strbuf.h
+	$(CC) $(CFLAGS) -fsanitize=address test_webhook_list_probe.c ../main/webhook_list.c \
+	  ../main/net_local.c -o $@
 
 test_heap_guard: test_heap_guard.c ../main/heap_guard_scan.c ../main/heap_guard_scan.h
 	$(CC) $(CFLAGS) test_heap_guard.c ../main/heap_guard_scan.c -o $@
@@ -417,6 +429,9 @@ test: $(BINS)
 	@if command -v node >/dev/null; then echo "→ display_js_check.js"; node display_js_check.js; \
 	 else echo "→ display_js_check.js skipped (no node)"; fi
 	@# The sign-in screen only for the dongle's own 401, not ingress's (#703, needs node).
+	@# The webhook field: several URLs, refused lines, test results (#843, needs node).
+	@if command -v node >/dev/null; then echo "→ webhook_js_check.js"; node webhook_js_check.js; \
+	 else echo "→ webhook_js_check.js skipped (no node)"; fi
 	@if command -v node >/dev/null; then echo "→ login_gate_js_check.js"; node login_gate_js_check.js; \
 	 else echo "→ login_gate_js_check.js skipped (no node)"; fi
 	@# Password fields must not receive saved browser passwords (#792, needs node).

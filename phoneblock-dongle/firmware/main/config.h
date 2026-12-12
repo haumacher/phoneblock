@@ -329,11 +329,12 @@ const char *config_smtp_from(void);
 // interpreting it — the web UI stores it verbatim, so it may carry
 // surrounding whitespace and empty entries.
 const char *config_smtp_to(void);
-// Call webhook (webhook.c): a plain-http URL in the home network that gets
-// one POST per listed call. Empty = off (default). Stored as the web UI
-// validated it (netloc_http_url_host()).
-#define CONFIG_WEBHOOK_URL_CAP 128
-const char *config_webhook_url(void);
+// Call webhook (webhook.c): up to WEBHOOK_MAX_URLS plain-http URLs in the
+// home network, each of which gets one POST per listed call. Separated by
+// a space (#843; an older version stored a single URL under the same key,
+// which reads as a list of one); "" = off (default). Stored as
+// webhook_list_normalize() produced it; read one URL with webhook_list_get().
+const char *config_webhook_urls(void);
 // Trigger toggles:
 //   on_error:  (default off) a daily mail when an ERROR was logged since the
 //              last one; also drives the immediate crash mail at boot.
@@ -546,9 +547,9 @@ typedef struct {
     const char *mail_on_spam;
     const char *mail_spam_only;   // "1"/"0", NULL = unchanged; default off
     const char *mail_on_update;
-    // Call webhook URL, "" = off. NULL = leave unchanged. The caller
-    // validates it before writing (see web.c).
-    const char *webhook_url;
+    // Call webhook URLs as webhook_list_normalize() stores them, "" = off.
+    // NULL = leave unchanged. The caller validates them (see web.c).
+    const char *webhook_urls;
     // POSIX TZ string for the wall clock. NULL = leave unchanged. The
     // caller is expected to validate it before writing (see web.c).
     const char *timezone;
