@@ -131,7 +131,7 @@ typedef struct {
     int             range_votes;    // raw neighbourhood (range) votes
     bool            wildcard;        // local-cache hit was a range/prefix, not exact
     // The local list that answered (BL_SRC_NONE for the live API): tells an
-    // address-book hit ("Eigene Blockliste", #765) from a community one,
+    // address-book hit ("Zusätzliche Blockliste", #765) from a community one,
     // both PB_ASSESS_SPAM_LIST.
     blocklist_source_t source;
     char            label[32];

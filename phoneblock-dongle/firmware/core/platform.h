@@ -359,6 +359,26 @@ int pb_http_stream_open_ex(const char *method, const char *url,
                            uint32_t timeout_ms, pb_http_stream_t **stream,
                            int *http_status, int64_t *content_length);
 
+// Flags of pb_http_stream_open_flags().
+// A redirect (3xx) is handed to the caller instead of being followed, so it
+// can check the target first (the address book discovery, carddav_sync.c):
+// pb_http_stream_location() tells where it points. Without it the Linux
+// client follows redirects itself, while the ESP32 stream never does.
+#define PB_HTTP_NO_REDIRECT 0x1u
+
+// As pb_http_stream_open_ex(), with PB_HTTP_* `flags`.
+int pb_http_stream_open_flags(const char *method, const char *url,
+                              const pb_http_header_t *headers, size_t header_count,
+                              const void *body, size_t body_len,
+                              uint32_t timeout_ms, unsigned flags,
+                              pb_http_stream_t **stream,
+                              int *http_status, int64_t *content_length);
+
+// The target of a redirect answer of `stream` (opened with
+// PB_HTTP_NO_REDIRECT) as an absolute URL into `out`: scheme, host, port and
+// path. false when the answer carries no usable Location or it does not fit.
+bool pb_http_stream_location(pb_http_stream_t *stream, char *out, size_t cap);
+
 // Reads up to `capacity` body bytes. Returns the byte count, 0 at the end of
 // the body, or a negative value when the transfer failed.
 int pb_http_stream_read(pb_http_stream_t *stream, void *buffer,

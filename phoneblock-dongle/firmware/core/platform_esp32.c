@@ -572,6 +572,21 @@ int pb_http_stream_open_ex(const char *method, const char *url,
                            uint32_t timeout_ms, pb_http_stream_t **stream,
                            int *http_status, int64_t *content_length)
 {
+    return pb_http_stream_open_flags(method, url, headers, header_count, body,
+                                     body_len, timeout_ms, 0, stream,
+                                     http_status, content_length);
+}
+
+// The stream never follows a redirect on the ESP32 (esp_http_client does so
+// only in esp_http_client_perform()), so PB_HTTP_NO_REDIRECT changes nothing.
+int pb_http_stream_open_flags(const char *method, const char *url,
+                              const pb_http_header_t *headers, size_t header_count,
+                              const void *body, size_t body_len,
+                              uint32_t timeout_ms, unsigned flags,
+                              pb_http_stream_t **stream,
+                              int *http_status, int64_t *content_length)
+{
+    (void)flags;
     if (stream) *stream = NULL;
     if (http_status) *http_status = 0;
     if (content_length) *content_length = 0;
@@ -628,6 +643,20 @@ int pb_http_stream_read(pb_http_stream_t *stream, void *buffer,
     if (capacity > INT_MAX) capacity = INT_MAX;
     return esp_http_client_read((esp_http_client_handle_t)stream, buffer,
                                 (int)capacity);
+}
+
+bool pb_http_stream_location(pb_http_stream_t *stream, char *out, size_t cap)
+{
+    if (!stream || !out || cap == 0 || cap > INT_MAX) return false;
+    out[0] = '\0';
+    // esp_http_client keeps the Location header of the answer; setting it as
+    // the client's URL resolves a relative one against the request (and
+    // refuses https -> http). The client is closed right after, so its URL no
+    // longer matters.
+    esp_http_client_handle_t client = (esp_http_client_handle_t)stream;
+    if (esp_http_client_set_redirection(client) != ESP_OK) return false;
+    if (esp_http_client_get_url(client, out, (int)cap) != ESP_OK) return false;
+    return strlen(out) + 1 < cap;
 }
 
 void pb_http_stream_close(pb_http_stream_t *stream)

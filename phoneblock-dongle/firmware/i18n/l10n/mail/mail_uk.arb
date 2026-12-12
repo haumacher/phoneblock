@@ -26,7 +26,7 @@
   "verdict.scope.number": "Номер",
   "verdict.spam_blacklist": "СПАМ (Чорний список, {scope})",
   "verdict.spam_blocklist": "СПАМ (список блокування, {scope})",
-  "verdict.spam_own_list": "SPAM (Власний список заблокованих, {scope})",
+  "verdict.spam_own_list": "SPAM (Додатковий список заблокованих, {scope})",
   "verdict.spam_name_pattern": "СПАМ (шаблон імені)",
   "verdict.spam": "СПАМ",
   "verdict.spam_votes": "SPAM ({direct} прямий, {range} діапазон)",

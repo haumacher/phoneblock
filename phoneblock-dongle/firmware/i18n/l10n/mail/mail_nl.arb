@@ -26,7 +26,7 @@
   "verdict.scope.number": "Nummer",
   "verdict.spam_blacklist": "SPAM (zwarte lijst, {scope})",
   "verdict.spam_blocklist": "SPAM (blokkeerlijst, {scope})",
-  "verdict.spam_own_list": "SPAM (Eigen blokkeerlijst, {scope})",
+  "verdict.spam_own_list": "SPAM (Extra blokkeerlijst, {scope})",
   "verdict.spam_name_pattern": "SPAM (naamspatronen)",
   "verdict.spam": "SPAM",
   "verdict.spam_votes": "SPAM ({direct} direct, {range} bereik)",

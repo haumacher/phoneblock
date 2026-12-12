@@ -163,30 +163,36 @@ test_storage_sim_s3: test_storage_sim.c lfs_host/lfs_sim.c lfs_host/lfs_sim.h \
 # extractor against answers of several servers split at every position, and
 # the run/merge writer of its PBBL file, read back through blocklist_lookup.c.
 # With AddressSanitizer: both parse server-chosen input into fixed buffers.
-BINS += test_carddav_tel test_carddav_list test_carddav_probe
-test_carddav_tel: test_carddav_tel.c ../main/carddav_tel.c ../main/carddav_tel.h
-	$(CC) $(CFLAGS) -fsanitize=address test_carddav_tel.c ../main/carddav_tel.c -o $@
+BINS += test_carddav_tel test_carddav_list test_carddav_probe test_carddav_props
+# The XML layer under both readers.
+CARDDAV_XML := ../main/carddav_xml.c ../main/carddav_xml.h
+test_carddav_props: test_carddav_props.c ../main/carddav_props.c ../main/carddav_props.h $(CARDDAV_XML)
+	$(CC) $(CFLAGS) -fsanitize=address test_carddav_props.c ../main/carddav_props.c ../main/carddav_xml.c -o $@
+
+test_carddav_tel: test_carddav_tel.c ../main/carddav_tel.c ../main/carddav_tel.h $(CARDDAV_XML)
+	$(CC) $(CFLAGS) -fsanitize=address test_carddav_tel.c ../main/carddav_tel.c ../main/carddav_xml.c -o $@
 
 test_carddav_list: test_carddav_list.c ../main/carddav_list.c ../main/carddav_list.h \
-                   ../main/carddav_tel.c ../main/carddav_tel.h \
+                   ../main/carddav_tel.c ../main/carddav_tel.h $(CARDDAV_XML) \
                    ../main/blocklist_lookup.c ../main/blocklist_lookup.h \
                    ../main/phone_norm.c ../main/phone_norm.h ../core/dial_rules.c
 	$(CC) $(CFLAGS) -fsanitize=address test_carddav_list.c ../main/carddav_list.c \
-	  ../main/carddav_tel.c ../main/blocklist_lookup.c ../main/phone_norm.c \
+	  ../main/carddav_tel.c ../main/carddav_xml.c ../main/blocklist_lookup.c ../main/phone_norm.c \
 	  ../core/dial_rules.c -o $@
 
 test_carddav_probe: test_carddav_probe.c ../main/carddav_list.c ../main/carddav_list.h \
-                   ../main/carddav_tel.c ../main/carddav_tel.h \
+                   ../main/carddav_tel.c ../main/carddav_tel.h $(CARDDAV_XML) \
                    ../main/blocklist_lookup.c ../main/blocklist_lookup.h \
                    ../main/phone_norm.c ../main/phone_norm.h ../core/dial_rules.c
 	$(CC) $(CFLAGS) -fsanitize=address test_carddav_probe.c ../main/carddav_list.c \
-	  ../main/carddav_tel.c ../main/blocklist_lookup.c ../main/phone_norm.c \
+	  ../main/carddav_tel.c ../main/carddav_xml.c ../main/blocklist_lookup.c ../main/phone_norm.c \
 	  ../core/dial_rules.c -o $@
 
 # The fetch and the lookup order through the real blocklist_sync.c,
 # carddav_sync.c, storage.c (hostfs) and config.c, the network faked.
 BINS += test_carddav_sync
 CARDDAV_SYNC_SRCS := ../main/blocklist_sync.c ../main/carddav_sync.c ../main/carddav_list.c \
+                     ../main/carddav_props.c ../main/carddav_xml.c \
                      ../main/carddav_tel.c ../main/blocklist_lookup.c ../main/phone_norm.c \
                      ../core/dial_rules.c ../main/storage.c ../main/config.c ../main/dialog.c \
                      ../main/hostname.c ../core/platform_linux.c ../main/log_capture.c
