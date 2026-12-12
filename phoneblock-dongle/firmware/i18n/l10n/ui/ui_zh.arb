@@ -60,6 +60,7 @@
   "status.calls.verdict.spam": "SPAM ({direct} 直接，{range} 范围)",
   "status.calls.verdict.spam_plain": "垃圾邮件",
   "status.calls.verdict.spam_list": "垃圾邮件（屏蔽列表，{scope}）",
+  "status.calls.verdict.own_list": "SPAM（个人拦截列表，{scope}）",
   "status.calls.verdict.suspect": "疑似垃圾邮件（{direct} 直接，{range} 范围）",
   "status.calls.verdict.blacklist": "垃圾邮件（黑名单，{scope}）",
   "status.calls.verdict.name_pattern": "SPAM（名称模式）",
@@ -260,6 +261,7 @@
   "status.localcache.run_now": "立即下载",
   "status.localcache.triggered": "下载已开始。",
   "status.localcache.busy": "下载正在进行中。",
+  "status.carddav.title": "自定义黑名单（CardDAV）",
   "status.carddav.intro": "将 CardDAV 通讯录（例如来自 Nextcloud 或 Radicale）用作额外的拦截列表：其中所有号码均会被拦截，若号码末尾带有 *，则会拦截整个号码范围。 Dongle 每天会查询一次该列表。但你在 phoneblock.net 上已放行的号码仍会正常接通。被拦截的来电会像其他来电一样上报给 PhoneBlock，而通讯录本身不会被上传。",
   "status.carddav.url": "通讯录地址",
   "status.carddav.url.help": "通讯录的完整 URL，例如 https://cloud.example.org/remote.php/dav/addressbooks/users/name/spam/。留空即为关闭。在家庭网络中也可使用 http://，但不支持自签名证书。",
@@ -577,6 +579,7 @@
   "status.rec.delete.confirm": "要删除这条录音吗？该通话仍会保留在列表中。",
   "status.rec.failed": "无法加载该照片。",
   "status.system.display.dim": "屏幕将在",
+  "status.system.display.dim.s3": "屏幕调暗时间",
   "status.system.display.dim.30": "30 秒",
   "status.system.display.dim.60": "60 秒（默认）",
   "status.system.display.dim.120": "2分钟",
@@ -584,7 +587,5 @@
   "status.system.display.dim.always": "从不（始终开启）",
   "status.system.display.dim.hint": "启动后、接听电话或按下按键后，显示屏会保持亮起状态。",
   "status.system.display.dim.hint.buttons": "使用设备上的按键，你可以重新开启设备并浏览最近的通话记录。",
-  "status.system.display.wake": "打开显示屏",
-  "status.calls.verdict.own_list": "SPAM（个人拦截列表，{scope}）",
-  "status.carddav.title": "自定义黑名单（CardDAV）"
+  "status.system.display.wake": "打开显示屏"
 }

@@ -60,6 +60,7 @@
   "status.calls.verdict.spam": "SPAM ({direct} directo, {range} rango)",
   "status.calls.verdict.spam_plain": "SPAM",
   "status.calls.verdict.spam_list": "SPAM (lista de bloqueo, {scope})",
+  "status.calls.verdict.own_list": "SPAM (Lista de bloqueados propia, {scope})",
   "status.calls.verdict.suspect": "SOSPECHA DE SPAM ({direct} directo, {range} rango)",
   "status.calls.verdict.blacklist": "SPAM (lista negra, {scope})",
   "status.calls.verdict.name_pattern": "SPAM (patrón de nombres)",
@@ -260,6 +261,7 @@
   "status.localcache.run_now": "Descargar ahora",
   "status.localcache.triggered": "Descarga iniciada.",
   "status.localcache.busy": "Descarga ya en curso.",
+  "status.carddav.title": "Lista de bloqueados personalizada (CardDAV)",
   "status.carddav.intro": "Una agenda CardDAV, por ejemplo, de Nextcloud o Radicale, como lista de números bloqueados adicional: se bloquearán todos los números que contenga; si se añade un * al final de un número, se bloqueará todo el rango de números. El Dongle la consulta una vez al día. Los números que hayas autorizado en phoneblock.net se seguirán conectando. Las llamadas bloqueadas se notifican a PhoneBlock como todas las demás; la agenda en sí no se sube.",
   "status.carddav.url": "Dirección de la agenda de contactos",
   "status.carddav.url.help": "URL completa de la agenda de direcciones, p. ej., https://cloud.example.org/remote.php/dav/addressbooks/users/name/spam/. Si está en blanco, significa que está desactivado. En la red doméstica también funciona http://; no se admiten certificados autofirmados.",
@@ -577,6 +579,7 @@
   "status.rec.delete.confirm": "¿Quieres borrar esta grabación? La llamada seguirá apareciendo en la lista.",
   "status.rec.failed": "No se ha podido cargar la grabación.",
   "status.system.display.dim": "Apagar la pantalla tras",
+  "status.system.display.dim.s3": "Oscurecer la pantalla tras",
   "status.system.display.dim.30": "30 segundos",
   "status.system.display.dim.60": "60 segundos (por defecto)",
   "status.system.display.dim.120": "2 minutos",
@@ -584,7 +587,5 @@
   "status.system.display.dim.always": "Nunca (siempre encendida)",
   "status.system.display.dim.hint": "El tiempo que permanece iluminada la pantalla tras el arranque, una llamada o al pulsar una tecla.",
   "status.system.display.dim.hint.buttons": "Con los botones del dispositivo puedes volver a encenderlo y consultar el historial de llamadas recientes.",
-  "status.system.display.wake": "Encender la pantalla",
-  "status.calls.verdict.own_list": "SPAM (Lista de bloqueados propia, {scope})",
-  "status.carddav.title": "Lista de bloqueados personalizada (CardDAV)"
+  "status.system.display.wake": "Encender la pantalla"
 }

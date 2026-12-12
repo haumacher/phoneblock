@@ -60,6 +60,7 @@
   "status.calls.verdict.spam": "SPAM ({direct} direct, {range} range)",
   "status.calls.verdict.spam_plain": "SPAM",
   "status.calls.verdict.spam_list": "SPAM (blocklist, {scope})",
+  "status.calls.verdict.own_list": "spam (Own blocklist, {scope})",
   "status.calls.verdict.suspect": "SPAM-SUSPECT ({direct} direct, {range} range)",
   "status.calls.verdict.blacklist": "SPAM (blacklist, {scope})",
   "status.calls.verdict.name_pattern": "SPAM (Name Pattern)",
@@ -260,6 +261,7 @@
   "status.localcache.run_now": "Download now",
   "status.localcache.triggered": "Download started.",
   "status.localcache.busy": "Download already running.",
+  "status.carddav.title": "Own blocklist (CardDAV)",
   "status.carddav.intro": "A CardDAV address book, e.g., from Nextcloud or Radicale, can be used as an additional blocklist: All numbers in it are blocked; a * at the end of a number blocks the entire number range. The Dongle retrieves this list once a day. Numbers that you have approved on phoneblock.net will still be allowed through. Calls that are blocked are reported to PhoneBlock just like any other calls; the address book itself is not uploaded.",
   "status.carddav.url": "Address book address",
   "status.carddav.url.help": "Full URL of the address book, e.g., https://cloud.example.org/remote.php/dav/addressbooks/users/name/spam/. Blank = off. On a home network, http:// also works; self-signed certificates are not supported.",
@@ -585,7 +587,5 @@
   "status.system.display.dim.always": "Never (always on)",
   "status.system.display.dim.hint": "This is how long the display stays on after booting, receiving a call, or pressing a button.",
   "status.system.display.dim.hint.buttons": "Use the buttons on the device to turn it back on and scroll through your recent calls.",
-  "status.system.display.wake": "Turn on the display",
-  "status.calls.verdict.own_list": "spam (Own blocklist, {scope})",
-  "status.carddav.title": "Own blocklist (CardDAV)"
+  "status.system.display.wake": "Turn on the display"
 }

@@ -60,6 +60,7 @@
   "status.calls.verdict.spam": "SPAM ({direct} прямий, {range} діапазон)",
   "status.calls.verdict.spam_plain": "СПАМ",
   "status.calls.verdict.spam_list": "СПАМ (список блокування, {scope})",
+  "status.calls.verdict.own_list": "SPAM (Власний список заблокованих номерів, {scope})",
   "status.calls.verdict.suspect": "ПІДОЗРА НА СПАМ ({direct} безпосередньо, {range} діапазон)",
   "status.calls.verdict.blacklist": "СПАМ (Чорний список, {scope})",
   "status.calls.verdict.name_pattern": "СПАМ (шаблон імені)",
@@ -260,6 +261,7 @@
   "status.localcache.run_now": "Завантажити зараз",
   "status.localcache.triggered": "Завантаження розпочато.",
   "status.localcache.busy": "Завантаження вже триває.",
+  "status.carddav.title": "Власний список заблокованих (CardDAV)",
   "status.carddav.intro": "Адресна книга CardDAV, наприклад, з Nextcloud або Radicale, як додатковий список заблокованих номерів: усі номери в ній будуть заблоковані, а символ * наприкінці номера блокує весь діапазон номерів. Донгл оновлює цей список один раз на день. Номери, які ви дозволили на phoneblock.net, все одно пропускаються. Заблоковані дзвінки, як і всі інші, повідомляються в PhoneBlock, а сама адресна книга не завантажується.",
   "status.carddav.url": "Адреса адресної книги",
   "status.carddav.url.help": "Повний URL-адресу адресної книги, наприклад https://cloud.example.org/remote.php/dav/addressbooks/users/name/spam/. Порожнє поле = вимкнено. У домашній мережі також працює http://, самопідписані сертифікати не підтримуються.",
@@ -577,6 +579,7 @@
   "status.rec.delete.confirm": "Видалити цей запис? Дзвінок залишиться у списку.",
   "status.rec.failed": "Не вдалося завантажити запис.",
   "status.system.display.dim": "Вимкнути дисплей через",
+  "status.system.display.dim.s3": "Зменшення яскравості дисплея через",
   "status.system.display.dim.30": "30 секунд",
   "status.system.display.dim.60": "60 секунд (за замовчуванням)",
   "status.system.display.dim.120": "2 хвилини",
@@ -584,7 +587,5 @@
   "status.system.display.dim.always": "Ніколи (завжди увімкнено)",
   "status.system.display.dim.hint": "Саме стільки часу дисплей залишається увімкненим після завантаження системи, дзвінка або натискання клавіші.",
   "status.system.display.dim.hint.buttons": "За допомогою кнопок на пристрої ти можеш знову увімкнути його та переглянути останні дзвінки.",
-  "status.system.display.wake": "Увімкнути дисплей",
-  "status.calls.verdict.own_list": "SPAM (Власний список заблокованих номерів, {scope})",
-  "status.carddav.title": "Власний список заблокованих (CardDAV)"
+  "status.system.display.wake": "Увімкнути дисплей"
 }

@@ -113,6 +113,11 @@
     "description": "Table header: number",
     "x-translated": "9a605d5f"
   },
+  "calls.number.suppressed": "unterdrückt",
+  "@calls.number.suppressed": {
+    "description": "Status-mail call table: Caller with a suppressed number",
+    "x-translated": "994f2f74"
+  },
   "calls.name": "Name",
   "@calls.name": {
     "description": "Table header: name",
@@ -194,6 +199,11 @@
   "@verdict.test": {
     "description": "Status-mail string (verdict.test): verdict of a test call to the dongle's own extension",
     "x-translated": "784dd132"
+  },
+  "verdict.anonymous": "abgewiesen",
+  "@verdict.anonymous": {
+    "description": "Status-mail verdict: Suppressed-number caller answered with an announcement",
+    "x-translated": "c6504e3a"
   },
   "verdict.error": "Fehler",
   "@verdict.error": {

@@ -60,6 +60,7 @@
   "status.calls.verdict.spam": "البريد العشوائي ({direct} مباشر، {range} نطاق)",
   "status.calls.verdict.spam_plain": "البريد العشوائي",
   "status.calls.verdict.spam_list": "البريد العشوائي (قائمة الحظر، {scope})",
+  "status.calls.verdict.own_list": "SPAM (قائمة الحظر الخاصة، {scope})",
   "status.calls.verdict.suspect": "اشتباه في البريد العشوائي ({direct} مباشر، {range} نطاق)",
   "status.calls.verdict.blacklist": "البريد العشوائي (القائمة السوداء، {scope})",
   "status.calls.verdict.name_pattern": "البريد العشوائي (أنماط الأسماء)",
@@ -260,6 +261,7 @@
   "status.localcache.run_now": "تنزيل الآن",
   "status.localcache.triggered": "بدأ التنزيل.",
   "status.localcache.busy": "التنزيل جارٍ بالفعل.",
+  "status.carddav.title": "قائمة الحظر الخاصة (CardDAV)",
   "status.carddav.intro": "دفتر عناوين CardDAV، على سبيل المثال من Nextcloud أو Radicale، كقائمة حظر إضافية: يتم حظر جميع الأرقام الموجودة فيه، ويؤدي وضع علامة * في نهاية الرقم إلى حظر نطاق الأرقام بأكمله. يقوم جهاز Dongle باسترداد هذه القائمة مرة واحدة يوميًا. أما الأرقام التي قمت بإتاحة الوصول إليها على موقع phoneblock.net، فسيتم تمريرها على أي حال. يتم الإبلاغ عن المكالمات المحظورة إلى PhoneBlock مثل أي مكالمات أخرى، ولا يتم تحميل دفتر العناوين نفسه.",
   "status.carddav.url": "عنوان دفتر العناوين",
   "status.carddav.url.help": "عنوان URL الكامل لدفتر العناوين، على سبيل المثال https://cloud.example.org/remote.php/dav/addressbooks/users/name/spam/. فارغ = معطل. في الشبكة المنزلية، يمكن أيضًا استخدام http://، ولا يتم دعم الشهادات الموقعة ذاتيًا.",
@@ -577,6 +579,7 @@
   "status.rec.delete.confirm": "هل تريد حذف هذا التسجيل؟ ستبقى المكالمة في القائمة.",
   "status.rec.failed": "تعذر تحميل المقطع الصوتي.",
   "status.system.display.dim": "إيقاف تشغيل الشاشة بعد",
+  "status.system.display.dim.s3": "تعتيم الشاشة بعد",
   "status.system.display.dim.30": "30 ثانية",
   "status.system.display.dim.60": "60 ثانية (الافتراضي)",
   "status.system.display.dim.120": "دقيقتان",
@@ -584,7 +587,5 @@
   "status.system.display.dim.always": "أبدًا (مضاء دائمًا)",
   "status.system.display.dim.hint": "هذه هي المدة التي تظل فيها الشاشة مضاءة بعد التشغيل أو تلقي مكالمة أو الضغط على أحد الأزرار.",
   "status.system.display.dim.hint.buttons": "باستخدام الأزرار الموجودة على الجهاز، يمكنك إعادة تشغيله وتصفح المكالمات الأخيرة.",
-  "status.system.display.wake": "تشغيل الشاشة",
-  "status.calls.verdict.own_list": "SPAM (قائمة الحظر الخاصة، {scope})",
-  "status.carddav.title": "قائمة الحظر الخاصة (CardDAV)"
+  "status.system.display.wake": "تشغيل الشاشة"
 }

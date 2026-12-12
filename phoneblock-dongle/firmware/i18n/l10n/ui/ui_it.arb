@@ -60,6 +60,7 @@
   "status.calls.verdict.spam": "SPAM ({direct} diretto, {range} intervallo)",
   "status.calls.verdict.spam_plain": "SPAM",
   "status.calls.verdict.spam_list": "SPAM (lista di blocco, {scope})",
+  "status.calls.verdict.own_list": "SPAM (Lista di blocco personale, {scope})",
   "status.calls.verdict.suspect": "SOSPETTO DI SPAM ({direct} diretto, {range} intervallo)",
   "status.calls.verdict.blacklist": "SPAM (lista nera, {scope})",
   "status.calls.verdict.name_pattern": "SPAM (modello di nome)",
@@ -260,6 +261,7 @@
   "status.localcache.run_now": "Scarica ora",
   "status.localcache.triggered": "Download avviato.",
   "status.localcache.busy": "Il download è già in corso.",
+  "status.carddav.title": "Lista di blocco personalizzata (CardDAV)",
   "status.carddav.intro": "Una rubrica CardDAV, ad esempio da Nextcloud o Radicale, come lista di blocco aggiuntiva: tutti i numeri in essa contenuti vengono bloccati; un * alla fine di un numero blocca l'intero intervallo di numeri. Il Dongle la recupera una volta al giorno. I numeri che hai autorizzato su phoneblock.net vengono comunque inoltrati. Le chiamate bloccate vengono segnalate a PhoneBlock come tutte le altre; la rubrica stessa non viene caricata.",
   "status.carddav.url": "Indirizzo della rubrica",
   "status.carddav.url.help": "URL completo della rubrica, ad esempio https://cloud.example.org/remote.php/dav/addressbooks/users/name/spam/. Vuoto = disattivato. Nella rete domestica è possibile anche http://; i certificati autofirmati non sono supportati.",
@@ -577,6 +579,7 @@
   "status.rec.delete.confirm": "Elimina questa registrazione? La chiamata rimane nell'elenco.",
   "status.rec.failed": "Non è stato possibile caricare il file.",
   "status.system.display.dim": "Spegnimento del display dopo",
+  "status.system.display.dim.s3": "Scurimento dello schermo dopo",
   "status.system.display.dim.30": "30 secondi",
   "status.system.display.dim.60": "60 secondi (impostazione predefinita)",
   "status.system.display.dim.120": "2 minuti",
@@ -584,7 +587,5 @@
   "status.system.display.dim.always": "Mai (sempre accesa)",
   "status.system.display.dim.hint": "Per quanto tempo rimane illuminato il display dopo l'avvio, una chiamata o la pressione di un tasto.",
   "status.system.display.dim.hint.buttons": "Utilizzando i pulsanti presenti sul dispositivo, puoi riaccenderlo e scorrere l'elenco delle ultime chiamate.",
-  "status.system.display.wake": "Accendere il display",
-  "status.calls.verdict.own_list": "SPAM (Lista di blocco personale, {scope})",
-  "status.carddav.title": "Lista di blocco personalizzata (CardDAV)"
+  "status.system.display.wake": "Accendere il display"
 }

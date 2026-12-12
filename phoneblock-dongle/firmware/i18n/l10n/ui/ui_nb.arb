@@ -60,6 +60,7 @@
   "status.calls.verdict.spam": "SPAM ({direct} direkte, {range} rekkevidde)",
   "status.calls.verdict.spam_plain": "SPAM",
   "status.calls.verdict.spam_list": "SPAM (blokkeringsliste, {scope})",
+  "status.calls.verdict.own_list": "SPAM (Egen blokkeringsliste, {scope})",
   "status.calls.verdict.suspect": "MISTANKE OM SPAM ({direct} direkte, {range} Range)",
   "status.calls.verdict.blacklist": "SPAM (svarteliste, {scope})",
   "status.calls.verdict.name_pattern": "SPAM (navnemønster)",
@@ -260,6 +261,7 @@
   "status.localcache.run_now": "Last ned nå",
   "status.localcache.triggered": "Nedlastingen har startet.",
   "status.localcache.busy": "Nedlastingen er allerede i gang.",
+  "status.carddav.title": "Egen blokkeringsliste (CardDAV)",
   "status.carddav.intro": "En CardDAV-adressebok, f.eks. fra Nextcloud eller Radicale, som en ekstra blokkeringsliste: Alle numrene i den blir blokkert, og et * på slutten av et nummer blokkerer hele nummerområdet. Donglen henter den én gang om dagen. Nummer du har godkjent på phoneblock.net, blir likevel sluppet gjennom. Blokkerte anrop rapporteres til PhoneBlock på samme måte som alle andre, men adresseboken i seg selv lastes ikke opp.",
   "status.carddav.url": "Adresse til adresseboken",
   "status.carddav.url.help": "Fullstendig URL for adresseboken, f.eks. https://cloud.example.org/remote.php/dav/addressbooks/users/name/spam/. Tomt = deaktivert. I hjemmenettverket fungerer også http://, men selvsignerte sertifikater støttes ikke.",
@@ -577,6 +579,7 @@
   "status.rec.delete.confirm": "Skal denne opptaket slettes? Samtalen forblir i listen.",
   "status.rec.failed": "Opptaket kunne ikke lastes inn.",
   "status.system.display.dim": "Slå av skjermen etter",
+  "status.system.display.dim.s3": "Skjermen blir mørkere etter",
   "status.system.display.dim.30": "30 sekunder",
   "status.system.display.dim.60": "60 sekunder (standard)",
   "status.system.display.dim.120": "2 minutter",
@@ -584,7 +587,5 @@
   "status.system.display.dim.always": "Aldri (alltid på)",
   "status.system.display.dim.hint": "Så lenge lyser skjermen etter oppstart, en samtale eller et tastetrykk.",
   "status.system.display.dim.hint.buttons": "Med knappene på enheten kan du slå den på igjen og bla gjennom de siste samtalene.",
-  "status.system.display.wake": "Slå på skjermen",
-  "status.calls.verdict.own_list": "SPAM (Egen blokkeringsliste, {scope})",
-  "status.carddav.title": "Egen blokkeringsliste (CardDAV)"
+  "status.system.display.wake": "Slå på skjermen"
 }

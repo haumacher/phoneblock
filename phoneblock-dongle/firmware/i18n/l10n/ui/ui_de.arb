@@ -2935,7 +2935,8 @@
   },
   "status.system.display.dim.s3": "Display abdunkeln nach",
   "@status.system.display.dim.s3": {
-    "description": "Dongle web UI: display dim timeout label for the T-Dongle-S3"
+    "description": "Dongle web UI: display dim timeout label for the T-Dongle-S3",
+    "x-translated": "8f84013"
   },
   "status.system.display.dim.30": "30 Sekunden",
   "@status.system.display.dim.30": {

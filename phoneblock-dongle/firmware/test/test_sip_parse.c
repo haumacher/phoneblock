@@ -583,6 +583,14 @@ static void test_anonymous_caller(void)
                 true, sip_is_anonymous_caller("sip:anonymous@anonymous.invalid", "anonymous"));
     report_bool("anonymous caller", "WITHHELD",
                 true, sip_is_anonymous_caller("sips:WITHHELD@example.net", "WITHHELD"));
+    report_bool("anonymous caller", "restricted",
+                true, sip_is_anonymous_caller("sip:restricted@example.net", "restricted"));
+    report_bool("anonymous caller", "PRIVATE",
+                true, sip_is_anonymous_caller("sip:PRIVATE@example.net", "PRIVATE"));
+    report_bool("anonymous caller", "unavailable",
+                false, sip_is_anonymous_caller("sip:unavailable@example.net", "unavailable"));
+    report_bool("anonymous caller", "UNKNOWN",
+                false, sip_is_anonymous_caller("sip:UNKNOWN@example.net", "UNKNOWN"));
     report_bool("anonymous caller", "sip:@fritz.box",
                 true, sip_is_anonymous_caller("sip:@fritz.box", ""));
     report_bool("anonymous caller", "**622",

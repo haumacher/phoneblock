@@ -764,6 +764,38 @@ static void test_policy(void)
           o.community_bytes / KB);
 }
 
+static void test_anonymous_announcement(void)
+{
+    printf("custom anonymous announcement and community budget\n");
+    device_t d = { 240 * KB, 96 * KB, 49 * KB, 1000 * KB, false, false, 0 };
+    memset(&s_out, 0, sizeof(s_out));
+    s_evictions = 0;
+    s_dialog_have = -1;
+    sim_init();
+    calls_create();
+    size_t w;
+    bool spam = sim_write_file("/announcement.alaw", (size_t)d.custom, 8192, &w);
+    new_i18n(&d, 0);
+    new_blocklist(&d);
+    long before = sim_file_size("/community.bin");
+    sim_log_reset();
+    storage_make_room(120 * KB, "/spiffs/announcement-anon.alaw");
+    bool anon = sim_write_file("/announcement-anon.alaw", 120 * KB, 8192, &w);
+    new_blocklist(&d);
+    long after = sim_file_size("/community.bin");
+#ifndef SIM_S3
+    bool list_expected = after < before;
+#else
+    bool list_expected = after == before;
+#endif
+    CHECK(spam && anon && s_out.write_failures == 0 && list_expected
+          && sim_file_size("/announcement.alaw") == 240 * KB
+          && sim_file_size("/announcement-anon.alaw") == 120 * KB
+          && sim_log_count('W') == 0 && sim_log_count('E') == 0,
+          "both recordings kept, community %ld KB -> %ld KB",
+          before / KB, after / KB);
+}
+
 #ifdef SIM_S3
 static void test_recordings(void)
 {
@@ -983,6 +1015,7 @@ int main(void)
     test_storage_download();
     test_replace();
     test_policy();
+    test_anonymous_announcement();
     test_carddav();
     test_self_healing();
     test_dialog_replacement();

@@ -154,6 +154,25 @@ int main(void)
            "%d log entries, max SMTP line %zu bytes\n",
            calls.new_calls, rows, nerr, s_max_line);
 
+    stats_record_call_assessed("", "", VERDICT_SPAM, PB_ASSESS_ANONYMOUS);
+    mail_calls_window(false, true, &calls);
+    body_len = mail_status_build_html(body, sizeof(body), &counters,
+        &calls, false, NULL, 0, 0, &newest_us, true);
+    REQUIRE(body_len < sizeof(body));
+    char *anon_row = strstr(body, "<td>no caller ID</td>");
+    REQUIRE(anon_row != NULL);
+    char *verdict = strstr(anon_row, "<td>rejected</td>");
+    char *end_row = strstr(anon_row, "</tr>");
+    REQUIRE(verdict != NULL && end_row != NULL && verdict < end_row);
+
+    stats_record_call_assessed("0301234567", "", VERDICT_SPAM, PB_ASSESS_ANONYMOUS);
+    mail_calls_window(false, true, &calls);
+    body_len = mail_status_build_html(body, sizeof(body), &counters,
+        &calls, false, NULL, 0, 0, &newest_us, true);
+    REQUIRE(body_len < sizeof(body));
+    REQUIRE(strstr(body, "<td>no caller ID</td>") != NULL);
+    REQUIRE(strstr(body, "0301234567") == NULL);
+
     stats_calls_close();
     unlink(config_path);
     unlink(calls_path);
