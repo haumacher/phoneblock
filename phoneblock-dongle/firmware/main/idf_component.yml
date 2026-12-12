@@ -1,5 +1,8 @@
 dependencies:
-  espressif/mdns: "^1.3.0"
+  # Pinned: dependencies.lock is not tracked, and a floating version changed
+  # the image size between trees (1.15 enables MDNS_ENABLE_BROWSE by default;
+  # the ESP32-C3 has only a few hundred bytes left).
+  espressif/mdns: "==1.15.1"
   espressif/esp_libsrtp: "^1.0.0"
   # LittleFS for the storage partition of every target (main/storage.h).
   # Pinned to the 1.22 line.
