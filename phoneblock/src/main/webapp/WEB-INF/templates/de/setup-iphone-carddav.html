@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<head th:replace="~{fragments/page :: head(titleKey='page.setup-iphone-carddav.title', descriptionKey='page.setup-iphone-carddav.description', titleText=null, descriptionText=null)}"></head>
+
+<body th:dir="${currentLang.direction}">
+<div th:replace="~{fragments/page :: header(location=${currentPage})}"></div>
+
+<section class="section">
+	<div class="content">
+		<h1 data-tx="t0001:ab611ecc">iPhone-Installation</h1>
+
+		<div class="notification is-warning" id="deprecated">
+			<p data-tx="t0029:8e62e203">
+				<strong>Veraltete Variante:</strong> Die Einrichtung mit einem CardDAV-Telefonbuch wird nicht mehr empfohlen.
+				Nutze stattdessen die App Rufnummernsperre.
+			</p>
+			<p class="mt-2">
+				<a data-tx="t0030:6ec102c6" id="appLink" th:href="@{/setup-iphone}">Zur Einrichtung mit der App</a>
+			</p>
+		</div>
+
+		<h2 data-tx="t0028:f6081a2d">Installation als CardDAV-Telefonbuch</h2>
+
+		<p data-tx="t0002:2b88b172">
+			Die Installation fügt das PhoneBlock-Adressbuch zu Deinen Kontakten hinzu. Wenn Du einen Anruf von einer
+			Spam-Nummer erhältst, wird dir das dann sofort angezeigt, z.B. "SPAM: 03016637169". Auch in den verpassten
+			Anrufen siehst Du gleich, dass sich hier ein Rückruf nicht lohnt, ohne erst die Nummer zu googlen.
+		</p>
+
+		<div class="notification is-warning">
+			<p data-tx="t0023:f940709d"><strong>Hinweis:</strong> Bei dieser Methode werden alle SPAM-Nummern der Blocklist (mehrere tausend Einträge)
+			als Kontakte in Dein iPhone-Adressbuch synchronisiert. Das ist normal und notwendig, damit die SPAM-Kennzeichnung
+			beim Anruf funktioniert. Die SPAM-Einträge erscheinen in Deiner Kontaktliste, können aber nicht einzeln gelöscht
+			werden, ohne die gesamte PhoneBlock-Synchronisation zu entfernen.</p>
+			<p class="mt-2" data-tx="t0024:f5b69b15">Falls Dich die vielen SPAM-Einträge in Deinem Adressbuch stören, kannst Du in den
+			<a th:href="@{/settings}">Einstellungen</a> die Anzahl der synchronisierten Einträge reduzieren.
+			Beachte aber, dass damit auch der Schutz vor SPAM-Anrufen eingeschränkt wird.</p>
+		</div>
+
+		<p data-tx="t0003:85b28045">
+			Die Installation läuft in den folgenden Schritten:
+		</p>
+
+   		<ol>
+   		<li><a data-tx="t0004:61875b8b" th:href="@{/login(location=${currentPage})}">Melde Dich bei PhoneBlock an.</a></li>
+   		<li data-tx="t0005:a31aa698">Öffne "Einstellungen" &gt; "Kontakte" &gt; "Accounts".</li>
+   		<li data-tx="t0006:ab5dd94a">Tippe auf "Account hinzufügen" - "Andere" &gt; "CardDAV-Account hinzufügen".</li>
+   		<li>
+   			<div data-tx="t0007:77f669c0">Gib deine Zugangsdaten ein und tippe auf "Weiter".</div>
+   			<dl>
+			<dt><b data-tx="t0016:e4287b86">Server</b></dt>
+			<dd><code dir="ltr" id="url">https://phoneblock.net<th:block th:text="${contextPath}"></th:block>/contacts/</code><a class="copyToClipboard" data-tx="t0013:3f7efe41" href="#" id="url_" title="In die Zwischenablage kopieren."><i class="fa-solid fa-copy"></i></a></dd>
+
+			<dt><b data-tx="t0017:548c40c1">Benutzername</b></dt>
+			<dd>
+			<th:block th:if="${userName}"><code dir="ltr" id="login" th:text="${userName}"></code><a class="copyToClipboard" data-tx="t0014:3f7efe41" href="#" id="login_" title="In die Zwischenablage kopieren."><i class="fa-solid fa-copy"></i></a></th:block>
+			<span data-tx="t0018:ae0111da" th:unless="${userName}"><a th:href="@{/login(location=${currentPage})}">Melde Dich an</a>, um Deinen Benutzernamen zu sehen.</span>
+			</dd>
+
+			<dt><b data-tx="t0019:e99dee32">Passwort</b></dt>
+			<dd>
+			<th:block th:if="${token}"><code dir="ltr" id="passwd" th:text="${token}"></code><a class="copyToClipboard" data-tx="t0015:3f7efe41" href="#" id="passwd_" title="In die Zwischenablage kopieren."><i class="fa-solid fa-copy"></i></a></th:block>
+			<span data-tx="t0020:aa45285a" th:unless="${token}">Wurde Dir direkt nach der ersten Anmeldung angezeigt, Du kannst <a th:href="@{/settings}">in den Einstellungen</a> ein neues generieren.</span>
+			</dd>
+
+			<dt><b data-tx="t0021:c1a59138">Beschreibung</b></dt>
+			<dd data-tx="t0022:88251796">PhoneBlock</dd>
+   			</dl>
+   		</li>
+   		<li data-tx="t0008:e822af69">Aktiviere "Kontakte" und tippe auf "Sichern".</li>
+		<li data-tx="t0009:257d1868">Nun siehst du Anrufe mit "SPAM: ..." in deinem Kontaktbuch und beim Klingeln. Du siehst dann gleich, ob es sich lohn ran zu gehen oder zurück zu rufen.</li>
+   		</ol>
+
+		<p data-tx="t0010:943e8468">
+			Du hast die Zugangsdaten nicht mehr zur Hand? Macht nichts, einfach
+			<a th:href="@{/settings}">in den Einstellungen das Passwort zurücksetzen</a>.
+		</p>
+
+   		<p data-tx="t0012:707461f9">
+    		Wenn du PhoneBlock nur auf dem iPhone benutzt kannst du auch die Anzahl der Einträge <a th:href="@{/settings}">in den Einstellungen</a> höher stellen.
+			Sollte es damit Probleme geben, dann melde Dich bitte (siehe <a th:href="@{/faq}">FAQ</a>).
+   		</p>
+	</div>
+</section>
+
+<div th:replace="~{fragments/page :: footer}"></div>
+</body>
+</html>

@@ -9,63 +9,34 @@
 	<div class="content">
 		<h1 data-tx="t0001:ab611ecc">安装 iPhone</h1>
 
-		<div class="notification is-info">
-			<p class="is-size-5"><strong data-tx="t0025:944f7a03">新功能：PhoneBlock iPhone 应用程序</strong></p>
-			<p class="mt-2" data-tx="t0026:41efd170">针对 iPhone 的本地 PhoneBlock 应用程序目前正在开发中！该应用程序将提供比 CardDAV 集成更多的功能。您已经可以参与测试：</p>
-			<p class="mt-3">
-				<a class="button is-primary" href="https://testflight.apple.com/join/Xb2kpjDs" rel="noopener" target="_blank">
-					<span class="icon">
-						<i class="fa-brands fa-apple"></i>
-					</span>
-					<span data-tx="t0027:6c59829">前往测试版注册 (TestFlight)</span>
-				</a>
-			</p>
-		</div>
+		<h2 data-tx="t0002:1f88f618">“Rufnummernsperre”应用</h2>
 
-		<h2 data-tx="t0028:f6081a2d">安装为 CardDAV 电话簿</h2>
+		<p data-tx="t0003:1716122e">在 iPhone 上使用 PhoneBlock 最简单的方法，就是通过 App Store 下载“Rufnummernsperre”应用。该应用会与您的 PhoneBlock 账户连接，并将拦截列表同步到 iOS 的来电拦截功能中。这样，来自 PhoneBlock 数据库中的号码的广告来电就会被拦截。</p>
 
-		<p data-tx="t0002:2b88b172">安装程序会将 PhoneBlock 地址簿添加到您的通讯录中。如果您接到垃圾号码打来的电话，它会立即显示出来，例如 "SPAM: 03016637169"。您还可以在未接来电中立即看到不值得回拨的号码，而无需先谷歌这个号码。</p>
+		<p>
+			<a class="button is-primary" href="https://apps.apple.com/de/app/rufnummernsperre/id6832275076" id="appStoreLink" rel="noopener" target="_blank">
+				<span class="icon">
+					<i class="fa-brands fa-app-store-ios"></i>
+				</span>
+				<span data-tx="t0004:709c001f">在 App Store 中下载</span>
+			</a>
+		</p>
 
-		<div class="notification is-warning">
-			<p data-tx="t0023:f940709d"><strong>注意：</strong>使用这种方法，拦截列表中的所有垃圾邮件号码（几千个条目）都会同步为 iPhone 通讯录中的联系人。这是正常现象，也是您拨打电话时 SPAM 标签发挥作用的必要条件。SPAM 条目会出现在联系人列表中，但如果不删除整个 PhoneBlock 同步，则无法单独删除。</p>
-			<p class="mt-2" data-tx="t0024:f5b69b15">如果您对通讯录中的大量垃圾邮件条目感到困扰，可以在 <a th:href="@{/settings}"> 设置</a>中减少同步条目的数量。但请注意，这也会限制对垃圾电话的保护。</p>
-		</div>
+		<p data-tx="t0005:713fe762"><strong>前提条件：</strong>运行 iOS 17 或更高版本的 iPhone。</p>
 
-		<p data-tx="t0003:85b28045">安装步骤如下：</p>
+		<h3 data-tx="t0006:ca1e9622">设施</h3>
 
-   		<ol>
-   		<li><a data-tx="t0004:61875b8b" th:href="@{/login(location=${currentPage})}">在 PhoneBlock 注册。</a></li>
-   		<li data-tx="t0005:a31aa698">打开 "设置"&gt;"通讯录"&gt;"账户"。</li>
-   		<li data-tx="t0006:ab5dd94a">点击 "添加账户" - "其他" &gt; "添加 CardDAV 账户"。</li>
-   		<li>
-   			<div data-tx="t0007:77f669c0">输入您的访问数据，然后点击 "继续"。</div>
-   			<dl>
-			<dt><b data-tx="t0016:e4287b86">服务器</b></dt>
-			<dd><code dir="ltr" id="url">https://phoneblock.net<th:block th:text="${contextPath}"></th:block>/contacts/</code><a class="copyToClipboard" data-tx="t0013:3f7efe41" href="#" id="url_" title="复制到剪贴板"><i class="fa-solid fa-copy"></i></a></dd>
+		<ol>
+			<li data-tx="t0007:8917987f">从App Store安装“Rufnummernsperre”应用。</li>
+			<li data-tx="t0008:e851de9c">打开该应用，并将其与您的PhoneBlock账户绑定。</li>
+			<li data-tx="t0009:d906a021">在 iOS 设置中允许该应用拦截来电。</li>
+		</ol>
 
-			<dt><b data-tx="t0017:548c40c1">用户名</b></dt>
-			<dd>
-			<th:block th:if="${userName}"><code dir="ltr" id="login" th:text="${userName}"></code><a class="copyToClipboard" data-tx="t0014:3f7efe41" href="#" id="login_" title="复制到剪贴板"><i class="fa-solid fa-copy"></i></a></th:block>
-			<span data-tx="t0018:ae0111da" th:unless="${userName}"><a th:href="@{/login(location=${currentPage})}">登录</a>，查看您的用户名。</span>
-			</dd>
+		<p data-tx="t0010:f4f17955">“Rufnummernsperre”应用由一位独立开发者开发，该开发者同时也负责该应用的技术支持。</p>
 
-			<dt><b data-tx="t0019:e99dee32">暗号</b></dt>
-			<dd>
-			<th:block th:if="${token}"><code dir="ltr" id="passwd" th:text="${token}"></code><a class="copyToClipboard" data-tx="t0015:3f7efe41" href="#" id="passwd_" title="复制到剪贴板"><i class="fa-solid fa-copy"></i></a></th:block>
-			<span data-tx="t0020:aa45285a" th:unless="${token}">第一次登录后直接显示，您可以在设置中生成一个新的<a th:href="@{/settings}"></a>。</span>
-			</dd>
-
-			<dt><b data-tx="t0021:c1a59138">说明</b></dt>
-			<dd data-tx="t0022:88251796">PhoneBlock</dd>
-   			</dl>
-   		</li>
-   		<li data-tx="t0008:e822af69">激活 "通讯录 "并点击 "保存"。</li>
-		<li data-tx="t0009:257d1868">现在，您可以在联系人簿中看到标有 "SPAM: ..." 的来电以及来电铃声。这样你就可以立即知道是否值得接听或回拨。</li>
-   		</ol>
-
-		<p data-tx="t0010:943e8468">您手头没有访问数据了？没关系，只需在设置中<a th:href="@{/settings}">重新设置密码</a>即可。</p>
-
-   		<p data-tx="t0012:707461f9">如果只在 iPhone 上使用 PhoneBlock，也可以在设置<a th:href="@{/settings}"></a>中增加条目数。如果有任何问题，请告知我们（请参阅<a th:href="@{/faq}">常见问题</a>）。</p>
+		<p class="mt-5">
+			<a data-tx="t0011:8aab2da" id="carddavLink" th:href="@{/setup-iphone-carddav}">不使用应用程序的旧版本：CardDAV通讯录</a>
+		</p>
 	</div>
 </section>
 
