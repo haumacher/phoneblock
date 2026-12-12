@@ -631,10 +631,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fritzboxTitle => '弗里茨盒子';
 
   @override
-  String get fritzboxConnected => '已连接';
+  String get fritzboxConnected => '已连接且受保护';
 
   @override
-  String get fritzboxConnectedNotProtected => '已连接，未受保护';
+  String get fritzboxConnectedPlain => '已连接';
 
   @override
   String get fritzboxOffline => '不详';
@@ -668,6 +668,55 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get fritzboxSyncDescription => '从 Fritz 读取通话清单！';
+
+  @override
+  String get fritzboxLogKnownCallers => '记录已知来电者';
+
+  @override
+  String get fritzboxLogKnownCallersDescription =>
+      '在通话记录中也显示来自Fritz!Box通讯录的号码的来电';
+
+  @override
+  String get fritzboxCallFilter => '筛选通话记录';
+
+  @override
+  String get fritzboxCallFilterAll => '所有通话';
+
+  @override
+  String get fritzboxCallFilterTo => '拨打至';
+
+  @override
+  String get fritzboxCallFilterBy => '由……接听';
+
+  @override
+  String get fritzboxCallFilterMobile => '手机';
+
+  @override
+  String get fritzboxCallFilterMissed => '未接来电';
+
+  @override
+  String get fritzboxCallFilterHint => '如果某个组中未勾选任何选项，则会显示所有通话记录。';
+
+  @override
+  String get fritzboxCallFilterGone => 'Fritz!Box 中已不存在';
+
+  @override
+  String get fritzboxCallFilterRefused => 'Fritz!Box 拒绝了查询电话号码和设备的请求。';
+
+  @override
+  String get fritzboxCallFilterFailed => '无法查询 Fritz!Box 的电话号码和设备信息。';
+
+  @override
+  String get fritzboxCallFilterFallback => '系统将提供来自以往通话的条目。';
+
+  @override
+  String get callListFiltered => '已筛选';
+
+  @override
+  String get callListChangeFilter => '更改筛选条件';
+
+  @override
+  String get callListNoMatchingCalls => '此筛选条件无通话记录。';
 
   @override
   String fritzboxSyncComplete(int count) {
@@ -734,6 +783,28 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get fritzboxManualConnect => '连接';
+
+  @override
+  String get fritzboxEnterAddressManually => '手动输入地址';
+
+  @override
+  String get fritzboxInvalidAddress => '地址无效。请输入 IP 地址或主机名。';
+
+  @override
+  String get fritzboxChooseDevice => '已检测到多台设备。请选择您的 Fritz!Box。';
+
+  @override
+  String get localNetworkRationale =>
+      '为了查找 Fritz!Box 并与之通信，PhoneBlock 需要访问您的家庭网络。';
+
+  @override
+  String get localNetworkAllow => '允许访问';
+
+  @override
+  String get localNetworkDenied => '不允许访问家庭网络';
+
+  @override
+  String get localNetworkOpenSettings => '打开设置';
 
   @override
   String get fritzboxLoginDescription =>
@@ -809,6 +880,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get fritzboxBlocklistConfigFailed => '无法设置拦截列表。';
+
+  @override
+  String get fritzboxNeedsSettingsRight => '为此，Fritz!Box 用户需要“FRITZ!Box 设置”权限。';
 
   @override
   String get fritzboxCardDavStatus => 'CardDAV 状态';
@@ -990,6 +1064,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get wildcardRemoved => '删除通配符规则';
 
   @override
+  String get wildcardAddFailed => '无法锁定号码范围：PhoneBlock 无法连接。请稍后重试。';
+
+  @override
+  String get wildcardRemoveFailed => '无法删除通配符规则：无法连接到 PhoneBlock。请稍后重试。';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return '真的要删除通配符规则 $prefix* 吗？';
   }
@@ -1099,4 +1179,121 @@ class AppLocalizationsZh extends AppLocalizations {
   String personalizedAddedDate(String date) {
     return '已添加：<x1>日期</x1';
   }
+
+  @override
+  String get countryFilterTitle => '拦截来自国外的来电';
+
+  @override
+  String get countryFilterDescription => '仅允许来自允许国家的来电接通。';
+
+  @override
+  String get countryFilterOff => '关闭';
+
+  @override
+  String get allowedCountries => '允许的国家';
+
+  @override
+  String get addCountry => '添加国家';
+
+  @override
+  String get searchCountry => '搜索国家或区号';
+
+  @override
+  String countrySharedCallingCode(String countries) {
+    return '也适用于 $countries';
+  }
+
+  @override
+  String get countryFilterKeepOne => '必须至少保留一个允许的国家。';
+
+  @override
+  String get countryFilterBlocked => '国家过滤器';
+
+  @override
+  String get blockHiddenNumbers => '拦截隐藏号码的来电';
+
+  @override
+  String get blockHiddenNumbersDescription => '未显示来电号码的电话将被拒接。';
+
+  @override
+  String get hiddenNumber => '隐藏号码';
+
+  @override
+  String get hiddenNumberBlocked => '匿名';
+
+  @override
+  String get addContact => '添加联系人';
+
+  @override
+  String get addContactTitle => '在 Fritz!Box 中添加联系人';
+
+  @override
+  String get addContactName => '姓名';
+
+  @override
+  String get addContactNameRequired => '请输入姓名。';
+
+  @override
+  String get addContactNumberType => '号码类型';
+
+  @override
+  String get numberTypeHome => '私人';
+
+  @override
+  String get numberTypeMobile => '手机';
+
+  @override
+  String get numberTypeWork => '商务';
+
+  @override
+  String get numberTypeFaxHome => '私人传真';
+
+  @override
+  String get numberTypeFaxWork => '商务传真';
+
+  @override
+  String get addContactVip => '重要联系人（VIP）';
+
+  @override
+  String get addContactPhonebook => '电话簿';
+
+  @override
+  String get addContactChangePhonebook => '更改';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name（已同步，只读）';
+  }
+
+  @override
+  String get addContactPickPhonebook => '请选择要将该联系人添加到的通讯录。';
+
+  @override
+  String get addContactNotWritable => '该电话簿已同步且处于只读状态。请选择另一个。';
+
+  @override
+  String get addContactPhonebookMoved => '已保存的通讯录已不存在。请重新拨号。';
+
+  @override
+  String get addContactNoWritablePhonebook => 'Fritz!Box 没有可用于添加联系人的通讯录。';
+
+  @override
+  String get addContactPhonebooksUnreadable => '无法读取 Fritz!Box 的电话簿。请稍后再试。';
+
+  @override
+  String addContactError(String error) {
+    return '无法创建联系人：$error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return '$name 已添加到 Fritz!Box 的通讯录中。';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      '无法连接到 Fritz!Box。Fritz!Box 通话的联系人只能在家庭网络中创建。';
+
+  @override
+  String get noContactsApp => '未找到可用于创建该联系人的“联系人”应用。';
 }

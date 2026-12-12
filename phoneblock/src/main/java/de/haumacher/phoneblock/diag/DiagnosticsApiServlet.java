@@ -4,6 +4,8 @@
 package de.haumacher.phoneblock.diag;
 
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +25,7 @@ import de.haumacher.msgbuf.server.io.WriterAdapter;
 import de.haumacher.phoneblock.app.LoginFilter;
 import de.haumacher.phoneblock.db.DBService;
 import de.haumacher.phoneblock.db.settings.AuthToken;
+import de.haumacher.phoneblock.dongle.coredump.CoredumpStore;
 import de.haumacher.phoneblock.util.ServletUtil;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -63,6 +66,14 @@ public class DiagnosticsApiServlet extends HttpServlet {
 			return;
 		}
 		String path = path(req);
+		if (path.equals("/coredumps")) {
+			listCoredumps(req, resp);
+			return;
+		}
+		if (path.startsWith("/coredumps/")) {
+			downloadCoredump(req, resp, path.substring("/coredumps/".length()));
+			return;
+		}
 		try (SqlSession session = DBService.getInstance().openSession()) {
 			DiagnosticsMapper mapper = session.getMapper(DiagnosticsMapper.class);
 			if (path.equals("/signatures")) {
@@ -210,6 +221,73 @@ public class DiagnosticsApiServlet extends HttpServlet {
 			}
 			w.endArray();
 		});
+	}
+
+	// ---- Core dumps ----
+
+	/**
+	 * Lists the core dumps dongles uploaded to {@code /api/dongle/coredump},
+	 * newest first.
+	 */
+	private void listCoredumps(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+		CoredumpStore store = coredumpStore(resp);
+		if (store == null) {
+			return;
+		}
+		List<CoredumpStore.Entry> entries = store.list(
+			trimToNull(req.getParameter("fw")),
+			trimToNull(req.getParameter("user")),
+			parseLong(req.getParameter("since"), 0),
+			intParam(req, "limit", 100));
+		writeJson(resp, w -> {
+			w.beginArray();
+			for (CoredumpStore.Entry e : entries) {
+				w.beginObject();
+				w.name("id").value(e.id());
+				w.name("fw").value(e.fw());
+				w.name("name").value(e.name());
+				w.name("user").value(e.user());
+				w.name("created").value(e.created());
+				w.name("size").value(e.size());
+				w.endObject();
+			}
+			w.endArray();
+		});
+	}
+
+	/**
+	 * Serves one raw core dump ({@code /coredumps/<fw>/<name>}). Admin-gated: a
+	 * dump is an unscrubbed RAM image and may carry the device's credentials.
+	 */
+	private void downloadCoredump(HttpServletRequest req, HttpServletResponse resp, String id) throws IOException {
+		if (!authorize(req, resp, true, "Downloading a core dump requires the admin capability.")) {
+			return;
+		}
+		CoredumpStore store = coredumpStore(resp);
+		if (store == null) {
+			return;
+		}
+		int slash = id.indexOf('/');
+		CoredumpStore.Entry entry = slash < 0 ? null : store.get(id.substring(0, slash), id.substring(slash + 1));
+		if (entry == null) {
+			ServletUtil.sendMessage(resp, HttpServletResponse.SC_NOT_FOUND, "No such core dump: " + id);
+			return;
+		}
+		resp.setContentType("application/octet-stream");
+		resp.setContentLengthLong(entry.size());
+		resp.setHeader("Content-Disposition", "attachment; filename=\"" + entry.name() + "\"");
+		try (OutputStream out = resp.getOutputStream()) {
+			Files.copy(entry.file().toPath(), out);
+		}
+	}
+
+	private static CoredumpStore coredumpStore(HttpServletResponse resp) throws IOException {
+		CoredumpStore store = CoredumpStore.configured();
+		if (store == null) {
+			ServletUtil.sendMessage(resp, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+				"Core dump storage is not configured (JNDI coredump/dir).");
+		}
+		return store;
 	}
 
 	// ---- Experiment ----
@@ -688,6 +766,11 @@ public class DiagnosticsApiServlet extends HttpServlet {
 	 * unauthorized.
 	 */
 	private boolean authorize(HttpServletRequest req, HttpServletResponse resp, boolean needAdmin) throws IOException {
+		return authorize(req, resp, needAdmin, "Promoting a rule to LIVE requires the admin capability.");
+	}
+
+	private boolean authorize(HttpServletRequest req, HttpServletResponse resp, boolean needAdmin,
+			String adminMessage) throws IOException {
 		AuthToken auth = LoginFilter.getAuthorization(req);
 		if (auth == null || !auth.isAccessDiagnostics()) {
 			ServletUtil.sendMessage(resp, HttpServletResponse.SC_UNAUTHORIZED,
@@ -695,8 +778,7 @@ public class DiagnosticsApiServlet extends HttpServlet {
 			return false;
 		}
 		if (needAdmin && !auth.isAccessAdmin()) {
-			ServletUtil.sendMessage(resp, HttpServletResponse.SC_FORBIDDEN,
-				"Promoting a rule to LIVE requires the admin capability.");
+			ServletUtil.sendMessage(resp, HttpServletResponse.SC_FORBIDDEN, adminMessage);
 			return false;
 		}
 		return true;

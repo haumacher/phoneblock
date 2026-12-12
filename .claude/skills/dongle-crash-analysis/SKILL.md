@@ -20,6 +20,20 @@ read. Do the whole flow — a decode against the wrong ELF is worse than useless
 
 ## 0. Find the files
 
+Fetch them through the admin API — no server shell needed. With the `phoneblock-diag` MCP server
+(`.mcp.json`, `-test` variant for pb-test):
+
+- `list_coredumps` (optional `fw`, `user`, `since`, `limit`) — newest first, each with an
+  `id` of the form `<fw>/<name>`.
+- `download_coredump` with that `id` — saves to `~/phoneblock-crash-reports/<fw>/<name>`
+  (or `outDir`) and returns the local path. Needs a token with the **admin** capability, since
+  a dump is an unscrubbed RAM image.
+
+The REST endpoints behind them are `GET ${BASE}/api/admin/diag/coredumps` and
+`GET ${BASE}/api/admin/diag/coredumps/<fw>/<name>` (see `/api/admin/openapi.json`).
+
+On the server itself the files live under the JNDI `coredump/dir`:
+
 ```bash
 find / -type d -name '<version>' -path '*crash-reports*' 2>/dev/null   # e.g. .../crash-reports/1.5.0
 ls -la <dir>

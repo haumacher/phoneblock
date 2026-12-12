@@ -66,6 +66,9 @@ ssh -t phoneblock.net sudo pb-deploy <version> pb-test     # fetch from the GitH
 ssh -t phoneblock.net sudo pb-deploy <version> phoneblock
 phoneblock/bin/deploy-test.sh                              # snapshot of the working tree → pb-test via pb-deploy --war
 ```
+Both scripts build the answerbot UI through `phoneblock/bin/build-answerbot-ui.sh`, which requires the
+Flutter version pinned in `server-release.yml` and runs `pub get --enforce-lockfile`: another SDK would
+rewrite `phoneblock_answerbot_ui/pubspec.lock`, and the dirty tree breaks `release:prepare`.
 `.github/workflows/server-release.yml` builds the answerbot UI and the WAR for every tag `X.Y.Z` and
 attaches `phoneblock-<version>.war` plus its SHA-256 to the GitHub release. `phoneblock/bin/pb-deploy`
 runs on the server (install once to `/usr/local/bin`, settings in `/etc/phoneblock/pb-deploy.conf`,

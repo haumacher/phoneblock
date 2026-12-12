@@ -1,4 +1,5 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:phoneblock_mobile/fritzbox/call_list_filter.dart';
 import 'package:phoneblock_mobile/fritzbox/fritzbox_models.dart';
 import 'package:phoneblock_mobile/storage.dart';
 import 'package:sqflite/sqflite.dart';
@@ -117,8 +118,13 @@ class FritzBoxStorage {
     bool? answerbotEnabled,
     int? answerbotId,
     int? lastFetchTimestamp,
+    int? lastCallId,
+    bool? logKnownCallers,
+    CallListFilter? callListFilter,
     String? blocklistVersion,
     String? phonebookId,
+    int? contactPhonebookId,
+    String? contactPhonebookName,
     String? sipDeviceId,
     String? sipUsername,
     String? countryCode,
@@ -135,8 +141,13 @@ class FritzBoxStorage {
       answerbotEnabled: answerbotEnabled,
       answerbotId: answerbotId,
       lastFetchTimestamp: lastFetchTimestamp,
+      lastCallId: lastCallId,
+      logKnownCallers: logKnownCallers,
+      callListFilter: callListFilter,
       blocklistVersion: blocklistVersion,
       phonebookId: phonebookId,
+      contactPhonebookId: contactPhonebookId,
+      contactPhonebookName: contactPhonebookName,
       sipDeviceId: sipDeviceId,
       sipUsername: sipUsername,
       countryCode: countryCode,
@@ -150,8 +161,13 @@ class FritzBoxStorage {
       answerbotEnabled: answerbotEnabled ?? false,
       answerbotId: answerbotId,
       lastFetchTimestamp: lastFetchTimestamp,
+      lastCallId: lastCallId,
+      logKnownCallers: logKnownCallers ?? true,
+      callListFilter: callListFilter ?? CallListFilter.all,
       blocklistVersion: blocklistVersion,
       phonebookId: phonebookId,
+      contactPhonebookId: contactPhonebookId,
+      contactPhonebookName: contactPhonebookName,
       sipDeviceId: sipDeviceId,
       sipUsername: sipUsername,
       countryCode: countryCode,

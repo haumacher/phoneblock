@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/file.h>
 #include <sys/random.h>
 #include <sys/socket.h>
@@ -77,24 +78,168 @@ void pb_log_set_sink(pb_log_sink_t sink)
     __atomic_store_n(&s_log_sink, sink, __ATOMIC_RELEASE);
 }
 
+static int s_log_level = PB_LOG_INFO;
+
+// Whether stderr is the systemd journal: -1 until decided. Decided by
+// pb_log_set_level() and, if that never ran, by the first log call; a race
+// between two first calls only repeats the same idempotent check.
+static int s_log_journal = -1;
+
+static bool stderr_is_journal(void)
+{
+    // systemd.exec: JOURNAL_STREAM=<device>:<inode> of the journal socket
+    // that was connected to stdout/stderr.
+    const char *value = getenv("JOURNAL_STREAM");
+    unsigned long long device, inode;
+    char extra;
+    if (!value || sscanf(value, "%llu:%llu%c", &device, &inode, &extra) != 2) {
+        return false;
+    }
+    struct stat info;
+    return fstat(STDERR_FILENO, &info) == 0
+        && (unsigned long long)info.st_dev == device
+        && (unsigned long long)info.st_ino == inode;
+}
+
+void pb_log_set_level(pb_log_level_t level)
+{
+    __atomic_store_n(&s_log_level, (int)level, __ATOMIC_RELAXED);
+    __atomic_store_n(&s_log_journal, stderr_is_journal() ? 1 : 0,
+                     __ATOMIC_RELAXED);
+}
+
+bool pb_log_parse_level(const char *name, pb_log_level_t *level)
+{
+    static const struct { const char *name; pb_log_level_t level; } names[] = {
+        { "error", PB_LOG_ERROR },
+        { "warn", PB_LOG_WARN },
+        { "warning", PB_LOG_WARN },
+        { "info", PB_LOG_INFO },
+        { "debug", PB_LOG_DEBUG },
+    };
+    if (!name) return false;
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        if (strcasecmp(name, names[i].name) == 0) {
+            *level = names[i].level;
+            return true;
+        }
+    }
+    return false;
+}
+
+static pb_log_level_t level_of(char letter)
+{
+    switch (letter) {
+    case 'E': return PB_LOG_ERROR;
+    case 'W': return PB_LOG_WARN;
+    case 'D': return PB_LOG_DEBUG;
+    default: return PB_LOG_INFO;
+    }
+}
+
+static const char *journal_priority(char letter)
+{
+    switch (letter) {
+    case 'E': return "<3>";
+    case 'W': return "<4>";
+    case 'D': return "<7>";
+    default: return "<6>";
+    }
+}
+
+// Writes the console line(s) of one message with a single write(): the ESP-IDF
+// layout, or in the journal the same with a priority in front of every line
+// (journald splits on '\n', so continuation lines would otherwise get the
+// default priority). CRs before a line break are dropped, and so are line
+// breaks at the end (a SIP message ends in an empty CRLF line).
+static void console_log(char level, const char *tag, const char *fmt,
+                        va_list args)
+{
+    char stack[512];
+    char *message = stack;
+    size_t capacity = sizeof(stack);
+    va_list measure;
+    va_copy(measure, args);
+    int length = vsnprintf(stack, sizeof(stack), fmt, measure);
+    va_end(measure);
+    if (length < 0) return;
+    char *heap = NULL;
+    if ((size_t)length >= sizeof(stack)) {
+        capacity = (size_t)length + 1;
+        heap = malloc(capacity);
+        if (!heap) return;
+        message = heap;
+        va_list again;
+        va_copy(again, args);
+        vsnprintf(heap, capacity, fmt, again);
+        va_end(again);
+    }
+
+    int journal = __atomic_load_n(&s_log_journal, __ATOMIC_RELAXED);
+    if (journal < 0) {
+        journal = stderr_is_journal() ? 1 : 0;
+        __atomic_store_n(&s_log_journal, journal, __ATOMIC_RELAXED);
+    }
+
+    while (length > 0
+           && (message[length - 1] == '\n' || message[length - 1] == '\r')) {
+        message[--length] = '\0';
+    }
+
+    size_t lines = 1;
+    for (const char *c = message; *c; c++) if (*c == '\n') lines++;
+    // Header, "<n>" per line and the final newline on top of the message.
+    size_t cap = strlen(tag) + 64 + (size_t)length + 4 * lines;
+    char *out = malloc(cap);
+    if (out) {
+        size_t n = 0;
+        const char *prefix = journal ? journal_priority(level) : "";
+        n += (size_t)snprintf(out, cap, "%s%c (%llu) %s: ", prefix, level,
+                              (unsigned long long)(pb_monotonic_us() / 1000u),
+                              tag);
+        const char *line = message;
+        for (;;) {
+            const char *end = strchr(line, '\n');
+            size_t line_len = end ? (size_t)(end - line) : strlen(line);
+            size_t keep = line_len;
+            if (keep > 0 && line[keep - 1] == '\r') keep--;
+            memcpy(out + n, line, keep);
+            n += keep;
+            out[n++] = '\n';
+            if (!end) break;
+            line = end + 1;
+            if (journal) {
+                memcpy(out + n, prefix, 3);
+                n += 3;
+            }
+        }
+        flockfile(stderr);
+        fwrite(out, 1, n, stderr);
+        funlockfile(stderr);
+        free(out);
+    }
+    free(heap);
+}
+
 static void pb_log(char level, const char *tag, const char *fmt, va_list args)
 {
     if (!tag) tag = "phoneblock";
-    pb_log_sink_t sink = __atomic_load_n(&s_log_sink, __ATOMIC_ACQUIRE);
+    // The log capture sink (main/log_capture_linux.c) ignores 'D', so debug
+    // lines need no further work when the console hides them.
+    bool console = (int)level_of(level)
+                   <= __atomic_load_n(&s_log_level, __ATOMIC_RELAXED);
+    if (level == 'D' && !console) return;
+
+    pb_log_sink_t sink = level == 'D'
+        ? NULL : __atomic_load_n(&s_log_sink, __ATOMIC_ACQUIRE);
     va_list sink_args;
     if (sink) va_copy(sink_args, args);
 
-    // ESP-IDF layout, see platform.h. One fprintf per part under the stream
-    // lock keeps lines from concurrent threads intact.
-    flockfile(stderr);
-    fprintf(stderr, "%c (%llu) %s: ", level,
-            (unsigned long long)(pb_monotonic_us() / 1000u), tag);
-    vfprintf(stderr, fmt, args);
-    fputc('\n', stderr);
-    funlockfile(stderr);
+    if (console) console_log(level, tag, fmt, args);
 
     // Outside the stream lock: the sink takes the stats lock, and the
-    // console line is already out either way.
+    // console line is already out either way. The web UI log ring has its
+    // own switch, so it also gets the lines the console level hides.
     if (sink) {
         sink(level, tag, fmt, sink_args);
         va_end(sink_args);
@@ -122,6 +267,14 @@ void pb_log_err(const char *tag, const char *fmt, ...)
     va_list args;
     va_start(args, fmt);
     pb_log('E', tag, fmt, args);
+    va_end(args);
+}
+
+void pb_log_debug(const char *tag, const char *fmt, ...)
+{
+    va_list args;
+    va_start(args, fmt);
+    pb_log('D', tag, fmt, args);
     va_end(args);
 }
 

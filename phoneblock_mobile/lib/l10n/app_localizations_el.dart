@@ -694,10 +694,10 @@ class AppLocalizationsEl extends AppLocalizations {
   String get fritzboxTitle => 'Fritz!Box';
 
   @override
-  String get fritzboxConnected => 'Συνδεδεμένο';
+  String get fritzboxConnected => 'Συνδεδεμένο και προστατευμένο';
 
   @override
-  String get fritzboxConnectedNotProtected => 'Συνδεδεμένο, όχι προστατευμένο';
+  String get fritzboxConnectedPlain => 'Συνδεδεμένο';
 
   @override
   String get fritzboxOffline => 'Δεν είναι διαθέσιμο';
@@ -734,6 +734,60 @@ class AppLocalizationsEl extends AppLocalizations {
   @override
   String get fritzboxSyncDescription =>
       'Ανάκτηση της λίστας κλήσεων από το Fritz!';
+
+  @override
+  String get fritzboxLogKnownCallers => 'Καταγραφή γνωστών καλούντων';
+
+  @override
+  String get fritzboxLogKnownCallersDescription =>
+      'Εμφάνιση κλήσεων από αριθμούς του τηλεφωνικού καταλόγου του Fritz!Box στη λίστα κλήσεων';
+
+  @override
+  String get fritzboxCallFilter => 'Φιλτράρισμα λίστας κλήσεων';
+
+  @override
+  String get fritzboxCallFilterAll => 'Όλες οι κλήσεις';
+
+  @override
+  String get fritzboxCallFilterTo => 'Κλήσεις προς';
+
+  @override
+  String get fritzboxCallFilterBy => 'Αποδεχθεί από';
+
+  @override
+  String get fritzboxCallFilterMobile => 'Κινητό τηλέφωνο';
+
+  @override
+  String get fritzboxCallFilterMissed => 'Χαμένες κλήσεις';
+
+  @override
+  String get fritzboxCallFilterHint =>
+      'Εάν δεν έχει γίνει καμία επιλογή σε μια ομάδα, εμφανίζονται όλες οι κλήσεις.';
+
+  @override
+  String get fritzboxCallFilterGone => 'Δεν υπάρχει πλέον στο Fritz!Box';
+
+  @override
+  String get fritzboxCallFilterRefused =>
+      'Το Fritz!Box αρνήθηκε να παρέχει πληροφορίες σχετικά με τους αριθμούς κλήσεων και τις συσκευές.';
+
+  @override
+  String get fritzboxCallFilterFailed =>
+      'Δεν ήταν δυνατή η ανάκτηση των αριθμών κλήσεων και των συσκευών του Fritz!Box.';
+
+  @override
+  String get fritzboxCallFilterFallback =>
+      'Προτείνονται οι εγγραφές από προηγούμενες κλήσεις.';
+
+  @override
+  String get callListFiltered => 'Φιλτραρισμένα';
+
+  @override
+  String get callListChangeFilter => 'Αλλαγή φίλτρου';
+
+  @override
+  String get callListNoMatchingCalls =>
+      'Δεν υπάρχουν κλήσεις για αυτό το φίλτρο.';
 
   @override
   String fritzboxSyncComplete(int count) {
@@ -822,6 +876,31 @@ class AppLocalizationsEl extends AppLocalizations {
   String get fritzboxManualConnect => 'Συνδέστε το';
 
   @override
+  String get fritzboxEnterAddressManually => 'Μη αυτόματη εισαγωγή διεύθυνσης';
+
+  @override
+  String get fritzboxInvalidAddress =>
+      'Μη έγκυρη διεύθυνση. Παρακαλώ εισάγετε μια διεύθυνση IP ή ένα όνομα κεντρικού υπολογιστή.';
+
+  @override
+  String get fritzboxChooseDevice =>
+      'Εντοπίστηκαν πολλές συσκευές. Παρακαλώ επιλέξτε το Fritz!Box σας.';
+
+  @override
+  String get localNetworkRationale =>
+      'Για να εντοπίσει το Fritz!Box και να επικοινωνήσει μαζί του, το PhoneBlock χρειάζεται πρόσβαση στο οικιακό σας δίκτυο.';
+
+  @override
+  String get localNetworkAllow => 'Να επιτραπεί η πρόσβαση';
+
+  @override
+  String get localNetworkDenied =>
+      'Δεν επιτρέπεται η πρόσβαση στο οικιακό δίκτυο';
+
+  @override
+  String get localNetworkOpenSettings => 'Άνοιγμα ρυθμίσεων';
+
+  @override
   String get fritzboxLoginDescription =>
       'Εισάγετε τα δεδομένα πρόσβασης του Fritz!Box. Μπορείτε να τα βρείτε στο περιβάλλον εργασίας χρήστη του Fritz!Box στην ενότητα Σύστημα > Fritz!Box user.';
 
@@ -904,6 +983,10 @@ class AppLocalizationsEl extends AppLocalizations {
   @override
   String get fritzboxBlocklistConfigFailed =>
       'Η λίστα αποκλεισμού δεν μπόρεσε να δημιουργηθεί.';
+
+  @override
+  String get fritzboxNeedsSettingsRight =>
+      'Για αυτό, ο χρήστης του Fritz!Box χρειάζεται το δικαίωμα «Ρυθμίσεις Fritz!Box».';
 
   @override
   String get fritzboxCardDavStatus => 'Κατάσταση CardDAV';
@@ -1104,6 +1187,14 @@ class AppLocalizationsEl extends AppLocalizations {
   String get wildcardRemoved => 'Ο κανόνας Wildcard καταργήθηκε';
 
   @override
+  String get wildcardAddFailed =>
+      'Δεν ήταν δυνατή η κλείδωση του εύρους αριθμών: Το PhoneBlock δεν είναι προσβάσιμο. Παρακαλώ δοκιμάστε ξανά αργότερα.';
+
+  @override
+  String get wildcardRemoveFailed =>
+      'Δεν ήταν δυνατή η διαγραφή του κανόνα με χαρακτήρες μπαλαντέρ: Το PhoneBlock δεν είναι προσβάσιμο. Παρακαλώ δοκιμάστε ξανά αργότερα.';
+
+  @override
   String confirmRemoveWildcard(String prefix) {
     return 'Πραγματικά καταργήστε τον κανόνα μπαλαντέρ $prefix*;';
   }
@@ -1214,4 +1305,130 @@ class AppLocalizationsEl extends AppLocalizations {
   String personalizedAddedDate(String date) {
     return 'Προστέθηκε: $date';
   }
+
+  @override
+  String get countryFilterTitle => 'Αποκλεισμός κλήσεων από το εξωτερικό';
+
+  @override
+  String get countryFilterDescription =>
+      'Διέρχονται μόνο οι κλήσεις από τις επιτρεπόμενες χώρες.';
+
+  @override
+  String get countryFilterOff => 'Απενεργοποιημένο';
+
+  @override
+  String get allowedCountries => 'Επιτρεπόμενες χώρες';
+
+  @override
+  String get addCountry => 'Προσθήκη χώρας';
+
+  @override
+  String get searchCountry => 'Αναζήτηση χώρας ή κωδικού χώρας';
+
+  @override
+  String countrySharedCallingCode(String countries) {
+    return 'Ισχύει επίσης για $countries';
+  }
+
+  @override
+  String get countryFilterKeepOne =>
+      'Πρέπει να παραμείνει τουλάχιστον μία επιτρεπόμενη χώρα.';
+
+  @override
+  String get countryFilterBlocked => 'Φίλτρο χωρών';
+
+  @override
+  String get blockHiddenNumbers => 'Αποκλεισμός κλήσεων με απόκρυψη αριθμού';
+
+  @override
+  String get blockHiddenNumbersDescription =>
+      'Οι κλήσεις χωρίς εμφανιζόμενο αριθμό απορρίπτονται.';
+
+  @override
+  String get hiddenNumber => 'Απόκρυφος αριθμός';
+
+  @override
+  String get hiddenNumberBlocked => 'Ανώνυμος';
+
+  @override
+  String get addContact => 'Δημιουργία επαφής';
+
+  @override
+  String get addContactTitle => 'Δημιουργία επαφής στο Fritz!Box';
+
+  @override
+  String get addContactName => 'Όνομα';
+
+  @override
+  String get addContactNameRequired => 'Παρακαλώ εισάγετε ένα όνομα.';
+
+  @override
+  String get addContactNumberType => 'Τύπος αριθμού';
+
+  @override
+  String get numberTypeHome => 'Ιδιωτικό';
+
+  @override
+  String get numberTypeMobile => 'Κινητό';
+
+  @override
+  String get numberTypeWork => 'Επαγγελματική χρήση';
+
+  @override
+  String get numberTypeFaxHome => 'Ιδιωτικό φαξ';
+
+  @override
+  String get numberTypeFaxWork => 'Επαγγελματικό φαξ';
+
+  @override
+  String get addContactVip => 'Σημαντικό πρόσωπο (VIP)';
+
+  @override
+  String get addContactPhonebook => 'Τηλεφωνικός κατάλογος';
+
+  @override
+  String get addContactChangePhonebook => 'Αλλαγή';
+
+  @override
+  String phonebookReadOnly(String name) {
+    return '$name (συγχρονισμένο, προστατευμένο από εγγραφή)';
+  }
+
+  @override
+  String get addContactPickPhonebook =>
+      'Παρακαλώ επιλέξτε τον τηλεφωνικό κατάλογο στον οποίο θα καταχωρηθεί η επαφή.';
+
+  @override
+  String get addContactNotWritable =>
+      'Αυτός ο τηλεφωνικός κατάλογος είναι συγχρονισμένος και προστατευμένος από εγγραφή. Παρακαλώ επιλέξτε έναν άλλο.';
+
+  @override
+  String get addContactPhonebookMoved =>
+      'Ο αποθηκευμένος τηλεφωνικός κατάλογος δεν υπάρχει πλέον. Παρακαλώ, επιλέξτε ξανά.';
+
+  @override
+  String get addContactNoWritablePhonebook =>
+      'Το Fritz!Box δεν διαθέτει τηλεφωνικό κατάλογο στον οποίο μπορούν να καταχωρηθούν επαφές.';
+
+  @override
+  String get addContactPhonebooksUnreadable =>
+      'Δεν ήταν δυνατή η ανάγνωση των τηλεφωνικών καταλόγων του Fritz!Box. Παρακαλώ, δοκιμάστε ξανά αργότερα.';
+
+  @override
+  String addContactError(String error) {
+    return 'Δεν ήταν δυνατή η δημιουργία της επαφής: $error';
+  }
+
+  @override
+  String contactAdded(String name) {
+    return 'Το $name καταχωρήθηκε στον τηλεφωνικό κατάλογο του Fritz!Box.';
+  }
+
+  @override
+  String get fritzboxNotReachableForContact =>
+      'Το Fritz!Box δεν είναι προσβάσιμο. Οι επαφές για κλήσεις Fritz!Box μπορούν να δημιουργηθούν μόνο στο οικιακό δίκτυο.';
+
+  @override
+  String get noContactsApp =>
+      'Δεν βρέθηκε εφαρμογή «Επαφές» με την οποία να μπορεί να δημιουργηθεί η επαφή.';
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'package:phoneblock_mobile/api.dart' as api;
@@ -19,6 +20,8 @@ class ScreenedCall {
   final String? location; // City or region where the call originated (e.g., "Berlin")
   final bool isWildcardBlocked; // true if blocked by a local wildcard prefix rule
   final String? matchedWildcard; // The wildcard prefix that matched (e.g., "+4930"), null if not wildcard-blocked
+  final bool isCountryBlocked; // true if blocked by the country filter (#709)
+  final bool isHiddenNumber; // true if the call came without a number (#806); phoneNumber is empty
   final bool isPersonallyBlocked; // true if blocked by user's personal blocklist
 
   // Unified source tracking
@@ -29,6 +32,11 @@ class ScreenedCall {
   final String? device; // Device that handled the call (e.g., "Telefon 1")
   final String? fritzboxId; // Unique ID from Fritz!Box call list
   final FritzBoxCallType? callType; // Type of call (incoming, missed, outgoing, etc.)
+
+  /// The own number of the Fritz!Box the call went to, without type tag
+  /// (issue #294). Null for mobile calls and Fritz!Box calls imported before
+  /// schema version 16.
+  final String? calledNumber;
 
   ScreenedCall({
     this.id,
@@ -42,13 +50,33 @@ class ScreenedCall {
     this.location,
     this.isWildcardBlocked = false,
     this.matchedWildcard,
+    this.isCountryBlocked = false,
+    this.isHiddenNumber = false,
     this.isPersonallyBlocked = false,
     this.source = CallSource.mobile,
     this.duration,
     this.device,
     this.fritzboxId,
     this.callType,
+    this.calledNumber,
   });
+
+  /// The rating `CallChecker` reports for a call blocked by a personal wildcard rule.
+  static const wildcardRating = 'WILDCARD';
+
+  /// The rating `CallChecker` reports for a call blocked by the country filter (#709).
+  static const countryRating = 'COUNTRY';
+
+  /// The rating `CallChecker` reports for a call blocked because its number is withheld (#806).
+  /// Such a call has an empty [phoneNumber].
+  static const hiddenRating = 'HIDDEN';
+
+  /// Whether the call has a number to look up, report, copy or show on PhoneBlock.
+  bool get hasNumber => !isHiddenNumber && phoneNumber.isNotEmpty;
+
+  /// Whether [ratingStr] names a local rule rather than a PhoneBlock rating.
+  static bool _isLocalRule(String? ratingStr) =>
+      ratingStr == wildcardRating || ratingStr == countryRating || ratingStr == hiddenRating;
 
   /// Returns true if this call has spam indicators.
   bool get hasSpamIndicators => votes > 0 || votesWildcard > 0;
@@ -60,8 +88,10 @@ class ScreenedCall {
   factory ScreenedCall.fromMap(Map<String, dynamic> map) {
     Rating? rating;
     final ratingStr = map['rating'] as String?;
-    final isWildcard = ratingStr == 'WILDCARD';
-    if (ratingStr != null && !isWildcard) {
+    final isWildcard = ratingStr == wildcardRating;
+    final isCountry = ratingStr == countryRating;
+    final isHidden = ratingStr == hiddenRating;
+    if (ratingStr != null && !_isLocalRule(ratingStr)) {
       rating = parseApiRating(ratingStr);
     }
 
@@ -88,12 +118,15 @@ class ScreenedCall {
       location: map['location'] as String?,
       isWildcardBlocked: isWildcard,
       matchedWildcard: map['matchedWildcard'] as String?,
+      isCountryBlocked: isCountry,
+      isHiddenNumber: isHidden,
       isPersonallyBlocked: (map['isPersonallyBlocked'] as int?) == 1,
       source: source,
       duration: map['duration'] as int?,
       device: map['device'] as String?,
       fritzboxId: map['fritzboxId'] as String?,
       callType: callType,
+      calledNumber: map['calledNumber'] as String?,
     );
   }
 
@@ -106,7 +139,13 @@ class ScreenedCall {
       'wasBlocked': wasBlocked ? 1 : 0,
       'votes': votes,
       'votesWildcard': votesWildcard,
-      'rating': isWildcardBlocked ? 'WILDCARD' : (rating != null ? _ratingToString(rating!) : null),
+      'rating': isWildcardBlocked
+          ? wildcardRating
+          : isCountryBlocked
+              ? countryRating
+              : isHiddenNumber
+                  ? hiddenRating
+                  : (rating != null ? _ratingToString(rating!) : null),
       'label': label,
       'location': location,
       'matchedWildcard': matchedWildcard,
@@ -116,6 +155,7 @@ class ScreenedCall {
       'device': device,
       'fritzboxId': fritzboxId,
       'callType': callType?.code,
+      'calledNumber': calledNumber,
     };
   }
 
@@ -162,10 +202,12 @@ class ScreenedCall {
   /// into this call's data.
   ScreenedCall copyWithApiResponse(Map<dynamic, dynamic> data) {
     final ratingStr = data['rating'] as String?;
-    final isWildcard = ratingStr == 'WILDCARD';
+    final isWildcard = ratingStr == wildcardRating;
+    final isCountry = ratingStr == countryRating;
+    final isHidden = ratingStr == hiddenRating;
 
     Rating? rating;
-    if (ratingStr != null && !isWildcard) {
+    if (ratingStr != null && !_isLocalRule(ratingStr)) {
       rating = parseApiRating(ratingStr);
     }
 
@@ -181,20 +223,24 @@ class ScreenedCall {
       location: data['location'] as String?,
       isWildcardBlocked: isWildcard,
       matchedWildcard: data['matchedWildcard'] as String?,
+      isCountryBlocked: isCountry,
+      isHiddenNumber: isHidden,
       isPersonallyBlocked: data['blackListed'] == true,
       source: source,
       duration: duration,
       device: device,
       fritzboxId: fritzboxId,
       callType: callType,
+      calledNumber: calledNumber,
     );
   }
 }
 
 /// A locally stored wildcard blocking rule.
 ///
-/// Blocks all phone numbers starting with [prefix] during call screening.
-/// Stored only on the device (not synced to the server).
+/// Blocks all phone numbers starting with [prefix] during call screening. The native
+/// `CallChecker` reads this table directly; its contents mirror the user's wildcard rules on
+/// the server (#377), see `WildcardSyncService`.
 class WildcardBlock {
   final int? id;
 
@@ -255,7 +301,7 @@ class ScreenedCallsDatabase {
     AppLogger.instance.info('db', 'opening database at $path');
     return await openDatabase(
       path,
-      version: 14,
+      version: 17,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -280,7 +326,8 @@ class ScreenedCallsDatabase {
         fritzboxId TEXT UNIQUE,
         callType INTEGER,
         matchedWildcard TEXT,
-        isPersonallyBlocked INTEGER NOT NULL DEFAULT 0
+        isPersonallyBlocked INTEGER NOT NULL DEFAULT 0,
+        calledNumber TEXT
       )
     ''');
 
@@ -310,11 +357,16 @@ class ScreenedCallsDatabase {
         last_fetch_timestamp INTEGER,
         blocklist_version TEXT,
         phonebook_id TEXT,
+        contact_phonebook_id INTEGER,
+        contact_phonebook_name TEXT,
         sip_device_id TEXT,
         sip_username TEXT,
         country_code TEXT DEFAULT '49',
         intl_prefix TEXT DEFAULT '00',
         trunk_prefix TEXT DEFAULT '0',
+        last_call_id INTEGER,
+        log_known_callers INTEGER DEFAULT 1,
+        call_list_filter TEXT,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       )
@@ -495,6 +547,24 @@ class ScreenedCallsDatabase {
       await db.execute("ALTER TABLE fritzbox_config ADD COLUMN intl_prefix TEXT DEFAULT '00'");
       await db.execute("ALTER TABLE fritzbox_config ADD COLUMN trunk_prefix TEXT DEFAULT '0'");
     }
+    if (oldVersion < 15) {
+      // Issue #361: call list sync by Fritz!Box call ID instead of time. No
+      // value is set on upgrade, so the first sync dedupes by fritzboxId.
+      await db.execute('ALTER TABLE fritzbox_config ADD COLUMN last_call_id INTEGER');
+      await db.execute('ALTER TABLE fritzbox_config ADD COLUMN log_known_callers INTEGER DEFAULT 1');
+    }
+    if (oldVersion < 16) {
+      // Issue #294: call list filter. Calls imported before have no called
+      // number; no filter (NULL) shows all calls.
+      await db.execute('ALTER TABLE screened_calls ADD COLUMN calledNumber TEXT');
+      await db.execute('ALTER TABLE fritzbox_config ADD COLUMN call_list_filter TEXT');
+    }
+    if (oldVersion < 17) {
+      // Issue #831: target phonebook for "add contact". Not set means the
+      // picker is shown on the first use.
+      await db.execute('ALTER TABLE fritzbox_config ADD COLUMN contact_phonebook_id INTEGER');
+      await db.execute('ALTER TABLE fritzbox_config ADD COLUMN contact_phonebook_name TEXT');
+    }
   }
 
   /// Inserts a new screened call record.
@@ -513,12 +583,15 @@ class ScreenedCallsDatabase {
       location: call.location,
       isWildcardBlocked: call.isWildcardBlocked,
       matchedWildcard: call.matchedWildcard,
+      isCountryBlocked: call.isCountryBlocked,
+      isHiddenNumber: call.isHiddenNumber,
       isPersonallyBlocked: call.isPersonallyBlocked,
       source: call.source,
       duration: call.duration,
       device: call.device,
       fritzboxId: call.fritzboxId,
       callType: call.callType,
+      calledNumber: call.calledNumber,
     );
   }
 
@@ -576,6 +649,18 @@ class ScreenedCallsDatabase {
     );
   }
 
+  /// Sets the display [label] of all screened calls with [phoneNumber], e.g.
+  /// the name of a contact just added for that number (issue #831).
+  Future<int> updateLabelByPhoneNumber(String phoneNumber, String label) async {
+    final db = await database;
+    return await db.update(
+      'screened_calls',
+      {'label': label},
+      where: 'phoneNumber = ?',
+      whereArgs: [phoneNumber],
+    );
+  }
+
   /// Deletes a screened call by ID.
   Future<int> deleteScreenedCall(int id) async {
     final db = await database;
@@ -628,6 +713,23 @@ class ScreenedCallsDatabase {
     return Sqflite.firstIntValue(result) ?? 0;
   }
 
+  /// The distinct called numbers of the stored Fritz!Box calls.
+  Future<List<String>> getFritzBoxCalledNumbers() =>
+      _distinctFritzBoxValues('calledNumber');
+
+  /// The distinct device names of the stored Fritz!Box calls.
+  Future<List<String>> getFritzBoxDevices() => _distinctFritzBoxValues('device');
+
+  Future<List<String>> _distinctFritzBoxValues(String column) async {
+    final db = await database;
+    final rows = await db.rawQuery(
+      "SELECT DISTINCT $column AS v FROM screened_calls "
+      "WHERE source = 'fritzbox' AND $column IS NOT NULL AND $column != '' "
+      "ORDER BY $column",
+    );
+    return rows.map((r) => r['v'] as String).toList();
+  }
+
   /// Deletes all Fritz!Box calls.
   Future<int> deleteFritzBoxCalls() async {
     final db = await database;
@@ -663,11 +765,14 @@ class ScreenedCallsDatabase {
     return maps.map((m) => WildcardBlock.fromMap(m)).toList();
   }
 
-  /// Returns all wildcard prefixes as a list of strings.
-  Future<List<String>> getWildcardPrefixes() async {
+  /// Inserts a wildcard blocking rule unless one with the same prefix already exists.
+  ///
+  /// Used by the server sync, which may race with the other isolate (foreground app vs.
+  /// WorkManager task) adopting the same rule.
+  Future<void> insertWildcardBlockIfAbsent(WildcardBlock block) async {
     final db = await database;
-    final maps = await db.query('wildcard_blocks', columns: ['prefix'], orderBy: 'prefix ASC');
-    return maps.map((m) => m['prefix'] as String).toList();
+    await db.insert('wildcard_blocks', block.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.ignore);
   }
 
   /// Updates the comment for a wildcard blocking rule.
@@ -739,19 +844,11 @@ class ScreenedCallsDatabase {
     await db.delete('blocklist');
   }
 
-  /// Resets the blocklist for a full resync.
-  ///
-  /// Clears all cached entries and resets version and syncCount to 0,
-  /// so the next sync fetches the complete blocklist from the server.
-  Future<void> resetForFullSync() async {
+  /// Restarts the count towards the next full resync (after a failed one), keeping the cached
+  /// blocklist and its version.
+  Future<void> resetBlocklistSyncCount() async {
     final db = await database;
-    await db.transaction((txn) async {
-      await txn.delete('blocklist');
-      await txn.update('blocklist_sync', {
-        'version': 0,
-        'syncCount': 0,
-      }, where: 'id = 1');
-    });
+    await db.update('blocklist_sync', {'syncCount': 0}, where: 'id = 1');
   }
 
   /// Returns the current blocklist sync metadata.
@@ -785,17 +882,25 @@ class ScreenedCallsDatabase {
   ///
   /// Entries with `votes > 0` are upserted, entries with `votes == 0` are
   /// deleted. The sync metadata is updated atomically with the data changes.
+  ///
+  /// With [replace] (full resync), the cache is cleared first and the sync counter restarts,
+  /// in the same transaction - a failed full fetch never reaches this point and leaves the
+  /// old cache and version in place.
   Future<void> applyBlocklistUpdates(
     List<api.BlockListEntry> entries,
     String Function(api.BlockListEntry) ratingToString,
     void Function(int upserted, int deleted) onComplete,
-    int newVersion,
-  ) async {
+    int newVersion, {
+    bool replace = false,
+  }) async {
     final db = await database;
     int upserted = 0;
     int deleted = 0;
 
     await db.transaction((txn) async {
+      if (replace) {
+        await txn.delete('blocklist');
+      }
       for (final entry in entries) {
         if (entry.votes > 0) {
           await txn.insert('blocklist', {
@@ -812,8 +917,11 @@ class ScreenedCallsDatabase {
         }
       }
 
+      // A full resync counts as the first sync of the next cycle.
       await txn.rawUpdate(
-        'UPDATE blocklist_sync SET version = ?, lastSyncTime = ?, syncCount = syncCount + 1 WHERE id = 1',
+        replace
+            ? 'UPDATE blocklist_sync SET version = ?, lastSyncTime = ?, syncCount = 1 WHERE id = 1'
+            : 'UPDATE blocklist_sync SET version = ?, lastSyncTime = ?, syncCount = syncCount + 1 WHERE id = 1',
         [newVersion, DateTime.now().millisecondsSinceEpoch],
       );
     });
@@ -825,5 +933,13 @@ class ScreenedCallsDatabase {
   Future<void> close() async {
     final db = await database;
     await db.close();
+  }
+
+  /// Closes and forgets the open database, so that the next access opens it
+  /// again (with its migrations).
+  @visibleForTesting
+  static Future<void> resetForTest() async {
+    await _database?.close();
+    _database = null;
   }
 }

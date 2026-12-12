@@ -33,6 +33,17 @@ Standard ist Port 8080 auf allen Adressen. Port und Adresse stehen
 geht ohne weiteren Schritt. Beim direkten Aufruf überschreiben `--web` und
 `--web-bind` diese Werte (`phoneblock-dongle --help`).
 
+## Log-Ausgabe
+
+Der Dienst schreibt ins Journal (`journalctl -u phoneblock-dongle`), jede Zeile
+mit ihrer Priorität, sodass `journalctl -p warning` und `LogLevelMax=` greifen.
+Wie ausführlich, bestimmt `PHONEBLOCK_LOG_LEVEL` (auskommentiert in
+`/etc/default/phoneblock-dongle`): `error`, `warn` (Standard), `info` oder
+`debug`. Standardmäßig landen nur Warnungen und Fehler im Journal. Zur
+Fehlersuche zeigt `info` den ganzen Ablauf, mit jeder SIP-Nachricht im
+Wortlaut (samt Rufnummern). Beim direkten Aufruf überschreibt `--log-level`
+den Wert; `--check-config` und `--probe-sip` zeigen ohne Angabe `info`.
+
 ## Einstellungen
 
 Die Einstellungen liegen wie der übrige Gerätezustand in

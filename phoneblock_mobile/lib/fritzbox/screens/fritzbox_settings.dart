@@ -2,10 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:phoneblock_mobile/logging/app_logger.dart';
 import 'package:http/http.dart' as http;
 import 'package:jsontool/jsontool.dart';
+import 'package:phoneblock_mobile/fritzbox/call_list_filter.dart';
 import 'package:phoneblock_mobile/fritzbox/fritzbox_models.dart';
 import 'package:phoneblock_mobile/fritzbox/fritzbox_service.dart';
+import 'package:phoneblock_mobile/fritzbox/fritzbox_status.dart';
 import 'package:phoneblock_mobile/fritzbox/fritzbox_storage.dart';
+import 'package:phoneblock_mobile/fritzbox/screens/call_list_filter_screen.dart';
 import 'package:phoneblock_mobile/fritzbox/screens/fritzbox_wizard.dart';
+import 'package:phoneblock_mobile/fritzbox/screens/local_network_prompt.dart';
+import 'package:phoneblock_mobile/fritzbox/fritzbox_rights.dart';
 import 'package:phoneblock_mobile/l10n/app_localizations.dart';
 import 'package:phoneblock_mobile/fritzbox/screens/fritzbox_answerbot_setup.dart';
 import 'package:phoneblock_mobile/main.dart'
@@ -230,7 +235,8 @@ class _FritzBoxSettingsScreenState extends State<FritzBoxSettingsScreen> {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(l10n.fritzboxBlocklistConfigFailed),
+            content: Text(refusalMessage(l10n, e) ??
+                l10n.fritzboxBlocklistConfigFailed),
             backgroundColor: Colors.red,
           ),
         );
@@ -266,13 +272,18 @@ class _FritzBoxSettingsScreenState extends State<FritzBoxSettingsScreen> {
     );
 
     if (confirmed == true) {
-      await FritzBoxService.instance.removeCardDav();
+      String? refusal;
+      try {
+        await FritzBoxService.instance.removeCardDav();
+      } on FritzBoxInsufficientRightsException catch (e) {
+        refusal = refusalMessage(l10n, e);
+      }
       if (context.mounted) {
         await _loadData();
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(l10n.fritzboxCardDavDisabled)),
-          );
+          ScaffoldMessenger.of(context).showSnackBar(refusal != null
+              ? SnackBar(content: Text(refusal), backgroundColor: Colors.red)
+              : SnackBar(content: Text(l10n.fritzboxCardDavDisabled)));
         }
       }
     }
@@ -302,6 +313,13 @@ class _FritzBoxSettingsScreenState extends State<FritzBoxSettingsScreen> {
         // Connection status card
         _buildConnectionCard(context, l10n),
 
+        // Ask for the access to the local network (Android 17, #660)
+        if (_connectionState == FritzBoxConnectionState.noLocalNetworkAccess)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: LocalNetworkAccessPrompt(onGranted: _loadData),
+          ),
+
         // CardDAV/Blocklist section
         const Divider(),
         _buildBlocklistSection(context, l10n),
@@ -321,11 +339,12 @@ class _FritzBoxSettingsScreenState extends State<FritzBoxSettingsScreen> {
             },
           ),
 
-        // Sync section
-        if (_connectionState == FritzBoxConnectionState.connected) ...[
-          const Divider(),
+        // Call list section
+        const Divider(),
+        if (_connectionState == FritzBoxConnectionState.connected)
           _buildSyncSection(context, l10n),
-        ],
+        _buildLogKnownCallersSwitch(l10n),
+        _buildCallFilterTile(l10n),
 
         // Disconnect option
         const Divider(),
@@ -382,9 +401,16 @@ class _FritzBoxSettingsScreenState extends State<FritzBoxSettingsScreen> {
   }
 
   Widget _buildConnectionCard(BuildContext context, AppLocalizations l10n) {
-    final isConnected = _connectionState == FritzBoxConnectionState.connected;
-    final statusColor = isConnected ? Colors.green : Colors.orange;
-    final statusIcon = isConnected ? Icons.check_circle : Icons.cloud_off;
+    final status = fritzBoxStatus(_connectionState, _cardDavStatus);
+    final statusColor = fritzBoxStatusColor(status) ??
+        Theme.of(context).colorScheme.onSurfaceVariant;
+    final statusIcon = switch (status) {
+      FritzBoxStatus.protected => Icons.shield,
+      FritzBoxStatus.connected => Icons.link,
+      FritzBoxStatus.error => Icons.error_outline,
+      FritzBoxStatus.noLocalNetworkAccess => Icons.lan,
+      FritzBoxStatus.offline || FritzBoxStatus.notConfigured => Icons.cloud_off,
+    };
 
     return Card(
       margin: const EdgeInsets.all(16),
@@ -413,9 +439,7 @@ class _FritzBoxSettingsScreenState extends State<FritzBoxSettingsScreen> {
                           Icon(statusIcon, size: 16, color: statusColor),
                           const SizedBox(width: 4),
                           Text(
-                            isConnected
-                                ? l10n.fritzboxConnected
-                                : l10n.fritzboxOffline,
+                            fritzBoxStatusText(l10n, status),
                             style: TextStyle(color: statusColor),
                           ),
                         ],
@@ -523,7 +547,7 @@ class _FritzBoxSettingsScreenState extends State<FritzBoxSettingsScreen> {
         ListTile(
           leading: Icon(statusIcon, color: statusColor),
           title: Text(l10n.fritzboxCardDavStatus),
-          subtitle: Text(statusText),
+          subtitle: statusText == null ? null : Text(statusText),
           trailing: IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: _loadData,
@@ -559,6 +583,7 @@ class _FritzBoxSettingsScreenState extends State<FritzBoxSettingsScreen> {
       case CardDavStatus.disabled:
         return Icons.pause_circle;
       case CardDavStatus.notConfigured:
+      case CardDavStatus.unknown:
         return Icons.help_outline;
     }
   }
@@ -574,11 +599,12 @@ class _FritzBoxSettingsScreenState extends State<FritzBoxSettingsScreen> {
       case CardDavStatus.disabled:
         return Colors.grey;
       case CardDavStatus.notConfigured:
+      case CardDavStatus.unknown:
         return Colors.grey;
     }
   }
 
-  String _getCardDavStatusText(AppLocalizations l10n) {
+  String? _getCardDavStatusText(AppLocalizations l10n) {
     switch (_cardDavStatus) {
       case CardDavStatus.synced:
         return l10n.fritzboxCardDavStatusSynced;
@@ -590,6 +616,9 @@ class _FritzBoxSettingsScreenState extends State<FritzBoxSettingsScreen> {
         return l10n.fritzboxCardDavStatusDisabled;
       case CardDavStatus.notConfigured:
         return l10n.fritzboxBlocklistModeNone;
+      case CardDavStatus.unknown:
+        // The phonebook query failed (logged); there is no sync state to show.
+        return null;
     }
   }
 
@@ -817,13 +846,20 @@ class _FritzBoxSettingsScreenState extends State<FritzBoxSettingsScreen> {
     );
 
     if (confirmed == true) {
-      await FritzBoxService.instance.removeAnswerBot();
+      String? refusal;
+      try {
+        await FritzBoxService.instance.removeAnswerBot();
+      } on FritzBoxInsufficientRightsException catch (e) {
+        // The bot is removed from PhoneBlock, but the SIP device is still
+        // on the Fritz!Box.
+        refusal = refusalMessage(l10n, e);
+      }
       if (context.mounted) {
         await _loadData();
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(l10n.fritzboxAnswerbotDisabled)),
-          );
+          ScaffoldMessenger.of(context).showSnackBar(refusal != null
+              ? SnackBar(content: Text(refusal), backgroundColor: Colors.red)
+              : SnackBar(content: Text(l10n.fritzboxAnswerbotDisabled)));
         }
       }
     }
@@ -841,6 +877,53 @@ class _FritzBoxSettingsScreenState extends State<FritzBoxSettingsScreen> {
       title: Text(l10n.fritzboxSyncNow),
       subtitle: Text(l10n.fritzboxSyncDescription),
       onTap: _isSyncing ? null : _syncNow,
+    );
+  }
+
+  /// Whether calls from callers with a Fritz!Box phonebook name are imported
+  /// into the call list (see [FritzBoxConfig.logKnownCallers]).
+  Widget _buildLogKnownCallersSwitch(AppLocalizations l10n) {
+    return SwitchListTile(
+      secondary: const Icon(Icons.contacts),
+      title: Text(l10n.fritzboxLogKnownCallers),
+      subtitle: Text(l10n.fritzboxLogKnownCallersDescription),
+      value: _config?.logKnownCallers ?? true,
+      onChanged: (value) async {
+        await FritzBoxStorage.instance.updateConfig(logKnownCallers: value);
+        final config = await FritzBoxStorage.instance.getConfig();
+        if (mounted) {
+          setState(() {
+            _config = config;
+          });
+        }
+      },
+    );
+  }
+
+  /// Opens the call list filter (issue #294).
+  Widget _buildCallFilterTile(AppLocalizations l10n) {
+    final filter = _config?.callListFilter ?? CallListFilter.all;
+    return ListTile(
+      leading: const Icon(Icons.filter_list),
+      title: Text(l10n.fritzboxCallFilter),
+      subtitle: Text(
+        callListFilterSummary(l10n, filter),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () async {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => const CallListFilterScreen()),
+        );
+        final config = await FritzBoxStorage.instance.getConfig();
+        if (mounted) {
+          setState(() {
+            _config = config;
+          });
+        }
+      },
     );
   }
 

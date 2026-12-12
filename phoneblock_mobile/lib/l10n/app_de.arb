@@ -1049,10 +1049,10 @@
     "description": "Fritz!Box connected and spam-protected status",
     "x-translated": "33ee3c29"
   },
-  "fritzboxConnectedNotProtected": "Verbunden, nicht geschützt",
-  "@fritzboxConnectedNotProtected": {
-    "description": "Fritz!Box connected but CardDAV spam protection not active",
-    "x-translated": "b6387cfb"
+  "fritzboxConnectedPlain": "Verbunden",
+  "@fritzboxConnectedPlain": {
+    "description": "Fritz!Box connected; the PhoneBlock blocklist phonebook is not (yet) synced, so no protection is claimed",
+    "x-translated": "5614b210"
   },
   "fritzboxOffline": "Nicht erreichbar",
   "@fritzboxOffline": {
@@ -1108,6 +1108,86 @@
   "@fritzboxSyncDescription": {
     "description": "Sync description",
     "x-translated": "1f4f20bd"
+  },
+  "fritzboxLogKnownCallers": "Bekannte Anrufer protokollieren",
+  "@fritzboxLogKnownCallers": {
+    "description": "Switch on the Fritz!Box settings screen: also import calls from callers with a name in the Fritz!Box phonebook into the call list (same wording as the dongle UI)",
+    "x-translated": "680ba0d2"
+  },
+  "fritzboxLogKnownCallersDescription": "Auch Anrufe von Nummern aus dem Fritz!Box-Telefonbuch in der Anrufliste anzeigen",
+  "@fritzboxLogKnownCallersDescription": {
+    "description": "Subtitle of the switch that also imports calls from known callers (Fritz!Box phonebook) into the call list",
+    "x-translated": "d37b54bc"
+  },
+  "fritzboxCallFilter": "Anrufliste filtern",
+  "@fritzboxCallFilter": {
+    "description": "Fritz!Box settings entry and title of the screen that selects which calls the call list shows",
+    "x-translated": "c948c62d"
+  },
+  "fritzboxCallFilterAll": "Alle Anrufe",
+  "@fritzboxCallFilterAll": {
+    "description": "Subtitle of the call list filter entry when no filter is set",
+    "x-translated": "250efd71"
+  },
+  "fritzboxCallFilterTo": "Anrufe an",
+  "@fritzboxCallFilterTo": {
+    "description": "Group heading in the call list filter: the called number (the phone itself or an own number of the Fritz!Box)",
+    "x-translated": "3eb23996"
+  },
+  "fritzboxCallFilterBy": "Angenommen von",
+  "@fritzboxCallFilterBy": {
+    "description": "Group heading in the call list filter: the device that answered the call",
+    "x-translated": "af303384"
+  },
+  "fritzboxCallFilterMobile": "Handy",
+  "@fritzboxCallFilterMobile": {
+    "description": "Filter entry for calls screened on the phone itself (not via the Fritz!Box)",
+    "x-translated": "473af5e2"
+  },
+  "fritzboxCallFilterMissed": "Verpasst",
+  "@fritzboxCallFilterMissed": {
+    "description": "Filter entry for Fritz!Box calls no device answered (missed or rejected)",
+    "x-translated": "168ad310"
+  },
+  "fritzboxCallFilterHint": "Ohne Auswahl in einer Gruppe werden alle Anrufe angezeigt.",
+  "@fritzboxCallFilterHint": {
+    "description": "Hint on the call list filter screen: a group with nothing checked does not restrict the list",
+    "x-translated": "5d9e0976"
+  },
+  "fritzboxCallFilterGone": "Nicht mehr in der Fritz!Box",
+  "@fritzboxCallFilterGone": {
+    "description": "Subtitle of a selected filter entry the Fritz!Box no longer has (it can still be unchecked)",
+    "x-translated": "7298f148"
+  },
+  "fritzboxCallFilterRefused": "Die Fritz!Box hat die Abfrage der Rufnummern und Geräte abgelehnt.",
+  "@fritzboxCallFilterRefused": {
+    "description": "Shown on the call list filter screen when the Fritz!Box refuses to list its numbers and devices (missing rights)",
+    "x-translated": "cebc5cdc"
+  },
+  "fritzboxCallFilterFailed": "Rufnummern und Geräte der Fritz!Box konnten nicht abgefragt werden.",
+  "@fritzboxCallFilterFailed": {
+    "description": "Shown on the call list filter screen when the Fritz!Box is not reachable or a query failed",
+    "x-translated": "4bf81194"
+  },
+  "fritzboxCallFilterFallback": "Angeboten werden die Einträge aus bisherigen Anrufen.",
+  "@fritzboxCallFilterFallback": {
+    "description": "Second line after the refused/failed message: the entries come from already imported calls",
+    "x-translated": "a0025835"
+  },
+  "callListFiltered": "Gefiltert",
+  "@callListFiltered": {
+    "description": "Indicator above the call list when a call list filter is active",
+    "x-translated": "bf8ef9ef"
+  },
+  "callListChangeFilter": "Filter ändern",
+  "@callListChangeFilter": {
+    "description": "Link next to the 'filtered' indicator above the call list, opens the filter screen",
+    "x-translated": "86c97289"
+  },
+  "callListNoMatchingCalls": "Keine Anrufe für diesen Filter.",
+  "@callListNoMatchingCalls": {
+    "description": "Shown instead of the call list when calls exist but the filter hides all of them",
+    "x-translated": "d1dc4c23"
   },
   "fritzboxSyncComplete": "{count, plural, =0{Keine neuen Anrufe} =1{1 neuer Anruf synchronisiert} other{{count} neue Anrufe synchronisiert}}",
   "@fritzboxSyncComplete": {
@@ -1223,6 +1303,41 @@
   "@fritzboxManualConnect": {
     "description": "Manual connect button",
     "x-translated": "f304c893"
+  },
+  "fritzboxEnterAddressManually": "Adresse manuell eingeben",
+  "@fritzboxEnterAddressManually": {
+    "description": "Fritz!Box setup: button to enter the Fritz!Box address (IP or host name) by hand instead of using the search result",
+    "x-translated": "5cf2026d"
+  },
+  "fritzboxInvalidAddress": "Ungültige Adresse. Bitte eine IP-Adresse oder einen Hostnamen eingeben.",
+  "@fritzboxInvalidAddress": {
+    "description": "Fritz!Box setup: error for a manually entered address that is neither an IP address nor a host name",
+    "x-translated": "2b956ed0"
+  },
+  "fritzboxChooseDevice": "Mehrere Geräte gefunden. Bitte wählen Sie Ihre Fritz!Box.",
+  "@fritzboxChooseDevice": {
+    "description": "Fritz!Box setup: shown above the list when several devices (e.g. Fritz!Box and mesh repeater) were found",
+    "x-translated": "5bf1c7e5"
+  },
+  "localNetworkRationale": "Um die Fritz!Box zu finden und mit ihr zu sprechen, braucht PhoneBlock Zugriff auf Ihr Heimnetz.",
+  "@localNetworkRationale": {
+    "description": "Explanation shown before Android asks for the local network permission (Android 17), needed to reach the Fritz!Box",
+    "x-translated": "7bcd943f"
+  },
+  "localNetworkAllow": "Zugriff erlauben",
+  "@localNetworkAllow": {
+    "description": "Button that opens the Android dialog asking for local network access",
+    "x-translated": "180a2f36"
+  },
+  "localNetworkDenied": "Zugriff aufs Heimnetz nicht erlaubt",
+  "@localNetworkDenied": {
+    "description": "Fritz!Box status/error: the app has no permission to access the local network, so the Fritz!Box cannot be reached",
+    "x-translated": "32cda81a"
+  },
+  "localNetworkOpenSettings": "Einstellungen öffnen",
+  "@localNetworkOpenSettings": {
+    "description": "Button that opens the Android app settings to grant the local network permission",
+    "x-translated": "4af8f2ad"
   },
   "fritzboxLoginDescription": "Geben Sie Ihre Fritz!Box Zugangsdaten ein. Sie finden diese in der Fritz!Box Benutzeroberfläche unter System > Fritz!Box-Benutzer.",
   "@fritzboxLoginDescription": {
@@ -1343,6 +1458,11 @@
   "@fritzboxBlocklistConfigFailed": {
     "description": "Error when blocklist configuration fails",
     "x-translated": "cfac5abc"
+  },
+  "fritzboxNeedsSettingsRight": "Dafür braucht der Fritz!Box-Benutzer das Recht „FRITZ!Box Einstellungen“.",
+  "@fritzboxNeedsSettingsRight": {
+    "description": "Shown when the Fritz!Box refuses a change (blocklist phonebook, answer bot, DynDNS) because the Fritz!Box user lacks the right 'FRITZ!Box Einstellungen' (keep that right's name as shown in the Fritz!Box user interface)",
+    "x-translated": "ea3cc8f2"
   },
   "fritzboxCardDavStatus": "CardDAV-Status",
   "@fritzboxCardDavStatus": {
@@ -1644,6 +1764,16 @@
     "description": "Success message when wildcard rule was removed",
     "x-translated": "e3a2bc73"
   },
+  "wildcardAddFailed": "Nummernbereich konnte nicht gesperrt werden: PhoneBlock nicht erreichbar. Bitte später erneut versuchen.",
+  "@wildcardAddFailed": {
+    "description": "Error message when the server did not accept a new wildcard rule (offline or server error); the rule was not saved",
+    "x-translated": "aef9f2d"
+  },
+  "wildcardRemoveFailed": "Wildcard-Regel konnte nicht entfernt werden: PhoneBlock nicht erreichbar. Bitte später erneut versuchen.",
+  "@wildcardRemoveFailed": {
+    "description": "Error message when the server did not accept deleting a wildcard rule (offline or server error); the rule is kept",
+    "x-translated": "655f2f42"
+  },
   "confirmRemoveWildcard": "Wildcard-Regel {prefix}* wirklich entfernen?",
   "@confirmRemoveWildcard": {
     "description": "Confirmation dialog text for removing a wildcard rule",
@@ -1804,5 +1934,205 @@
       }
     },
     "x-translated": "bc4b1251"
+  },
+  "countryFilterTitle": "Anrufe aus dem Ausland blockieren",
+  "@countryFilterTitle": {
+    "description": "Settings entry and switch of the country filter that blocks calls from countries not on the allowed list",
+    "x-translated": "bae6642a"
+  },
+  "countryFilterDescription": "Nur Anrufe aus den erlaubten Ländern kommen durch.",
+  "@countryFilterDescription": {
+    "description": "Subtitle of the country filter switch",
+    "x-translated": "fa94b5fd"
+  },
+  "countryFilterOff": "Aus",
+  "@countryFilterOff": {
+    "description": "Settings subtitle when the country filter is switched off",
+    "x-translated": "155d93d0"
+  },
+  "allowedCountries": "Erlaubte Länder",
+  "@allowedCountries": {
+    "description": "Heading of the list of countries the country filter lets through",
+    "x-translated": "64ac6a66"
+  },
+  "addCountry": "Land hinzufügen",
+  "@addCountry": {
+    "description": "Button that opens the country picker of the country filter",
+    "x-translated": "73fb0a6"
+  },
+  "searchCountry": "Land oder Vorwahl suchen",
+  "@searchCountry": {
+    "description": "Hint of the search field in the country picker",
+    "x-translated": "ca2b8a0e"
+  },
+  "countrySharedCallingCode": "Gilt auch für {countries}",
+  "@countrySharedCallingCode": {
+    "description": "Picker hint for a calling code that several countries share (e.g. +1): allowing one country allows all of them",
+    "placeholders": {
+      "countries": {
+        "type": "String"
+      }
+    },
+    "x-translated": "87ac9171"
+  },
+  "countryFilterKeepOne": "Mindestens ein Land muss erlaubt bleiben.",
+  "@countryFilterKeepOne": {
+    "description": "Message when the user tries to remove the last allowed country",
+    "x-translated": "392ac3a7"
+  },
+  "countryFilterBlocked": "Länderfilter",
+  "@countryFilterBlocked": {
+    "description": "Call list label for a call blocked by the country filter",
+    "x-translated": "ad86d8f0"
+  },
+  "blockHiddenNumbers": "Anrufe mit unterdrückter Nummer blockieren",
+  "@blockHiddenNumbers": {
+    "description": "Settings switch: reject calls whose caller number is withheld or missing",
+    "x-translated": "236a0b9c"
+  },
+  "blockHiddenNumbersDescription": "Anrufe ohne übermittelte Rufnummer werden abgewiesen.",
+  "@blockHiddenNumbersDescription": {
+    "description": "Subtitle of the switch that blocks calls with a withheld number",
+    "x-translated": "40634b27"
+  },
+  "hiddenNumber": "Unterdrückte Nummer",
+  "@hiddenNumber": {
+    "description": "Call list title of a call that came without a caller number",
+    "x-translated": "303dcf1a"
+  },
+  "hiddenNumberBlocked": "Anonym",
+  "@hiddenNumberBlocked": {
+    "description": "Short call list label (badge) for a call blocked because its number was withheld",
+    "x-translated": "bf366f63"
+  },
+  "addContact": "Kontakt anlegen",
+  "@addContact": {
+    "description": "Short button on an unknown call in the call list: save the caller as a contact",
+    "x-translated": "96b57530"
+  },
+  "addContactTitle": "Kontakt in der Fritz!Box anlegen",
+  "@addContactTitle": {
+    "description": "Title of the dialog that adds a caller to a Fritz!Box phonebook",
+    "x-translated": "61332f18"
+  },
+  "addContactName": "Name",
+  "@addContactName": {
+    "description": "Label of the contact name field",
+    "x-translated": "fe11d138"
+  },
+  "addContactNameRequired": "Bitte einen Namen eingeben.",
+  "@addContactNameRequired": {
+    "description": "Error when saving a contact without a name",
+    "x-translated": "32cde189"
+  },
+  "addContactNumberType": "Art der Nummer",
+  "@addContactNumberType": {
+    "description": "Label of the number type selection (home, mobile, work, fax)",
+    "x-translated": "b2e7a0bf"
+  },
+  "numberTypeHome": "Privat",
+  "@numberTypeHome": {
+    "description": "Phone number type: private landline",
+    "x-translated": "3825953"
+  },
+  "numberTypeMobile": "Mobil",
+  "@numberTypeMobile": {
+    "description": "Phone number type: mobile phone",
+    "x-translated": "be6c6e63"
+  },
+  "numberTypeWork": "Geschäftlich",
+  "@numberTypeWork": {
+    "description": "Phone number type: business landline",
+    "x-translated": "6bad16af"
+  },
+  "numberTypeFaxHome": "Fax privat",
+  "@numberTypeFaxHome": {
+    "description": "Phone number type: private fax",
+    "x-translated": "3ed2c409"
+  },
+  "numberTypeFaxWork": "Fax geschäftlich",
+  "@numberTypeFaxWork": {
+    "description": "Phone number type: business fax",
+    "x-translated": "77a24a7c"
+  },
+  "addContactVip": "Wichtige Person (VIP)",
+  "@addContactVip": {
+    "description": "Checkbox: mark the new Fritz!Box contact as important person (VIP)",
+    "x-translated": "82b6fcd5"
+  },
+  "addContactPhonebook": "Telefonbuch",
+  "@addContactPhonebook": {
+    "description": "Label of the Fritz!Box phonebook the contact is written to",
+    "x-translated": "4f184550"
+  },
+  "addContactChangePhonebook": "Ändern",
+  "@addContactChangePhonebook": {
+    "description": "Button to choose another Fritz!Box phonebook for new contacts",
+    "x-translated": "8ee1fb3e"
+  },
+  "phonebookReadOnly": "{name} (synchronisiert, schreibgeschützt)",
+  "@phonebookReadOnly": {
+    "description": "Entry of a Fritz!Box phonebook that mirrors an online address book and cannot be written to",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    },
+    "x-translated": "c72b7d5e"
+  },
+  "addContactPickPhonebook": "Bitte das Telefonbuch wählen, in das der Kontakt eingetragen wird.",
+  "@addContactPickPhonebook": {
+    "description": "Hint shown with the Fritz!Box phonebook picker",
+    "x-translated": "cf23ff4"
+  },
+  "addContactNotWritable": "Dieses Telefonbuch ist synchronisiert und schreibgeschützt. Bitte ein anderes wählen.",
+  "@addContactNotWritable": {
+    "description": "Error: the Fritz!Box refused to write to the chosen phonebook because it mirrors an online address book",
+    "x-translated": "cfdfa24f"
+  },
+  "addContactPhonebookMoved": "Das gespeicherte Telefonbuch gibt es nicht mehr. Bitte erneut wählen.",
+  "@addContactPhonebookMoved": {
+    "description": "Error: the remembered Fritz!Box phonebook was deleted or renamed",
+    "x-translated": "48a3e094"
+  },
+  "addContactNoWritablePhonebook": "Die Fritz!Box hat kein Telefonbuch, in das Kontakte eingetragen werden können.",
+  "@addContactNoWritablePhonebook": {
+    "description": "Error: all Fritz!Box phonebooks are synchronized (read-only)",
+    "x-translated": "7823707e"
+  },
+  "addContactPhonebooksUnreadable": "Die Telefonbücher der Fritz!Box konnten nicht gelesen werden. Bitte später erneut versuchen.",
+  "@addContactPhonebooksUnreadable": {
+    "description": "Error: the list of Fritz!Box phonebooks or online address books could not be read",
+    "x-translated": "d3d9ff14"
+  },
+  "addContactError": "Kontakt konnte nicht angelegt werden: {error}",
+  "@addContactError": {
+    "description": "Error when writing a contact to the Fritz!Box failed",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    },
+    "x-translated": "d4098776"
+  },
+  "contactAdded": "{name} wurde ins Telefonbuch der Fritz!Box eingetragen.",
+  "@contactAdded": {
+    "description": "Confirmation after a contact was written to the Fritz!Box",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    },
+    "x-translated": "ef087cb8"
+  },
+  "fritzboxNotReachableForContact": "Fritz!Box nicht erreichbar. Kontakte für Fritz!Box-Anrufe können nur im Heimnetz angelegt werden.",
+  "@fritzboxNotReachableForContact": {
+    "description": "Error when adding a contact for a Fritz!Box call while the Fritz!Box cannot be reached",
+    "x-translated": "73236e2"
+  },
+  "noContactsApp": "Keine Kontakte-App gefunden, mit der der Kontakt angelegt werden kann.",
+  "@noContactsApp": {
+    "description": "Error when no app on the phone can create a new contact",
+    "x-translated": "60e91a46"
   }
 }
