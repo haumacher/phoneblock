@@ -42,6 +42,40 @@ if [ "$status" -ne 1 ]; then
     exit 1
 fi
 
+# The log level follows the same rules: an unknown name fails (environment
+# and option), a valid one is accepted, and the option beats the environment.
+status=0
+PHONEBLOCK_LOG_LEVEL=loud PHONEBLOCK_CONFIG_FILE="$config" "$binary" --check-config \
+    2>/dev/null || status=$?
+if [ "$status" -ne 1 ]; then
+    printf 'FAIL: invalid PHONEBLOCK_LOG_LEVEL: expected exit 1, got %s\n' "$status" >&2
+    exit 1
+fi
+status=0
+PHONEBLOCK_CONFIG_FILE="$config" "$binary" --log-level loud --check-config \
+    2>/dev/null || status=$?
+if [ "$status" -ne 1 ]; then
+    printf 'FAIL: invalid --log-level: expected exit 1, got %s\n' "$status" >&2
+    exit 1
+fi
+if ! PHONEBLOCK_LOG_LEVEL=error PHONEBLOCK_CONFIG_FILE="$config" "$binary" \
+    --log-level Debug --check-config 2>&1 | grep -q 'configuration is ready'; then
+    echo 'FAIL: --log-level did not override PHONEBLOCK_LOG_LEVEL' >&2
+    exit 1
+fi
+if PHONEBLOCK_LOG_LEVEL=error PHONEBLOCK_CONFIG_FILE="$config" "$binary" \
+    --check-config 2>&1 | grep -q 'configuration is ready'; then
+    echo 'FAIL: PHONEBLOCK_LOG_LEVEL=error still printed an info line' >&2
+    exit 1
+fi
+# The service defaults to warn, but --check-config without a level keeps
+# INFO, where it reports success.
+if ! env -u PHONEBLOCK_LOG_LEVEL PHONEBLOCK_CONFIG_FILE="$config" "$binary" \
+    --check-config 2>&1 | grep -q 'configuration is ready'; then
+    echo 'FAIL: --check-config without a level hid its result' >&2
+    exit 1
+fi
+
 # A root run on a fresh config persists the minted device id; the rewritten
 # file must keep its owner, or the service account loses its settings.
 if [ "$(id -u)" -eq 0 ]; then
