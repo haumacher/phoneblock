@@ -2933,6 +2933,10 @@
     "description": "Dongle web UI: label of the select that sets how long the display backlight stays on before it dims",
     "x-translated": "4a6c302c"
   },
+  "status.system.display.dim.s3": "Display abdunkeln nach",
+  "@status.system.display.dim.s3": {
+    "description": "Dongle web UI: display dim timeout label for the T-Dongle-S3"
+  },
   "status.system.display.dim.30": "30 Sekunden",
   "@status.system.display.dim.30": {
     "description": "Dongle web UI: option of the display dim timeout",

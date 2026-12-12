@@ -41,7 +41,7 @@ function checkLoader() {
 }
 checkLoader();
 
-async function check(buttons) {
+async function check(buttons, alwaysOk) {
   const elements = {
     lcdFlipRow: {insertAdjacentElement: (_, box) => { elements[box.id] = box; }},
     displayDim: {disabled: false, dataset: {}, options: [{value: '60'}]},
@@ -58,8 +58,10 @@ async function check(buttons) {
   };
   vm.runInNewContext(js, context);
   assert(context.window.PBDisplay && typeof context.window.PBDisplay.status === 'function');
-  context.window.PBDisplay.status({dim: '60', buttons});
+  context.window.PBDisplay.status({dim: '60', buttons, dim_always_ok: alwaysOk});
   assert(box.innerHTML.includes('status.system.display.dim.hint.buttons') === buttons);
+  assert(box.innerHTML.includes('<label for="displayDim">'
+    + (alwaysOk ? 'status.system.display.dim' : 'status.system.display.dim.s3') + '</label>'));
   await elements.displayWake.onclick();
   assert.strictEqual(elements.displayMsg.textContent, 'not running');
   response = null;
@@ -80,6 +82,6 @@ async function check(buttons) {
   assert.strictEqual(box.style.display, '');
 }
 
-Promise.all([check(false), check(true)]).then(() => {
+Promise.all([check(false, false), check(true, true)]).then(() => {
   console.log('display_js_check: all checks passed');
 }).catch(e => { console.error(e); process.exitCode = 1; });
