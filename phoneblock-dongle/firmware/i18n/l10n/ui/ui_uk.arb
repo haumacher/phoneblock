@@ -90,6 +90,12 @@
   "status.system.wifi.ok": "достатньо",
   "status.system.wifi.weak": "слабкий",
   "status.system.wifi_tx": "Потужність передачі: {tx} дБм",
+  "status.system.wifi_power": "Максимальна потужність передачі Wi-Fi (дБм)",
+  "status.system.wifi_power.hint": "Від 8 до 20 дБм. Налаштування застосовується негайно та зберігається після перезапуску.",
+  "status.system.wifi_power.save": "Застосувати потужність передачі",
+  "status.system.wifi_power.saved": "Потужність передачі збережено та застосовано.",
+  "status.system.wifi_power.invalid": "Введіть ціле число в діапазоні від 8 до 20 дБм.",
+  "status.system.wifi_power.failed": "Потужність передачі не застосовано: {reason}",
   "status.system.wifi_link": "Wi-Fi «{ssid}» через точку доступу {bssid}, канал {channel}, підключено з {since}",
   "status.system.wifi_drops": "{drops} Переривання з'єднання з моменту запуску",
   "status.system.wifi.weak_hint": "Слабкий сигнал Wi-Fi: перемістіть донгл ближче до Fritz!Box або репітера. У мережі Mesh огляд мережі Fritz!Box показує, до якого пристрою він підключений.",
@@ -517,10 +523,5 @@
   "status.rec.delete": "Видалити запис",
   "status.rec.delete.confirm": "Видалити цей запис? Дзвінок залишиться у списку.",
   "status.rec.failed": "Не вдалося завантажити запис.",
-  "status.system.wifi_power": "Максимальна потужність передачі Wi-Fi (дБм)",
-  "status.system.wifi_power.hint": "Від 8 до 20 дБм. Налаштування застосовується негайно та зберігається після перезапуску.",
-  "status.system.wifi_power.save": "Застосувати потужність передачі",
-  "status.system.wifi_power.saved": "Потужність передачі збережено та застосовано.",
-  "status.system.wifi_power.invalid": "Введіть ціле число в діапазоні від 8 до 20 дБм.",
-  "status.system.wifi_power.failed": "Потужність передачі не застосовано: {reason}"
+  "status.system.device_id": "Ідентифікатор пристрою: {id}"
 }

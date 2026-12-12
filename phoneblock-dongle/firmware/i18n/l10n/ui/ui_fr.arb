@@ -90,6 +90,12 @@
   "status.system.wifi.ok": "suffisante",
   "status.system.wifi.weak": "faible",
   "status.system.wifi_tx": "Puissance d'émission : {tx} dBm",
+  "status.system.wifi_power": "Puissance d'émission Wi-Fi maximale (dBm)",
+  "status.system.wifi_power.hint": "Entre 8 et 20 dBm. Est appliqué immédiatement et conservé après un redémarrage.",
+  "status.system.wifi_power.save": "Appliquer la puissance d'émission",
+  "status.system.wifi_power.saved": "La puissance d'émission a été enregistrée et appliquée.",
+  "status.system.wifi_power.invalid": "Veuillez saisir une valeur entière comprise entre 8 et 20 dBm.",
+  "status.system.wifi_power.failed": "Puissance d'émission non appliquée : {reason}",
   "status.system.wifi_link": "Réseau Wi-Fi « {ssid} » via le point d'accès {bssid}, canal {channel}, connecté depuis {since}",
   "status.system.wifi_drops": "{drops} Déconnexions depuis le démarrage",
   "status.system.wifi.weak_hint": "Signal Wi-Fi faible : rapprochez le dongle de la Fritz!Box ou d'un répéteur. En mode Mesh, l'aperçu Mesh de la Fritz!Box indique à quelle box elle est connectée.",
@@ -517,10 +523,5 @@
   "status.rec.delete": "Supprimer l'enregistrement",
   "status.rec.delete.confirm": "Supprimer cet enregistrement ? L'appel reste dans la liste.",
   "status.rec.failed": "L'enregistrement n'a pas pu être chargé.",
-  "status.system.wifi_power": "Puissance d'émission Wi-Fi maximale (dBm)",
-  "status.system.wifi_power.hint": "Entre 8 et 20 dBm. Est appliqué immédiatement et conservé après un redémarrage.",
-  "status.system.wifi_power.save": "Appliquer la puissance d'émission",
-  "status.system.wifi_power.saved": "La puissance d'émission a été enregistrée et appliquée.",
-  "status.system.wifi_power.invalid": "Veuillez saisir une valeur entière comprise entre 8 et 20 dBm.",
-  "status.system.wifi_power.failed": "Puissance d'émission non appliquée : {reason}"
+  "status.system.device_id": "ID de l'appareil : {id}"
 }

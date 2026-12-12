@@ -90,6 +90,12 @@
   "status.system.wifi.ok": "wystarczająco",
   "status.system.wifi.weak": "słaby",
   "status.system.wifi_tx": "Moc nadawcza: {tx} dBm",
+  "status.system.wifi_power": "Maksymalna moc nadawania Wi-Fi (dBm)",
+  "status.system.wifi_power.hint": "Od 8 do 20 dBm. Ustawienie jest stosowane natychmiast i zachowywane po ponownym uruchomieniu.",
+  "status.system.wifi_power.save": "Zastosuj moc nadawania",
+  "status.system.wifi_power.saved": "Moc nadawcza została zapisana i zastosowana.",
+  "status.system.wifi_power.invalid": "Wprowadź wartość całkowitą z zakresu od 8 do 20 dBm.",
+  "status.system.wifi_power.failed": "Moc nadawania nie została zastosowana: {reason}",
   "status.system.wifi_link": "Sieć Wi-Fi „{ssid}” poprzez punkt dostępowy {bssid}, kanał {channel}, połączona od {since}",
   "status.system.wifi_drops": "{drops} Przerwy w połączeniu od momentu uruchomienia",
   "status.system.wifi.weak_hint": "Słaby sygnał Wi-Fi: umieść dongle bliżej routera Fritz!Box lub repeatera. W sieci typu mesh przegląd sieci Fritz!Box pokazuje, do którego urządzenia jest on podłączony.",
@@ -517,10 +523,5 @@
   "status.rec.delete": "Usuń nagranie",
   "status.rec.delete.confirm": "Czy chcesz usunąć to nagranie? Połączenie pozostanie na liście.",
   "status.rec.failed": "Nie udało się załadować nagrania.",
-  "status.system.wifi_power": "Maksymalna moc nadawania Wi-Fi (dBm)",
-  "status.system.wifi_power.hint": "Od 8 do 20 dBm. Ustawienie jest stosowane natychmiast i zachowywane po ponownym uruchomieniu.",
-  "status.system.wifi_power.save": "Zastosuj moc nadawania",
-  "status.system.wifi_power.saved": "Moc nadawcza została zapisana i zastosowana.",
-  "status.system.wifi_power.invalid": "Wprowadź wartość całkowitą z zakresu od 8 do 20 dBm.",
-  "status.system.wifi_power.failed": "Moc nadawania nie została zastosowana: {reason}"
+  "status.system.device_id": "Identyfikator urządzenia: {id}"
 }
