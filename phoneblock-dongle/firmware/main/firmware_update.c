@@ -26,6 +26,7 @@
 
 #include "config.h"
 #include "chip_family.h"
+#include "heap_guard.h"
 #include "manifest_sig.h"
 #include "ota_manifest.h"
 #include "platform.h"
@@ -144,6 +145,7 @@ static esp_err_t fetch_manifest(const char *file, char *body, size_t cap,
         .crt_bundle_attach = esp_crt_bundle_attach,
         .timeout_ms = 10000,
     };
+    heap_guard_note("fw:check");
     esp_http_client_handle_t client = esp_http_client_init(&cfg);
     if (!client) {
         copy_str(err, err_cap, "esp_http_client_init failed");
@@ -380,6 +382,7 @@ static void install_resolved(const manifest_decision_t *d,
     };
 
     esp_https_ota_handle_t ota_h = NULL;
+    heap_guard_note("fw:ota");
     esp_err_t err = esp_https_ota_begin(&ota_cfg, &ota_h);
     if (err != ESP_OK || ota_h == NULL) {
         ESP_LOGE(TAG, "esp_https_ota_begin: %s", esp_err_to_name(err));

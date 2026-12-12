@@ -16,6 +16,7 @@
 #include "cJSON.h"
 #include "strbuf.h"
 #include "config.h"
+#include "heap_guard.h"
 #include "http_util.h"
 #include "stats.h"
 #include "platform.h"
@@ -542,6 +543,7 @@ verdict_t phoneblock_check(const char *phone_number, pb_check_result_t *out,
     int status;
     pb_log_info(TAG, "GET %s", url);
     pb_mutex_lock(s_check_mutex);
+    heap_guard_note("api:check");
     int err = shared_request(url, headers, sizeof(headers) / sizeof(headers[0]),
                              NULL, 0, &sink, "check-prefix", phases_opt,
                              &status);
@@ -667,6 +669,7 @@ bool phoneblock_report_call(const char *phone)
     };
     int status;
     pb_log_info(TAG, "POST %s", url);
+    heap_guard_note("api:report");
     int err = pb_http_request("POST", url, headers,
                               sizeof(headers) / sizeof(headers[0]), "", 0,
                               10000, NULL, 0, NULL, &status,
@@ -735,6 +738,7 @@ bool phoneblock_rate(const char *phone, const char *rating, const char *comment)
     };
     int status;
     pb_log_info(TAG, "POST %s (phone=%s rating=%s)", url, phone, rating);
+    heap_guard_note("api:rate");
     int err = pb_http_request("POST", url, headers,
                               sizeof(headers) / sizeof(headers[0]),
                               body, (size_t)sb.len, 10000, NULL, 0, NULL,
@@ -966,6 +970,7 @@ int phoneblock_post_log(const char *body, size_t len)
     int status;
     pb_log_info(TAG, "POST %s (%u bytes)", url, (unsigned)len);
     pb_mutex_lock(s_check_mutex);
+    heap_guard_note("log:upload");
     int err = shared_request(url, headers, sizeof(headers) / sizeof(headers[0]),
                              body ? body : "", len, &sink, NULL, NULL, &status);
     pb_mutex_unlock(s_check_mutex);

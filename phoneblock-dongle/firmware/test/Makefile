@@ -8,7 +8,7 @@ CFLAGS  ?= -Wall -Wextra -Werror -O0 -g -I../main -I../core
 IDF_PATH ?= $(HOME)/tools/esp/esp-idf
 CJSON_DIR := $(IDF_PATH)/components/json/cJSON
 
-BINS = test_strbuf test_sip_parse test_sip_frame test_sip_srv test_sip_auth test_sip_response test_tr064_parse test_sip_client_pick test_sip_client_pick_probe test_phone_norm test_api_scan test_log_capture test_improv_proto test_blocklist_lookup test_sched_time test_smtp_body test_mail_html test_mail_calls test_mail_rcpt test_name_filter test_version_cmp test_version_marker test_http_util test_net_local test_heap_guard test_platform_linux test_log_capture_linux test_time_sync_tz test_ota_manifest test_stats test_stats_small test_display_model test_display_probe test_storage_budget test_storage_sim test_storage_hostfs test_vad test_dialog test_dialog_probe test_audio_manifest \
+BINS = test_strbuf test_sip_parse test_sip_frame test_sip_srv test_sip_auth test_sip_response test_tr064_parse test_sip_client_pick test_sip_client_pick_probe test_phone_norm test_api_scan test_log_capture test_improv_proto test_blocklist_lookup test_sched_time test_smtp_body test_mail_html test_mail_calls test_mail_rcpt test_name_filter test_version_cmp test_version_marker test_http_util test_net_local test_heap_guard test_heap_guard_low test_heap_guard_low_probe test_platform_linux test_log_capture_linux test_time_sync_tz test_ota_manifest test_stats test_stats_small test_display_model test_display_probe test_storage_budget test_storage_sim test_storage_hostfs test_vad test_dialog test_dialog_probe test_audio_manifest \
        test_announcement test_link_proto test_http_util_probe test_hostname test_hostname_probe test_board_hw test_webhook_list test_webhook_list_probe
 
 test_sip_parse: test_sip_parse.c ../core/sip_parse.c ../core/sip_parse.h \
@@ -217,6 +217,14 @@ test_webhook_list_probe: test_webhook_list_probe.c ../main/webhook_list.c ../mai
 
 test_heap_guard: test_heap_guard.c ../main/heap_guard_scan.c ../main/heap_guard_scan.h
 	$(CC) $(CFLAGS) test_heap_guard.c ../main/heap_guard_scan.c -o $@
+
+# The one-time low-heap warning: threshold, latch, message (#770).
+test_heap_guard_low: test_heap_guard_low.c ../main/heap_guard_low.c ../main/heap_guard_low.h \
+                     ../main/strbuf.h
+	$(CC) $(CFLAGS) -fsanitize=address test_heap_guard_low.c ../main/heap_guard_low.c -o $@
+
+test_heap_guard_low_probe: test_heap_guard_low_probe.c ../main/heap_guard_low.c ../main/heap_guard_low.h ../main/strbuf.h
+	$(CC) $(CFLAGS) -fsanitize=address test_heap_guard_low_probe.c ../main/heap_guard_low.c -o $@
 
 # test_stats and test_platform_linux link only core/platform_linux.c (libc +
 # pthreads); the libcurl/OpenSSL half lives in platform_linux_net.c.
