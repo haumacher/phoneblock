@@ -226,3 +226,22 @@ Description: PhoneBlock Linux SIP spam-call blocker
  Registers as a SIP endpoint, checks callers against PhoneBlock, and can
  stream a G.711 A-law announcement for spam calls.
 
+Package: phoneblock-dongle
+Architecture: amd64
+Version: 2.0.3~rc4
+Priority: optional
+Section: net
+Maintainer: Bernhard Haumacher <haui@haumacher.de>
+Installed-Size: 509
+Depends: libc6 (>= 2.34), libcjson1 (>= 1.7.13), libcurl4 (>= 7.66.0), libmicrohttpd12 (>= 0.9.50), libsrtp2-1 (>= 2.0.0), libssl3 (>= 3.0.0), adduser, ca-certificates
+Filename: pool/bookworm/beta/phoneblock-dongle_2.0.3~rc4_amd64.deb
+Size: 227408
+MD5sum: 0b33a66d275607adccfa7024b527aee8
+SHA1: 924469225a8f8ad2dee128e4e092cfe6b91e8ebe
+SHA256: f86457a7c04150469c943c62b982403520ad72300502b6488e61cf50d44fb974
+SHA512: f1de3d397a15320467b231e26ed3c17a2b9a57bab3767d0579714844bd41e48880992696097568f0c457c4be10316c386238b4166ae2ea0e6a678c4c055a7397
+Description: PhoneBlock Linux SIP spam-call blocker
+ Shared PhoneBlock dongle firmware modules running as a native Linux service.
+ Registers as a SIP endpoint, checks callers against PhoneBlock, and can
+ stream a G.711 A-law announcement for spam calls.
+
