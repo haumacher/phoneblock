@@ -20,9 +20,9 @@
 				<p data-tx="t0004:8ea3fa93">欢迎 <span><th:block th:text="${settings.displayName}"> 用户</th:block> <button class="button is-small is-ghost welcomename-edit-btn" data-tx="t0100:65a9dbde" title="重命名" type="button"> <i class="fa-solid fa-pen-to-square"></i> </button> </span> <span> <input class="input is-small welcomename-input pb-hidden pb-inline-input" name="newDisplayName" th:value="${settings.displayName}" type="text"/> <button class="button is-small is-success welcomename-save-btn pb-hidden" data-tx="t0101:a484a888" title="节省" type="button"> <i class="fa-solid fa-check"></i> </button> <button class="button is-small is-ghost welcomename-cancel-btn pb-hidden" data-tx="t0102:207feda3" title="取消" type="button"> <i class="fa-solid fa-xmark"></i> </button> </span> ！</p>
 			</form>
 
-			<div class="notification is-success" th:if="${settingsMessage}">
+			<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage != null and settingsMessageSection == null}">
 				<button class="delete" type="button"></button>
-				<span th:text="${settingsMessage}"></span>
+				<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
 			</div>
 
 			<div class="field" th:if="${settings.email}">
@@ -289,6 +289,11 @@
 <section class="section">
 <div class="content">
 	<h2 data-tx="t0058:8e777536" id="sec-contributions">您为 PhoneBlock 运营所做的捐赠</h2>
+
+	<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage != null and settingsMessageSection == 'sec-contributions'}">
+		<button class="delete" type="button"></button>
+		<span style="white-space: pre-line;" th:text="${settingsMessage}"></span>
+	</div>
 	
 	<p data-tx="t0059:5bf315a2">如果您为 PhoneBlock 的运行进行了 <a th:href="@{/support}"> 捐助</a>，它将在这里列出（一段时间后）。如果您能在转账信息中包含您的用户名的前几个字符，例如 <code dir="ltr" id="purpose" th:text="${supporterId}"></code><span class="copyToClipboard" data-tx="t0090:3f7efe41" href="#" id="purpose_" title="复制到剪贴板"><i class="fa-solid fa-copy"></i></span>，这将会更有效。遗憾的是，通过 GitHub 赞助计划做出的贡献不能在此列出。</p>
 	
@@ -328,7 +333,7 @@
 		<div class="field">
 		  <label class="label" data-tx="t0067:fce43ee4">发件人</label>
 		  <p class="control has-icons-left">
-		    <input class="input" data-tx="t0089:2a2ec866" name="contrib-name" placeholder="马克斯-穆斯特曼" type="text"/>
+		    <input class="input" data-tx="t0089:2a2ec866" name="contrib-name" placeholder="马克斯-穆斯特曼" required="required" type="text"/>
 		    <span class="icon is-small is-left"><i class="fa-regular fa-user"></i></span>
 		  </p>
 		  <p class="help" data-tx="t0068:b7f565b6">如果是银行转账，请注明转账账户持有人的姓名。还请在下方注明转账日期。</p>
@@ -337,7 +342,7 @@
 		<div class="field">
 		  <label class="label" data-tx="t0069:73a7fbc0">日期</label>
 		  <p class="control has-icons-left">
-		    <input class="input" name="contrib-date" type="date"/>
+		    <input class="input" name="contrib-date" required="required" type="date"/>
 		  </p>
 		  <p class="help" data-tx="t0070:99e4757b">银行转账日期。还请输入转账账户持有人的全名。</p>
 		</div>

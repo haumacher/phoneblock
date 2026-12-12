@@ -120,12 +120,30 @@ public interface Users {
 			""")
 	List<DBContribution> getContributionsToAcknowledge();
 
+	/**
+	 * Searches contributions by sender name in a time range (#527).
+	 *
+	 * <p>
+	 * Contributions assigned to other users are never returned, so that the result does not reveal
+	 * who has donated.
+	 * </p>
+	 *
+	 * @param sender The normalized sender name (lower case, single spaces, no leading or trailing
+	 *        space), compared to the normalized {@code SENDER} column.
+	 * @param userId The user searching. Contributions assigned to this user or not yet assigned are
+	 *        returned.
+	 * @param from Start of the time range (inclusive), milliseconds since epoch.
+	 * @param to End of the time range (exclusive), milliseconds since epoch.
+	 */
 	@Select("""
 			select ID, USER_ID, SENDER, TX, AMOUNT, MESSAGE, RECEIVED, ACK
 			from CONTRIBUTIONS
-			where REGEXP_REPLACE(TRIM(LOWER(SENDER)), ' +', ' ')=#{sender} and RECEIVED=#{received}
+			where REGEXP_REPLACE(TRIM(LOWER(SENDER)), ' +', ' ')=#{sender}
+				and RECEIVED >= #{from} and RECEIVED < #{to}
+				and (USER_ID is null or USER_ID=#{userId})
+			order by RECEIVED, ID
 			""")
-	List<DBContribution> searchContribution(String sender, long received);
+	List<DBContribution> searchContribution(String sender, long userId, long from, long to);
 
 	
 	@Select("""
