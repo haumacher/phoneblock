@@ -559,11 +559,11 @@ INSERT INTO DIAG_RULE (NAME, SOURCE, MATCH_TAG, MATCH_REGEX, CATEGORY, ACTOR, MI
 INSERT INTO DIAG_TEMPLATE (TEMPLATE_KEY, LANG, SUBJECT, BODY, UPDATED) VALUES
 	('help-internet-exposed', 'de',
 	 'Sicherheitshinweis: Dein PhoneBlock-Dongle ist aus dem Internet erreichbar',
-	 '<p>Hallo,</p><p>wir haben festgestellt, dass die Weboberflaeche deines PhoneBlock-Dongles (Geraet {deviceId}) aus dem Internet erreichbar ist: Das Geraet erhaelt automatisierte Anfragen von Schwachstellen-Scannern aus dem Netz.</p><p><strong>Das ist ein Sicherheitsrisiko.</strong> Der Dongle ist fuer den Betrieb im Heimnetz gedacht und muss nicht aus dem Internet erreichbar sein.</p><p>Bitte pruefe die Einstellungen deines Routers (z. B. Fritz!Box) und entferne eine eventuell eingerichtete Portfreigabe bzw. "Exposed Host"/DMZ-Regel, die auf den Dongle zeigt.</p><p>Viele Gruesse<br/>Dein PhoneBlock-Team</p>',
+	 '<p>Hallo,</p><p>wir haben festgestellt, dass die Weboberflaeche deines PhoneBlock-Dongles (Geraet {deviceId}) aus dem Internet erreichbar ist: Das Geraet hat Anfragen aus dem Internet erhalten und abgewiesen, weil sein Zugriffsschutz aus ist.</p><p><strong>Das ist ein Sicherheitsrisiko.</strong> Der Dongle ist fuer den Betrieb im Heimnetz gedacht und muss nicht aus dem Internet erreichbar sein.</p><p>Bitte pruefe die Einstellungen deines Routers (z. B. Fritz!Box) und entferne eine eventuell eingerichtete Portfreigabe bzw. "Exposed Host"/DMZ-Regel, die auf den Dongle zeigt.</p><p>Viele Gruesse<br/>Dein PhoneBlock-Team</p>',
 	 0);
 
 INSERT INTO DIAG_RULE (NAME, SOURCE, MATCH_TAG, MATCH_REGEX, CATEGORY, ACTOR, MIN_DISTINCT_DAYS, MIN_EVENTS, TEMPLATE_KEY, STATE, AUTHOR, NOTES, CREATED, UPDATED) VALUES
-	('Dongle web UI internet-exposed', 'DONGLE', NULL, 'parse_block|Bad request syntax|Method Not Allowed|not allowed for URI', 'security-exposed', 'USER', 1, 1, 'help-internet-exposed', 'SHADOW', 'seed', 'Embedded HTTP server receiving scanner garbage -> reachable from the internet. Fires on first detection.', 0, 0);
+	('Dongle web UI internet-exposed', 'DONGLE', 'web_auth', 'request from the internet refused', 'security-exposed', 'USER', 1, 1, 'help-internet-exposed', 'SHADOW', 'seed', 'The dongle (2.0.3+) refused a request from a client known to be on the internet while its access protection is off; logged at most once a day (#476). Fires on first detection.', 0, 0);
 
 INSERT INTO DIAG_TEMPLATE (TEMPLATE_KEY, LANG, SUBJECT, BODY, UPDATED) VALUES
 	('help-device-silent', 'de',
@@ -582,7 +582,7 @@ INSERT INTO DIAG_TEMPLATE (TEMPLATE_KEY, LANG, SUBJECT, BODY, UPDATED) VALUES
 	 0),
 	('help-internet-exposed', 'en',
 	 'Security notice: your PhoneBlock dongle is reachable from the internet',
-	 '<p>Hello,</p><p>we have detected that the web interface of your PhoneBlock dongle (device {deviceId}) is reachable from the internet: the device is receiving automated requests from vulnerability scanners.</p><p><strong>This is a security risk.</strong> The dongle is meant to run on your home network and does not need to be reachable from the internet.</p><p>Please check your router settings (e.g. Fritz!Box) and remove any port forwarding or "Exposed Host"/DMZ rule that points to the dongle.</p><p>Best regards,<br/>Your PhoneBlock team</p>',
+	 '<p>Hello,</p><p>we have detected that the web interface of your PhoneBlock dongle (device {deviceId}) is reachable from the internet: the device has received and refused requests from the internet, because its access protection is off.</p><p><strong>This is a security risk.</strong> The dongle is meant to run on your home network and does not need to be reachable from the internet.</p><p>Please check your router settings (e.g. Fritz!Box) and remove any port forwarding or "Exposed Host"/DMZ rule that points to the dongle.</p><p>Best regards,<br/>Your PhoneBlock team</p>',
 	 0),
 	('help-device-silent', 'en',
 	 'Is your PhoneBlock dongle still there?',
