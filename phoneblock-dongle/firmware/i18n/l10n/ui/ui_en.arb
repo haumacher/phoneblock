@@ -55,7 +55,6 @@
   "status.calls.time_unknown": "unknown",
   "status.calls.clear": "Clear list",
   "status.calls.log_known": "Log known callers",
-  "status.calls.log_known.help": "When off, calls from numbers in the address book and internal codes (**, *…) are not added to the list — counters above still update.",
   "status.calls.verdict.spam": "SPAM ({direct} direct, {range} range)",
   "status.calls.verdict.spam_plain": "SPAM",
   "status.calls.verdict.spam_list": "SPAM (blocklist, {scope})",
@@ -552,5 +551,8 @@
   "status.system.display.dim.always": "Never (always on)",
   "status.system.display.dim.hint": "This is how long the display stays on after booting, receiving a call, or pressing a button.",
   "status.system.display.dim.hint.buttons": "Use the buttons on the device to turn it back on and scroll through your recent calls.",
-  "status.system.display.wake": "Turn on the display"
+  "status.system.display.wake": "Turn on the display",
+  "status.calls.log_known.help": "If disabled, calls from numbers in the phone book and internal codes (**, *…) will not appear in the list—but the counters will still be updated.",
+  "status.calls.settings": "Call List and Counter",
+  "nav.settings": "Settings"
 }

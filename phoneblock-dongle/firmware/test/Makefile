@@ -434,6 +434,9 @@ test: $(BINS)
 	@# English text instead of raw keys when the served pack lacks a key (#721, needs node).
 	@if command -v node >/dev/null; then echo "→ i18n_fallback_js_check.js"; node i18n_fallback_js_check.js; \
 	 else echo "→ i18n_fallback_js_check.js skipped (no node)"; fi
+	@# Start page and settings page, login on both, the poll on either (#844, needs node).
+	@if command -v node >/dev/null; then echo "→ page_split_js_check.js"; node page_split_js_check.js; \
+	 else echo "→ page_split_js_check.js skipped (no node)"; fi
 
 # Linux build of the firmware modules plus its network tests; needs the
 # extra prerequisites listed in ../linux/Makefile.
