@@ -220,8 +220,8 @@ public class BlocklistVersionService implements ServletContextListener {
 		// #342: bucket-based publication. The sweep compares the live bucket
 		// of every candidate number with the published bucket in the
 		// BLOCKLIST table and writes only actual flips — including
-		// decay-induced removals, which become tombstones. Hard delete of
-		// long-faded NUMBERS rows is the subject of #341.
+		// decay-induced removals, which become tombstones. Long-faded
+		// NUMBERS rows are hard-deleted below (#341).
 		try {
 			long before = db.getBlocklistVersion();
 			long version = db.publishBlocklist(System.currentTimeMillis());
@@ -242,6 +242,14 @@ public class BlocklistVersionService implements ServletContextListener {
 			}
 		} catch (Exception ex) {
 			LOG.error("Blocklist publication failed", ex);
+		}
+
+		// #341: hard-delete numbers whose rating and activity have faded. After the
+		// publication, which has long tombstoned them in BLOCKLIST.
+		try {
+			db.deleteFadedNumbers(System.currentTimeMillis());
+		} catch (Exception ex) {
+			LOG.error("Deleting faded numbers failed", ex);
 		}
 	}
 
