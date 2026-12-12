@@ -1874,6 +1874,14 @@ public class DB {
 	}
 
 	/**
+	 * Name of the {@code PROPERTIES} entry holding the time of the last publication sweep in
+	 * milliseconds since the epoch (#839).
+	 *
+	 * @see #getBlocklistPublished()
+	 */
+	public static final String BLOCKLIST_PUBLISHED = "blocklist.published";
+
+	/**
 	 * Tombstones ({@code votes = 0} rows in BLOCKLIST) are kept long enough
 	 * that every incremental-sync client sees the removal — full sync is
 	 * forced at least monthly, so 90 days is a comfortable margin. The
@@ -1935,20 +1943,21 @@ public class DB {
 			// in the past, every tombstone with VERSION <= V is provably old
 			// enough to delete — no per-row timestamp needed. Tombstones live
 			// between one and two retention windows.
-			boolean watermarkMoved = false;
 			int pruned = 0;
 			String pruneVersionStr = users.getProperty("blocklist.pruneVersion");
 			String pruneTimeStr = users.getProperty("blocklist.pruneTime");
 			if (pruneVersionStr == null || pruneTimeStr == null) {
 				setProperty(users, "blocklist.pruneVersion", Long.toString(currentVersion));
 				setProperty(users, "blocklist.pruneTime", Long.toString(now));
-				watermarkMoved = true;
 			} else if (now - Long.parseLong(pruneTimeStr) >= TOMBSTONE_RETENTION_MILLIS) {
 				pruned = reports.pruneBlocklistTombstones(Long.parseLong(pruneVersionStr));
 				setProperty(users, "blocklist.pruneVersion", Long.toString(currentVersion));
 				setProperty(users, "blocklist.pruneTime", Long.toString(now));
-				watermarkMoved = true;
 			}
+
+			// The time of the publication (#839), shown in the CardDAV address book. Written on
+			// every sweep, also without changes: The address book shows that the list is current.
+			setProperty(users, BLOCKLIST_PUBLISHED, Long.toString(now));
 
 			if (changed > 0) {
 				setProperty(users, "blocklist.version", Long.toString(newVersion));
@@ -1958,10 +1967,37 @@ public class DB {
 				return newVersion;
 			}
 
-			if (watermarkMoved) {
-				session.commit();
-			}
+			session.commit();
 			return currentVersion;
+		}
+	}
+
+	/**
+	 * The time of the last {@link #publishBlocklist(long) publication sweep} in milliseconds
+	 * since the epoch, or {@code null}, if no sweep has run since this property was
+	 * introduced (#839).
+	 */
+	public Long getBlocklistPublished() {
+		try (SqlSession session = openSession()) {
+			return getBlocklistPublished(session.getMapper(Users.class));
+		}
+	}
+
+	/**
+	 * Reads the {@link #BLOCKLIST_PUBLISHED} property.
+	 *
+	 * @see #getBlocklistPublished()
+	 */
+	public static Long getBlocklistPublished(Users users) {
+		String value = users.getProperty(BLOCKLIST_PUBLISHED);
+		if (value == null) {
+			return null;
+		}
+		try {
+			return Long.valueOf(value);
+		} catch (NumberFormatException ex) {
+			LOG.warn("Invalid value of property '{}': {}", BLOCKLIST_PUBLISHED, value);
+			return null;
 		}
 	}
 
