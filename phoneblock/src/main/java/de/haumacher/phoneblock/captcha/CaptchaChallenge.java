@@ -41,6 +41,25 @@ public record CaptchaChallenge(String imageText, String audioCode, String langTa
 	}
 
 	/**
+	 * The ID of this challenge's recording, part of its URL.
+	 *
+	 * <p>
+	 * Each challenge has its own recording URL, so that a browser never plays a
+	 * cached recording of an earlier challenge (Firefox keeps media despite
+	 * {@code no-store}), and a stale page asks for a recording that no longer
+	 * exists instead of getting the code of another page. Derived from the seed
+	 * by a mixing function, so the URL does not show the seed itself.
+	 * </p>
+	 */
+	public String audioId() {
+		long z = audioSeed + 0x9E3779B97F4A7C15L;
+		z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+		z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+		z = z ^ (z >>> 31);
+		return Long.toUnsignedString(z, 36);
+	}
+
+	/**
 	 * Whether the given input solves this challenge.
 	 *
 	 * <p>

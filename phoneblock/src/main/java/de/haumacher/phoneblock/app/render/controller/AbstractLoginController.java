@@ -41,10 +41,11 @@ public class AbstractLoginController extends DefaultController {
 		SecureRandom rnd = SecureRandomService.getInstance().getRnd();
 		Captcha captcha = new Captcha(rnd);
 		Language lang = DefaultController.selectLanguage(request);
-		CaptchaChallenge.create(captcha.getText(), lang.tag, rnd).store(request.getSession());
+		CaptchaChallenge challenge = CaptchaChallenge.create(captcha.getText(), lang.tag, rnd);
+		challenge.store(request.getSession());
 		
 		ctx.setVariable("captchaSrc", "data:image/png;base64, " + Base64.getEncoder().encodeToString(captcha.getPng()));
-		ctx.setVariable("captchaAudio", CaptchaAudioServlet.PATH);
+		ctx.setVariable("captchaAudio", CaptchaAudioServlet.url(challenge));
 	}
 
 }
