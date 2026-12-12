@@ -184,23 +184,46 @@ public class AddressBookResource extends AbstractAddressBook {
 	 */
 	public void renderMultiGet(RenderContext ctx, MultiStatusWriter out,
 			List<String> hrefs, List<QName> properties) throws XMLStreamException, IOException {
-		XMLStreamWriter writer = out.xml();
 		for (String url : hrefs) {
-			writer.writeStartElement(DavSchema.DAV_NS, "response");
-			writer.writeStartElement(DavSchema.DAV_NS, "href");
-			writer.writeCharacters(url);
-			writer.writeEndElement();
+			writeCardResponse(ctx, out, url, get(url), properties);
+		}
+	}
 
-			Resource content = get(url);
-			if (content != null) {
-				content.writeMultiGetPropstat(ctx, out, properties);
-			} else {
-				writer.writeStartElement(DavSchema.DAV_NS, "propstat");
-				writeStatus(writer, HttpServletResponse.SC_NOT_FOUND, "Not Found");
-				writer.writeEndElement();
-			}
+	/**
+	 * Renders the multistatus body of a {@code <c:addressbook-query>} REPORT
+	 * request matching all cards: one {@code <d:response>} per {@link #list()
+	 * child}, in the same format as {@link #renderMultiGet(RenderContext,
+	 * MultiStatusWriter, List, List)} with the URLs of all children.
+	 */
+	public void renderQuery(RenderContext ctx, MultiStatusWriter out, List<QName> properties)
+			throws XMLStreamException, IOException {
+		for (Resource content : list()) {
+			writeCardResponse(ctx, out, content.url(this), content, properties);
+		}
+	}
+
+	/**
+	 * Writes the {@code <d:response>} of a single card of a REPORT response.
+	 *
+	 * @param content
+	 *        The card, or {@code null} if the href does not resolve to a card.
+	 */
+	private static void writeCardResponse(RenderContext ctx, MultiStatusWriter out, String url, Resource content,
+			List<QName> properties) throws XMLStreamException, IOException {
+		XMLStreamWriter writer = out.xml();
+		writer.writeStartElement(DavSchema.DAV_NS, "response");
+		writer.writeStartElement(DavSchema.DAV_NS, "href");
+		writer.writeCharacters(url);
+		writer.writeEndElement();
+
+		if (content != null) {
+			content.writeMultiGetPropstat(ctx, out, properties);
+		} else {
+			writer.writeStartElement(DavSchema.DAV_NS, "propstat");
+			writeStatus(writer, HttpServletResponse.SC_NOT_FOUND, "Not Found");
 			writer.writeEndElement();
 		}
+		writer.writeEndElement();
 	}
 
 	private static void writeStatus(XMLStreamWriter writer, int code, String reason)
