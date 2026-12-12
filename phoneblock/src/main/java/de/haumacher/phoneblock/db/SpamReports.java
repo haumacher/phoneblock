@@ -5,6 +5,7 @@ package de.haumacher.phoneblock.db;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import org.apache.ibatis.annotations.Arg;
@@ -19,7 +20,7 @@ import de.haumacher.phoneblock.app.api.model.Rating;
 /**
  * Interface for the spam report table.
  */
-public interface SpamReports {
+public interface SpamReports extends FeedReports {
 	
 	@Select("select max(UPDATED) from NUMBERS")
 	Long getLastUpdate();
@@ -663,11 +664,36 @@ public interface SpamReports {
 			""")
 	List<DBUserComment> getAllComments(String prefix, int expectedLength, Collection<String> langs);
 	
+	/**
+	 * Adds a comment (or a rating-only row without text).
+	 *
+	 * <p>A row of a user (<code>userId</code> set) changes the category or comment of the user's
+	 * report, so an active report in the partner export ledger is sent again (see
+	 * {@link FeedReports}, #863). Imported comments have no user and never touch the ledger.</p>
+	 */
+	default void addComment(String id, String phone, Rating rating, String comment, String lang, String service, long created, Long userId) {
+		insertComment(id, phone, rating, comment, lang, service, created, userId);
+		if (userId != null) {
+			feedTouch(userId.longValue(), phone, created);
+		}
+	}
+
+	/**
+	 * The plain insert of {@link #addComment(String, String, Rating, String, String, String, long, Long)}.
+	 *
+	 * <p>Never call directly: it bypasses the partner export ledger.</p>
+	 */
 	@Insert("""
 			insert into COMMENTS (ID, PHONE, RATING, COMMENT, LOCALE, SERVICE, CREATED, USERID)
 			values (#{id}, #{phone}, #{rating}, #{comment}, #{lang}, #{service}, #{created}, #{userId})
 			""")
-	void addComment(String id, String phone, Rating rating, String comment, String lang, String service, long created, Long userId);
+	void insertComment(String id, String phone, Rating rating, String comment, String lang, String service, long created, Long userId);
+
+	/**
+	 * Deletes an imported comment of the given source (e.g. a withdrawn partner report).
+	 */
+	@Delete("delete from COMMENTS where ID = #{id} and SERVICE = #{service} and USERID is null")
+	int deleteServiceComment(String service, String id);
 
 	@Select("select s.ID, s.PHONE, s.RATING, s.COMMENT, s.LOCALE, s.SERVICE, s.CREATED, s.UP, s.DOWN, s.USERID from COMMENTS s where USERID = #{userId} and PHONE = #{phone} limit 1")
 	DBUserComment getUserComment(long userId, String phone);
@@ -675,11 +701,59 @@ public interface SpamReports {
 	@Delete("delete from COMMENTS where USERID = #{userId} and PHONE = #{phone}")
 	int deleteUserComments(long userId, String phone);
 
-	@Update("update COMMENTS set COMMENT = #{comment} where USERID = #{userId} and PHONE = #{phone}")
-	int updateUserComment(long userId, String phone, String comment);
+	/**
+	 * Changes the comment of the user's rows for the number.
+	 *
+	 * <p>A changed comment sends an active report in the partner export ledger again (see
+	 * {@link FeedReports}, #863).</p>
+	 *
+	 * @return The number of updated rows.
+	 */
+	default int updateUserComment(long userId, String phone, String comment, long now) {
+		DBUserComment before = getUserComment(userId, phone);
+		int updated = updateUserCommentText(userId, phone, comment);
+		if (updated > 0 && (before == null || !Objects.equals(blankToNull(before.getComment()), blankToNull(comment)))) {
+			feedTouch(userId, phone, now);
+		}
+		return updated;
+	}
 
+	/**
+	 * The plain update of {@link #updateUserComment(long, String, String, long)}.
+	 *
+	 * <p>Never call directly: it bypasses the partner export ledger.</p>
+	 */
+	@Update("update COMMENTS set COMMENT = #{comment} where USERID = #{userId} and PHONE = #{phone}")
+	int updateUserCommentText(long userId, String phone, String comment);
+
+	/**
+	 * Changes the rating of the user's rows for the number.
+	 *
+	 * <p>A changed rating sends an active report in the partner export ledger again (see
+	 * {@link FeedReports}, #863).</p>
+	 *
+	 * @return The number of updated rows.
+	 */
+	default int updateUserRating(long userId, String phone, Rating rating, long now) {
+		DBUserComment before = getUserComment(userId, phone);
+		int updated = updateUserRatingValue(userId, phone, rating);
+		if (updated > 0 && (before == null || before.getRating() != rating)) {
+			feedTouch(userId, phone, now);
+		}
+		return updated;
+	}
+
+	/**
+	 * The plain update of {@link #updateUserRating(long, String, Rating, long)}.
+	 *
+	 * <p>Never call directly: it bypasses the partner export ledger.</p>
+	 */
 	@Update("update COMMENTS set RATING = #{rating} where USERID = #{userId} and PHONE = #{phone}")
-	int updateUserRating(long userId, String phone, Rating rating);
+	int updateUserRatingValue(long userId, String phone, Rating rating);
+
+	private static String blankToNull(String text) {
+		return text == null || text.isBlank() ? null : text.strip();
+	}
 
 	@Select("""
 			<script>

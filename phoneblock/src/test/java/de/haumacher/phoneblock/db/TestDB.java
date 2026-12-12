@@ -300,11 +300,11 @@ public class TestDB {
 
 			assertEquals(new HashSet<>(List.of("012300000", "034500000", "067800000")), blockList.getExcluded(1));
 
-			blockList.removePersonalization(1, "034500000");
+			blockList.removePersonalization(1, "034500000", System.currentTimeMillis());
 
 			assertEquals(new HashSet<>(List.of("012300000", "067800000")), blockList.getExcluded(1));
 
-			blockList.removePersonalization(2, "012300000");
+			blockList.removePersonalization(2, "012300000", System.currentTimeMillis());
 
 			assertEquals(new HashSet<>(List.of("012300000", "067800000")), blockList.getExcluded(1));
 
@@ -315,11 +315,11 @@ public class TestDB {
 			
 			assertEquals(List.of("032100000", "065400000"), blockList.getPersonalizations(1));
 
-			blockList.removePersonalization(1, "065400000");
+			blockList.removePersonalization(1, "065400000", System.currentTimeMillis());
 
 			assertEquals(List.of("032100000"), blockList.getPersonalizations(1));
 			
-			blockList.removePersonalization(2, "032100000");
+			blockList.removePersonalization(2, "032100000", System.currentTimeMillis());
 			
 			assertEquals(List.of("032100000"), blockList.getPersonalizations(1));
 		}
@@ -1815,7 +1815,7 @@ public class TestDB {
 			assertTrue(blocked.isBlocked());
 
 			// Remove and add as whitelist.
-			blocklist.removePersonalization(userId, phone);
+			blocklist.removePersonalization(userId, phone, System.currentTimeMillis());
 			blocklist.addExclude(userId, phone, sha1, System.currentTimeMillis());
 			session.commit();
 

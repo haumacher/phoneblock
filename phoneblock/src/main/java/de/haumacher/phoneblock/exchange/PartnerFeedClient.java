@@ -20,7 +20,8 @@ import java.nio.charset.StandardCharsets;
 public interface PartnerFeedClient {
 
 	/**
-	 * Fetches the partner reports created in <code>[from, to)</code>.
+	 * Fetches the partner reports created (or edited, or deleted) in <code>[from, to)</code>,
+	 * including deletions (#863).
 	 *
 	 * @param from Start of the window in milliseconds since epoch (UTC).
 	 * @param to End of the window in milliseconds since epoch (UTC).
@@ -33,12 +34,13 @@ public interface PartnerFeedClient {
 	 * A {@link PartnerFeedClient} fetching a feed from an HTTP URL with bearer token authentication.
 	 *
 	 * @param url The feed URL, the window is appended as <code>from</code> and <code>to</code> query
-	 *        parameters.
+	 *        parameters, together with <code>includeDeleted=true</code>.
 	 * @param token The bearer token.
 	 */
 	static PartnerFeedClient http(String url, String token) {
 		return (from, to) -> {
-			String requestUrl = url + (url.contains("?") ? "&" : "?") + "from=" + from + "&to=" + to;
+			String requestUrl = url + (url.contains("?") ? "&" : "?") + "from=" + from + "&to=" + to
+				+ "&includeDeleted=true";
 
 			HttpURLConnection connection = (HttpURLConnection) URI.create(requestUrl).toURL().openConnection();
 			connection.setConnectTimeout(30_000);

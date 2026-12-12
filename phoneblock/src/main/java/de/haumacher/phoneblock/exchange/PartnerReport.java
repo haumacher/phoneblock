@@ -15,11 +15,19 @@ import de.haumacher.msgbuf.server.io.ReaderAdapter;
 
 /**
  * One spam report of the partner report exchange, in the shape of the partner's feed
- * (<code>{"comments": [{"id", "phone", "senderId", "created", "text", "score", "name", "typeId"}]}</code>).
+ * (<code>{"comments": [{"id", "phone", "senderId", "created", "text", "score", "name", "typeId", "deleted"}]}</code>).
  *
  * <p>
  * Optional fields are <code>null</code> when absent. The partner's <code>name</code> field (the
  * caller name entered by the reporter) is neither read nor written.
+ * </p>
+ *
+ * <p>
+ * The <code>id</code> identifies the pair (reporter, phone): an edited report comes again with the
+ * same <code>id</code> and a newer <code>created</code> and replaces the previous one. A deletion
+ * (<code>"deleted": true</code>, only in a feed requested with <code>includeDeleted=true</code>)
+ * carries only <code>id</code>, <code>phone</code>, <code>senderId</code> and <code>created</code>
+ * (the time of the deletion), see #863.
  * </p>
  *
  * @param id Stable report ID, used for deduplication.
@@ -29,9 +37,21 @@ import de.haumacher.msgbuf.server.io.ReaderAdapter;
  * @param text The report comment, optional.
  * @param score 1 (spam) to 5 (trustworthy), optional.
  * @param typeId The report category, optional.
+ * @param deleted Whether this entry withdraws the report with the given <code>id</code>.
  */
 public record PartnerReport(String id, String phone, String senderId, Long created, String text, Integer score,
-		Integer typeId) {
+		Integer typeId, boolean deleted) {
+
+	/** Name of the deletion marker field. */
+	static final String DELETED = "deleted";
+
+	/**
+	 * Creates a deletion entry.
+	 */
+	public static PartnerReport deletion(String id, String phone, String senderId, long created) {
+		return new PartnerReport(id, phone, senderId, Long.valueOf(created), null, null, null, true);
+	}
+
 
 	/** Name of the top-level array in the feed. */
 	static final String COMMENTS = "comments";
@@ -81,6 +101,9 @@ public record PartnerReport(String id, String phone, String senderId, Long creat
 		if (typeId != null) {
 			json.name("typeId").value(typeId.intValue());
 		}
+		if (deleted) {
+			json.name(DELETED).value(true);
+		}
 		json.endObject();
 	}
 
@@ -120,6 +143,7 @@ public record PartnerReport(String id, String phone, String senderId, Long creat
 		String text = null;
 		Integer score = null;
 		Integer typeId = null;
+		boolean deleted = false;
 
 		json.beginObject();
 		while (json.hasNext()) {
@@ -131,12 +155,27 @@ public record PartnerReport(String id, String phone, String senderId, Long creat
 				case "text": text = nextString(json); break;
 				case "score": score = nextInt(json); break;
 				case "typeId": typeId = nextInt(json); break;
+				case DELETED: deleted = nextBoolean(json); break;
 				default: json.skipValue();
 			}
 		}
 		json.endObject();
 
-		return new PartnerReport(id, phone, senderId, created, text, score, typeId);
+		return new PartnerReport(id, phone, senderId, created, text, score, typeId, deleted);
+	}
+
+	private static boolean nextBoolean(JsonReader json) throws IOException {
+		switch (json.peek()) {
+			case NULL:
+				json.nextNull();
+				return false;
+			case BOOLEAN:
+				return json.nextBoolean();
+			default:
+				// Lenient: "true", 1.
+				String value = json.nextString().strip();
+				return "true".equalsIgnoreCase(value) || "1".equals(value);
+		}
 	}
 
 	private static String nextString(JsonReader json) throws IOException {
