@@ -94,8 +94,25 @@ public class TestCaptchaAudioButton {
 		Element error = doc.getElementById(buttonId + "-error");
 		assertNotNull(error, "No error message.");
 		assertEquals("alert", error.attr("role"));
-		assertTrue(error.hasAttr("hidden"));
+		// Hidden by Bulma's is-hidden: the hidden attribute alone loses against .help { display: block }.
+		assertTrue(error.hasClass("is-hidden"), "Error must be hidden until a load fails.");
 		assertFalse(error.text().isBlank());
+
+		// The choice: the image is shown, the play button only after "Stattdessen Audio anhören".
+		Element choice = button.closest("[data-captcha-choice]");
+		assertNotNull(choice, "Image and audio form one choice.");
+		Element image = choice.selectFirst("img[data-captcha-image]");
+		assertNotNull(image, "Captcha image inside the choice.");
+		assertFalse(image.hasClass("is-hidden"), "The image is shown first.");
+		assertTrue(button.hasClass("is-hidden"), "Play button only after switching.");
+		Element toggle = choice.selectFirst("[data-captcha-switch]");
+		assertNotNull(toggle, "No switch to audio.");
+		assertEquals("button", toggle.tagName());
+		assertEquals("button", toggle.attr("type"));
+		assertEquals(buttonId, toggle.attr("aria-controls"));
+		assertFalse(toggle.text().isBlank());
+		assertTrue(toggle.hasClass("is-hidden"), "Switch is shown by script only (useless without it).");
+		assertEquals(1, doc.select("img[alt=Captcha], img[data-captcha-image]").size(), "Exactly one captcha image.");
 
 		// Without script: a link to the recording.
 		Element noscript = button.parent().selectFirst("noscript");

@@ -69,23 +69,43 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 /**
- * The "listen to the code" buttons of the captcha (#362): play the spoken code of
- * the session's captcha. Pressing again restarts the same recording.
+ * The captcha (#362): the image, or instead the spoken code. "Stattdessen Audio
+ * anhören" hides the image and shows the play button; pressing play again
+ * restarts the same recording. Without script, the noscript link offers the
+ * recording.
  */
 document.addEventListener('DOMContentLoaded', () => {
-	document.querySelectorAll('[data-captcha-audio]').forEach(button => {
+	document.querySelectorAll('[data-captcha-choice]').forEach(choice => {
+		const image = choice.querySelector('[data-captcha-image]');
+		const toggle = choice.querySelector('[data-captcha-switch]');
+		const button = choice.querySelector('[data-captcha-audio]');
+		if (!button) {
+			return;
+		}
 		const error = document.getElementById(button.id + '-error');
+		if (toggle) {
+			toggle.classList.remove('is-hidden');
+			toggle.addEventListener('click', () => {
+				if (image) {
+					image.classList.add('is-hidden');
+				}
+				toggle.classList.add('is-hidden');
+				button.classList.remove('is-hidden');
+				button.focus();
+			});
+		}
+
 		let audio = null;
 		button.addEventListener('click', () => {
 			if (error) {
-				error.hidden = true;
+				error.classList.add('is-hidden');
 			}
 			if (audio == null) {
 				audio = new Audio(button.dataset.src);
 				audio.addEventListener('error', () => {
 					audio = null;
 					if (error) {
-						error.hidden = false;
+						error.classList.remove('is-hidden');
 					}
 				});
 			} else {
