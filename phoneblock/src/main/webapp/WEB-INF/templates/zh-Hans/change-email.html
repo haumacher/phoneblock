@@ -21,9 +21,9 @@
 					<input name="action" type="hidden" value="request"/>
 
 					<div class="field">
-					  <label class="label" data-tx="t0004:8011c1f1">新电子邮件地址</label>
+					  <label class="label" data-tx="t0004:8011c1f1" for="new-email">新电子邮件地址</label>
 					  <div class="control has-icons-left has-icons-right">
-					    <input data-tx="t0005:b911007e" name="newEmail" placeholder="new@email.de" th:class="${errorMessage != null ? 'input is-danger' : 'input'}" th:value="${email}" type="email" value=""/>
+					    <input autocomplete="email" data-tx="t0005:b911007e" id="new-email" name="newEmail" placeholder="new@email.de" th:class="${errorMessage != null ? 'input is-danger' : 'input'}" th:value="${email}" type="email" value=""/>
 					    <span class="icon is-small is-left">
 					      <i class="fa-solid fa-envelope"></i>
 					    </span>
