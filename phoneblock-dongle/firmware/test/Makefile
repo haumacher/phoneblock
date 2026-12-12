@@ -384,6 +384,7 @@ test_webhook_linux: test_webhook_linux.c linux_test_util.h \
 test_mail_status_linux: test_mail_status_linux.c ../main/mail_status.c \
                         ../main/mail_status.h ../main/mail_calls.c \
                         ../main/mail_html.c ../main/mail_i18n.c ../main/smtp_body.c \
+                        ../i18n/l10n/mail/mail_en.arb \
                         $(LINUX_BUILD_DIR)/libphoneblock_firmware_linux.a
 	$(CC) $(CFLAGS) -Ilfs_host -pthread $(LINUX_PKG_CFLAGS) \
 	  test_mail_status_linux.c ../main/mail_status.c ../main/mail_calls.c \

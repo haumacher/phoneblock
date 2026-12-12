@@ -96,7 +96,7 @@ static void verdict_label(const stats_call_t *c, char *out, size_t cap)
         mail_render(out, cap, mail_i18n_str("verdict.test"), (const char *)NULL);
         break;
     case PB_ASSESS_ANONYMOUS:
-        mail_render(out, cap, mail_i18n_str("verdict.unknown"), (const char *)NULL);
+        mail_render(out, cap, mail_i18n_str("verdict.anonymous"), (const char *)NULL);
         break;
     case PB_ASSESS_SPAM:
         // A verdict without counts (both 0) — show plain "SPAM".
@@ -200,6 +200,10 @@ static size_t append_calls_html(char *body, size_t cap, size_t len,
         const char *name = checked ? c->location : c->display;
         bool dialable = c->number[0] == '+' ||
                         (c->number[0] >= '0' && c->number[0] <= '9');
+        if (c->assessment == PB_ASSESS_ANONYMOUS) {
+            num = mail_i18n_str("calls.number.suppressed");
+            dialable = false;
+        }
 
         len = mail_html_append_call_row(body, cap, len, when, base,
                                         c->number, dialable, num, name, vl);

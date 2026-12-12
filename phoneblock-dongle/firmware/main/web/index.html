@@ -3251,7 +3251,7 @@ async function refreshAll(){
   // suppressed-number option, as the SIP user ("anonymous", ...) before it —
   // the same privacy words sip_is_anonymous_caller() knows. Shown as a grey
   // word, not left empty, and never linked.
-  const SUPPRESSED = /^(anonymous|withheld|restricted|private|unavailable|unknown)$/i;
+  const SUPPRESSED = /^(anonymous|withheld|restricted|private)$/i;
   const numCell = (num, display, assessment) => {
     if (!num || SUPPRESSED.test(num))
       return '<span class="v-UNKNOWN">' + esc(t('status.calls.number.suppressed')) + '</span>';

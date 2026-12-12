@@ -327,7 +327,7 @@ int user_from_uri(const char *uri, char *out, int cap)
 bool sip_is_anonymous_caller(const char *uri, const char *user)
 {
     static const char *const privacy_users[] = {
-        "anonymous", "withheld", "restricted", "private", "unavailable", "unknown"
+        "anonymous", "withheld", "restricted", "private"
     };
     if (user && user[0]) {
         for (size_t i = 0; i < sizeof(privacy_users) / sizeof(privacy_users[0]); i++) {
