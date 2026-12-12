@@ -77,6 +77,7 @@ environment variables when the container is created:
 | `TZ` | UTC | time zone for logs and call times, e.g. `Europe/Berlin` |
 | `PHONEBLOCK_WEB_PORT` | `8080` | port of the web UI |
 | `PHONEBLOCK_WEB_BIND` | all addresses | address the web UI listens on |
+| `PHONEBLOCK_LOG_LEVEL` | `warn` | `error`, `warn`, `info` (adds every SIP message in full) or `debug` |
 
 With host networking the web UI uses the port directly on the Docker host. If
 port 8080 is already taken there (e.g. by the NAS's own interface), choose

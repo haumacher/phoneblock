@@ -425,6 +425,11 @@
     "description": "Dongle web UI: status.system.title",
     "x-translated": "cee114bd"
   },
+  "status.system.device_id": "Geräte-ID: {id}",
+  "@status.system.device_id": {
+    "description": "Dongle web UI: the device's stable ID, which API clients such as Home Assistant use to recognize it",
+    "x-translated": "a279e28d"
+  },
   "status.system.heap": "Freier Speicher: {free} (Minimum: {min}, größter Block: {largest})",
   "@status.system.heap": {
     "description": "Dongle web UI: status.system.heap",
@@ -2732,5 +2737,50 @@
   "@status.rec.failed": {
     "description": "Dongle web UI: error when a call recording cannot be fetched or played",
     "x-translated": "5da5d642"
+  },
+  "status.system.display.dim": "Display ausschalten nach",
+  "@status.system.display.dim": {
+    "description": "Dongle web UI: label of the select that sets how long the display backlight stays on before it dims",
+    "x-translated": "4a6c302c"
+  },
+  "status.system.display.dim.30": "30 Sekunden",
+  "@status.system.display.dim.30": {
+    "description": "Dongle web UI: option of the display dim timeout",
+    "x-translated": "478cab5a"
+  },
+  "status.system.display.dim.60": "60 Sekunden (Standard)",
+  "@status.system.display.dim.60": {
+    "description": "Dongle web UI: option of the display dim timeout, the default",
+    "x-translated": "150cc64e"
+  },
+  "status.system.display.dim.120": "2 Minuten",
+  "@status.system.display.dim.120": {
+    "description": "Dongle web UI: option of the display dim timeout",
+    "x-translated": "8e045e34"
+  },
+  "status.system.display.dim.300": "5 Minuten",
+  "@status.system.display.dim.300": {
+    "description": "Dongle web UI: option of the display dim timeout",
+    "x-translated": "ea6533fd"
+  },
+  "status.system.display.dim.always": "Nie (immer an)",
+  "@status.system.display.dim.always": {
+    "description": "Dongle web UI: option of the display dim timeout, the backlight never dims. Not offered on the T-Dongle-S3.",
+    "x-translated": "62978e71"
+  },
+  "status.system.display.dim.hint": "So lange leuchtet das Display nach dem Booten, einem Anruf oder einem Tastendruck.",
+  "@status.system.display.dim.hint": {
+    "description": "Dongle web UI: help below the display dim timeout",
+    "x-translated": "d5fb5451"
+  },
+  "status.system.display.dim.hint.buttons": "Mit den Tasten am Gerät schaltest du es wieder ein und blätterst durch die letzten Anrufe.",
+  "@status.system.display.dim.hint.buttons": {
+    "description": "Dongle web UI: help for boards with display buttons",
+    "x-translated": "a1929a0f"
+  },
+  "status.system.display.wake": "Display einschalten",
+  "@status.system.display.wake": {
+    "description": "Dongle web UI: button that turns the display backlight on for a while and shows the last call",
+    "x-translated": "6a8df687"
   }
 }
