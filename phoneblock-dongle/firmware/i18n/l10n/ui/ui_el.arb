@@ -60,6 +60,7 @@
   "status.calls.verdict.spam": "SPAM ({direct} άμεσο, {range} εύρος)",
   "status.calls.verdict.spam_plain": "SPAM",
   "status.calls.verdict.spam_list": "SPAM (Λίστα αποκλεισμού, {scope})",
+  "status.calls.verdict.own_list": "SPAM (Δική λίστα αποκλεισμένων, {scope})",
   "status.calls.verdict.suspect": "ΥΠΟΠΤΩΣΗ SPAM ({direct} άμεση, {range} εύρος)",
   "status.calls.verdict.blacklist": "SPAM (Μαύρη λίστα, {scope})",
   "status.calls.verdict.name_pattern": "SPAM (πρότυπο ονόματος)",
@@ -260,6 +261,7 @@
   "status.localcache.run_now": "Κατεβάστε το τώρα",
   "status.localcache.triggered": "Η λήψη ξεκίνησε.",
   "status.localcache.busy": "Η λήψη έχει ήδη ξεκινήσει.",
+  "status.carddav.title": "Δική σας λίστα αποκλεισμένων (CardDAV)",
   "status.carddav.intro": "Ένα βιβλίο διευθύνσεων CardDAV, π.χ. από το Nextcloud ή το Radicale, ως πρόσθετη λίστα αποκλεισμένων αριθμών: Όλοι οι αριθμοί που περιέχονται σε αυτό αποκλείονται, ενώ ένα * στο τέλος ενός αριθμού αποκλείει ολόκληρο το εύρος αριθμών. Το Dongle το ανακτά μία φορά την ημέρα. Οι αριθμοί που έχεις επιτρέψει στο phoneblock.net εξακολουθούν να διαβιβάζονται κανονικά. Οι αποκλεισμένες κλήσεις αναφέρονται στο PhoneBlock όπως όλες οι άλλες, ενώ το ίδιο το βιβλίο διευθύνσεων δεν μεταφορτώνεται.",
   "status.carddav.url": "Διεύθυνση του βιβλίου διευθύνσεων",
   "status.carddav.url.help": "Πλήρης διεύθυνση URL του βιβλίου διευθύνσεων, π.χ. https://cloud.example.org/remote.php/dav/addressbooks/users/name/spam/. Κενό = απενεργοποιημένο. Στο οικιακό δίκτυο λειτουργεί επίσης το http://, τα αυτο-υπογεγραμμένα πιστοποιητικά δεν υποστηρίζονται.",
@@ -585,6 +587,5 @@
   "status.system.display.dim.hint": "Για πόσο χρόνο παραμένει αναμμένη η οθόνη μετά την εκκίνηση, μια κλήση ή το πάτημα ενός πλήκτρου.",
   "status.system.display.dim.hint.buttons": "Με τα πλήκτρα της συσκευής μπορείς να την ενεργοποιήσεις ξανά και να περιηγηθείς στις τελευταίες κλήσεις.",
   "status.system.display.wake": "Ενεργοποίηση οθόνης",
-  "status.calls.verdict.own_list": "SPAM (Δική λίστα αποκλεισμένων, {scope})",
-  "status.carddav.title": "Δική σας λίστα αποκλεισμένων (CardDAV)"
+  "status.system.display.dim.s3": "Μείωση φωτεινότητας οθόνης μετά από"
 }

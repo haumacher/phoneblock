@@ -60,6 +60,7 @@
   "status.calls.verdict.spam": "SPAM ({direct} direkt, {range} intervall)",
   "status.calls.verdict.spam_plain": "SPAM",
   "status.calls.verdict.spam_list": "SPAM (blockeringslista, {scope})",
+  "status.calls.verdict.own_list": "SPAM (Egen blockeringslista, {scope})",
   "status.calls.verdict.suspect": "MISSTÄNKT SPAM ({direct} direkt, {range} intervall)",
   "status.calls.verdict.blacklist": "SPAM (svartlista, {scope})",
   "status.calls.verdict.name_pattern": "SPAM (namnmönster)",
@@ -260,6 +261,7 @@
   "status.localcache.run_now": "Ladda ner nu",
   "status.localcache.triggered": "Nedladdningen har startat.",
   "status.localcache.busy": "Nedladdningen pågår redan.",
+  "status.carddav.title": "Egen blockeringslista (CardDAV)",
   "status.carddav.intro": "En CardDAV-adressbok, t.ex. från Nextcloud eller Radicale, som en extra blockeringslista: Alla nummer i den blockeras, och ett * i slutet av ett nummer blockerar hela nummerområdet. Donglen hämtar den en gång om dagen. Nummer som du har godkänt på phoneblock.net släpps ändå igenom. Blockerade samtal rapporteras till PhoneBlock precis som alla andra, men själva adressboken laddas inte upp.",
   "status.carddav.url": "Adressboken",
   "status.carddav.url.help": "Adressbokens fullständiga URL, t.ex. https://cloud.example.org/remote.php/dav/addressbooks/users/name/spam/. Tomt = avstängt. I hemnätverket fungerar även http://, men självsignerade certifikat stöds inte.",
@@ -585,6 +587,5 @@
   "status.system.display.dim.hint": "Så länge lyser skärmen efter uppstart, ett samtal eller ett tangenttryck.",
   "status.system.display.dim.hint.buttons": "Med knapparna på enheten kan du slå på den igen och bläddra igenom de senaste samtalen.",
   "status.system.display.wake": "Slå på skärmen",
-  "status.calls.verdict.own_list": "SPAM (Egen blockeringslista, {scope})",
-  "status.carddav.title": "Egen blockeringslista (CardDAV)"
+  "status.system.display.dim.s3": "Skärmen mörknar efter"
 }

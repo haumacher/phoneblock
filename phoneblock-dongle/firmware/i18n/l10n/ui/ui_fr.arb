@@ -60,6 +60,7 @@
   "status.calls.verdict.spam": "SPAM ({direct} direct, {range} plage)",
   "status.calls.verdict.spam_plain": "SPAM",
   "status.calls.verdict.spam_list": "SPAM (liste noire, {scope})",
+  "status.calls.verdict.own_list": "SPAM (Liste de blocage personnelle, {scope})",
   "status.calls.verdict.suspect": "SOUPÇON DE SPAM ({direct} direct, {range} plage)",
   "status.calls.verdict.blacklist": "SPAM (liste noire, {scope})",
   "status.calls.verdict.name_pattern": "SPAM (modèle de nom)",
@@ -260,6 +261,7 @@
   "status.localcache.run_now": "Télécharger maintenant",
   "status.localcache.triggered": "Téléchargement démarré.",
   "status.localcache.busy": "Téléchargement déjà en cours.",
+  "status.carddav.title": "Liste de blocage personnalisée (CardDAV)",
   "status.carddav.intro": "Un carnet d'adresses CardDAV, provenant par exemple de Nextcloud ou de Radicale, peut servir de liste de blocage supplémentaire : tous les numéros qu'il contient sont bloqués ; un * à la fin d'un numéro bloque toute la plage de numéros correspondante. Le dongle la consulte une fois par jour. Les numéros que vous avez autorisés sur phoneblock.net sont tout de même transférés. Les appels bloqués sont signalés à PhoneBlock comme tous les autres ; le carnet d'adresses lui-même n'est pas téléchargé.",
   "status.carddav.url": "Adresse du carnet d'adresses",
   "status.carddav.url.help": "URL complète du carnet d'adresses, par exemple https://cloud.example.org/remote.php/dav/addressbooks/users/name/spam/. Vide = désactivé. Sur un réseau domestique, http:// fonctionne également ; les certificats auto-signés ne sont pas pris en charge.",
@@ -585,6 +587,5 @@
   "status.system.display.dim.hint": "Durée pendant laquelle l'écran reste allumé après le démarrage, un appel ou une pression sur une touche.",
   "status.system.display.dim.hint.buttons": "Les boutons de l'appareil te permettent de le rallumer et de faire défiler les derniers appels.",
   "status.system.display.wake": "Allumer l'écran",
-  "status.calls.verdict.own_list": "SPAM (Liste de blocage personnelle, {scope})",
-  "status.carddav.title": "Liste de blocage personnalisée (CardDAV)"
+  "status.system.display.dim.s3": "Assombrissement de l'écran après"
 }

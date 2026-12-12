@@ -60,6 +60,7 @@
   "status.calls.verdict.spam": "SPAM ({direct} direkte, {range} rækkevidde)",
   "status.calls.verdict.spam_plain": "SPAM",
   "status.calls.verdict.spam_list": "SPAM (blokeringsliste, {scope})",
+  "status.calls.verdict.own_list": "SPAM (Egen blokeringsliste, {scope})",
   "status.calls.verdict.suspect": "MISTANKE OM SPAM ({direct} direkte, {range} rækkevidde)",
   "status.calls.verdict.blacklist": "SPAM (sortliste, {scope})",
   "status.calls.verdict.name_pattern": "SPAM (navnemønster)",
@@ -260,6 +261,7 @@
   "status.localcache.run_now": "Download nu",
   "status.localcache.triggered": "Download er startet.",
   "status.localcache.busy": "Downloaden er allerede i gang.",
+  "status.carddav.title": "Egen blokeringsliste (CardDAV)",
   "status.carddav.intro": "En CardDAV-adressebog, f.eks. fra Nextcloud eller Radicale, som en ekstra blokeringsliste: Alle numre i den blokeres, og et * for enden af et nummer blokerer hele nummerområdet. Donglen henter den én gang om dagen. Numre, som du har godkendt på phoneblock.net, bliver alligevel viderestillet. Blokerede opkald rapporteres ligesom alle andre til PhoneBlock; selve adressebogen uploades ikke.",
   "status.carddav.url": "Adresse på adressebogen",
   "status.carddav.url.help": "Den fulde URL til adressebogen, f.eks. https://cloud.example.org/remote.php/dav/addressbooks/users/name/spam/. Tomt = slået fra. I hjemmenetværket fungerer http:// også; selvunderskrevne certifikater understøttes ikke.",
@@ -585,6 +587,5 @@
   "status.system.display.dim.hint": "Så længe lyser skærmen efter opstart, et opkald eller et tastetryk.",
   "status.system.display.dim.hint.buttons": "Med knapperne på enheden kan du tænde den igen og bladre gennem de seneste opkald.",
   "status.system.display.wake": "Tænd skærmen",
-  "status.calls.verdict.own_list": "SPAM (Egen blokeringsliste, {scope})",
-  "status.carddav.title": "Egen blokeringsliste (CardDAV)"
+  "status.system.display.dim.s3": "Skærmen dæmpes efter"
 }

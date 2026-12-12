@@ -115,7 +115,8 @@
   },
   "calls.number.suppressed": "unterdrückt",
   "@calls.number.suppressed": {
-    "description": "Status-mail call table: Caller with a suppressed number"
+    "description": "Status-mail call table: Caller with a suppressed number",
+    "x-translated": "994f2f74"
   },
   "calls.name": "Name",
   "@calls.name": {
@@ -201,7 +202,8 @@
   },
   "verdict.anonymous": "abgewiesen",
   "@verdict.anonymous": {
-    "description": "Status-mail verdict: Suppressed-number caller answered with an announcement"
+    "description": "Status-mail verdict: Suppressed-number caller answered with an announcement",
+    "x-translated": "c6504e3a"
   },
   "verdict.error": "Fehler",
   "@verdict.error": {
