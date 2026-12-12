@@ -617,32 +617,51 @@ public interface Users {
 	@Select("SELECT DIAL AS dial, COUNT(1) AS cnt FROM USERS WHERE REGISTERED < #{before} GROUP BY dial")
 	List<DailyCount> getUserCountBeforeByDial(long before);
 
-	@Select("SELECT CAST(CREATED / 86400000 AS BIGINT) AS dayEpoch, "
-		+ "CASE WHEN LOCATE('/', USERAGENT) > 0 THEN SUBSTRING(USERAGENT, 1, LOCATE('/', USERAGENT) - 1) ELSE USERAGENT END AS dial, "
+	/**
+	 * Counts explicit tokens of apps and Fritz!Box (dongles excluded) that are active on at least one
+	 * day of a statistics window, grouped by User-Agent product token, day of linking (at the
+	 * earliest the window start) and day of the last contact.
+	 *
+	 * @param since The start of the window.
+	 * @param before The end of the window (exclusive).
+	 * @param lastContactBound The earliest last contact of a token still active at the window start.
+	 */
+	@Select("SELECT CASE WHEN LOCATE('/', USERAGENT) > 0 THEN SUBSTRING(USERAGENT, 1, LOCATE('/', USERAGENT) - 1) ELSE USERAGENT END AS agent, "
+		+ "CAST(GREATEST(CREATED, #{since}) / 86400000 AS BIGINT) AS createdDay, "
+		+ "CAST(LASTACCESS / 86400000 AS BIGINT) AS lastDay, "
 		+ "COUNT(1) AS cnt "
-		+ "FROM TOKENS WHERE NOT IMPLICIT AND CREATED >= #{since} AND CREATED < #{before} "
-		+ "GROUP BY dayEpoch, dial ORDER BY dayEpoch, dial")
-	List<DailyCount> getTokenCreationsPerDayByAgent(long since, long before);
-
-	@Select("SELECT CASE WHEN LOCATE('/', USERAGENT) > 0 THEN SUBSTRING(USERAGENT, 1, LOCATE('/', USERAGENT) - 1) ELSE USERAGENT END AS dial, "
-		+ "COUNT(1) AS cnt FROM TOKENS WHERE NOT IMPLICIT AND CREATED < #{before} AND LASTACCESS >= #{before} GROUP BY dial")
-	List<DailyCount> getTokenCountBeforeByAgent(long before);
+		+ "FROM TOKENS WHERE NOT IMPLICIT AND CREATED < #{before} AND LASTACCESS > 0 AND LASTACCESS >= #{lastContactBound} "
+		+ "AND USERAGENT <> 'PhoneBlock-Dongle' AND USERAGENT NOT LIKE 'PhoneBlock-Dongle/%' "
+		+ "GROUP BY agent, createdDay, lastDay")
+	List<DB.AgentUses> getActiveUsesByAgent(long since, long before, long lastContactBound);
 
 	/**
-	 * Reads recent explicit dongle token accesses for platform statistics.
+	 * Reads all used explicit dongle tokens for the statistics, grouped by User-Agent, day of
+	 * creation and day of the last contact.
+	 *
+	 * <p>
+	 * Not limited to recent contacts: a device counts as linked since its earliest token.
+	 * </p>
 	 */
-	@Select("SELECT USERAGENT, LASTACCESS FROM TOKENS "
-		+ "WHERE NOT IMPLICIT AND USERAGENT LIKE 'PhoneBlock-Dongle/%' AND LASTACCESS >= #{since} "
-		+ "ORDER BY LASTACCESS DESC, USERAGENT ASC")
-	List<DB.DongleAccess> getRecentDongleAccesses(long since);
+	@Select("SELECT USERAGENT, CAST(CREATED / 86400000 AS BIGINT) AS createdDay, "
+		+ "CAST(LASTACCESS / 86400000 AS BIGINT) AS lastDay, MAX(LASTACCESS) AS lastAccess, COUNT(1) AS cnt "
+		+ "FROM TOKENS WHERE NOT IMPLICIT AND LASTACCESS > 0 "
+		+ "AND (USERAGENT = 'PhoneBlock-Dongle' OR USERAGENT LIKE 'PhoneBlock-Dongle/%') "
+		+ "GROUP BY USERAGENT, createdDay, lastDay")
+	List<DB.DongleTokens> getUsedDongleTokens();
 
-	@Select("SELECT CAST(CREATED / 86400000 AS BIGINT) AS dayEpoch, COUNT(1) AS cnt "
-		+ "FROM ANSWERBOT_SIP WHERE REGISTERED = true AND CREATED >= #{since} AND CREATED < #{before} "
-		+ "GROUP BY dayEpoch ORDER BY dayEpoch")
-	List<DailyCount> getRegisteredAnswerbotCreationsPerDay(long since, long before);
-
-	@Select("SELECT COUNT(1) FROM ANSWERBOT_SIP WHERE REGISTERED = true AND CREATED < #{before}")
-	int getRegisteredAnswerbotCountBefore(long before);
+	/**
+	 * Counts cloud answering machines that are active on at least one day of a statistics window,
+	 * grouped by day of creation (at the earliest the window start) and day of the last successful
+	 * registration.
+	 *
+	 * @see #getActiveUsesByAgent(long, long, long)
+	 */
+	@Select("SELECT CAST(GREATEST(CREATED, #{since}) / 86400000 AS BIGINT) AS createdDay, "
+		+ "CAST(LAST_SUCCESS / 86400000 AS BIGINT) AS lastDay, COUNT(1) AS cnt "
+		+ "FROM ANSWERBOT_SIP WHERE CREATED < #{before} AND LAST_SUCCESS > 0 AND LAST_SUCCESS >= #{lastContactBound} "
+		+ "GROUP BY createdDay, lastDay")
+	List<DB.UseDays> getActiveAnswerbots(long since, long before, long lastContactBound);
 	
 	@Update("update ANSWERBOT_SIP set NEW_CALLS=NEW_CALLS + 1, CALLS_ACCEPTED=CALLS_ACCEPTED + 1, TALK_TIME=TALK_TIME + #{duration} where ID=#{id}")
 	void recordCallSummary(long id, long duration);

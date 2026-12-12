@@ -76,11 +76,11 @@
 		<p class="is-size-7 has-text-grey" data-tx="t0013:2aeea830">فقط المكالمات التي تم الرد عليها بالفعل من خلال جهاز الرد على المكالمات السحابية أو دونجل PhoneBlock تُحسب كمكالمات تم اعتراضها. لا يتم تضمين المكالمات التي تم رفضها فقط عبر قائمة الحظر (على سبيل المثال على Fritz!Box) هنا.</p>
 	</div>
 
-	<h2 data-tx="t0005:ef63903a" th:text="#{page.stats.installationsTitle}">الاستخدامات النشطة في آخر 30 يوماً</h2>
+	<h2 data-tx="t0005:7ea38cf2" th:text="#{page.stats.installationsTitle}">عمليات الاستخدام النشطة خلال آخر 90 يومًا</h2>
 
 	<div>
 		<div class="pb-chart-box">
-			<canvas aria-label="الاستخدامات النشطة في آخر 30 يوماً" data-tx="t0006:aabe0215" dir="ltr" id="installations" role="img"></canvas>
+			<canvas aria-label="عمليات الاستخدام النشطة خلال آخر 90 يومًا" data-tx="t0006:3b7e1edd" dir="ltr" id="installations" role="img"></canvas>
 		</div>
 		<pre class="chartjs-data" id="installations-data">
 		{
@@ -103,7 +103,7 @@
 		}
 		</pre>
 		<script th:src="@{/assets/js/stats-installations.js(v=${props.project.version})}" type="text/javascript"></script>
-		<p class="is-size-7 has-text-grey" data-tx="t0014:7ebc3da6">يعتبر الاستخدام نشطاً طالما أنه يسترجع البيانات بانتظام من PhoneBlock. بالنسبة لـ Fritz!Box، يتم تضمين الاستخدامات التي تم تسجيلها بعد التبديل إلى مفاتيح واجهة برمجة التطبيقات فقط.</p>
+		<p class="is-size-7 has-text-grey" data-tx="t0014:465f841c">يُعتبر الاستخدام «نشطًا» في يوم ما إذا كان قد تم إعداده بالفعل في ذلك اليوم، وكان آخر اتصال له بـ PhoneBlock قد حدث قبل 30 يومًا على الأكثر. أما الحسابات التي تم إعدادها ولكن لم تُستخدم قط، فلا تُحتسب. كما أن الحسابات المحذوفة لا تُحتسب حتى في الأيام التي كانت فيها لا تزال نشطة. يُحتسب كل دونجل مرة واحدة. بالنسبة لجهاز Fritz!Box، لا يتم تضمين سوى حالات الاستخدام التي تم تسجيلها بعد التحول إلى مفاتيح API.</p>
 	</div>
 
 	<h2 data-tx="t0016:be8aea62">أجهزة PhoneBlock النشطة حسب المنصة</h2>
@@ -114,7 +114,7 @@
 		</div>
 		<pre class="chartjs-data" id="dongle-platforms-data">
 		{
-			"type": "bar",
+			"type": "line",
 			"data": {
 				"labels": <th:block th:text="${dongleLabels}"></th:block>,
 				"datasets": <th:block th:text="${dongleDatasets}"></th:block>
@@ -133,7 +133,7 @@
 		}
 		</pre>
 		<script th:src="@{/assets/js/stats-dongle-platforms.js(v=${props.project.version})}" type="text/javascript"></script>
-		<p class="is-size-7 has-text-grey" data-tx="t0018:737f3ba4">أجهزة الدونجل حسب المنصة: التي تم استخدامها خلال آخر 30 يومًا أو التي تم استخدامها آخر مرة منذ 31 إلى 90 يومًا؛ يتم احتساب كل جهاز دونجل مرة واحدة.</p>
+		<p class="is-size-7 has-text-grey" data-tx="t0018:b8e1b8">أجهزة الدونجل النشطة خلال آخر 90 يومًا، مرتبة حسب المنصة. تنطبق هنا نفس القاعدة المذكورة أعلاه: يُحسب جهاز الدونجل في يوم ما إذا كان قد تم تهيئته بالفعل في ذلك اليوم، وكان آخر اتصال له بـ PhoneBlock قد حدث قبل 30 يومًا كحد أقصى. يُحسب كل دونجل مرة واحدة، وفقًا لمنصة آخر وصول تم استخدامه من خلالها. أما حسابات الوصول المحذوفة، فهي غير مدرجة حتى في الأيام التي كانت فيها لا تزال نشطة.</p>
 	</div>
 
 	<h2 data-tx="t0007:6adca729" th:text="#{page.stats.blockedByCountry}">الأرقام المحظورة حسب البلد</h2>

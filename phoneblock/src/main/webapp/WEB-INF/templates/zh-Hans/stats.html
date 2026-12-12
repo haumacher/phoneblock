@@ -76,11 +76,11 @@
 		<p class="is-size-7 has-text-grey" data-tx="t0013:2aeea830">只有云答录机或 PhoneBlock 加密狗实际接听的电话才算拦截电话。仅通过拦截列表（如 Fritz!Box 上的拦截列表）拒接的电话不包括在内。</p>
 	</div>
 
-	<h2 data-tx="t0005:ef63903a" th:text="#{page.stats.installationsTitle}">最近 30 天的有效使用</h2>
+	<h2 data-tx="t0005:7ea38cf2" th:text="#{page.stats.installationsTitle}">过去90天内的活跃使用情况</h2>
 
 	<div>
 		<div class="pb-chart-box">
-			<canvas aria-label="最近 30 天的有效使用" data-tx="t0006:aabe0215" dir="ltr" id="installations" role="img"></canvas>
+			<canvas aria-label="过去90天内的活跃使用情况" data-tx="t0006:3b7e1edd" dir="ltr" id="installations" role="img"></canvas>
 		</div>
 		<pre class="chartjs-data" id="installations-data">
 		{
@@ -103,7 +103,7 @@
 		}
 		</pre>
 		<script th:src="@{/assets/js/stats-installations.js(v=${props.project.version})}" type="text/javascript"></script>
-		<p class="is-size-7 has-text-grey" data-tx="t0014:7ebc3da6">只要定期从 PhoneBlock 获取数据，就可以认为该使用处于激活状态。对于 Fritz！Box，只有在转换为 API 密钥后注册的使用才会被包括在内。</p>
+		<p class="is-size-7 has-text-grey" data-tx="t0014:465f841c">如果某次使用已在当天完成配置，且其与PhoneBlock的最后一次交互发生在该日前30天内，则该次使用在当天被计为“活跃”。已配置但从未使用过的账户不计入统计。已删除的账户，即使在它们仍处于活跃状态的日期内，也不会被计入统计。 每个Dongle仅计为一次。对于Fritz!Box，仅包含在切换至API密钥后登录的使用记录。</p>
 	</div>
 
 	<h2 data-tx="t0016:be8aea62">按平台划分的有效PhoneBlock Dongles</h2>
@@ -114,7 +114,7 @@
 		</div>
 		<pre class="chartjs-data" id="dongle-platforms-data">
 		{
-			"type": "bar",
+			"type": "line",
 			"data": {
 				"labels": <th:block th:text="${dongleLabels}"></th:block>,
 				"datasets": <th:block th:text="${dongleDatasets}"></th:block>
@@ -133,7 +133,7 @@
 		}
 		</pre>
 		<script th:src="@{/assets/js/stats-dongle-platforms.js(v=${props.project.version})}" type="text/javascript"></script>
-		<p class="is-size-7 has-text-grey" data-tx="t0018:737f3ba4">按平台划分的Dongles：过去30天内曾使用过，或最近一次使用是在31至90天前；每个Dongle仅计数一次。</p>
+		<p class="is-size-7 has-text-grey" data-tx="t0018:b8e1b8">过去90天内处于活跃状态的Dongles，按平台分类堆叠显示。此处的规则与上文相同：若某Dongle在当天已完成配置，且其与PhoneBlock的最后一次连接时间不超过30天前，则该Dongle在当天计为一次。 每个Dongle仅计数一次，并按其最近一次使用的访问平台的类别进行统计。已删除的访问记录，即使在它们仍处于活跃状态的日期，也不会被计入。</p>
 	</div>
 
 	<h2 data-tx="t0007:6adca729" th:text="#{page.stats.blockedByCountry}">按国家分列的被屏蔽号码</h2>

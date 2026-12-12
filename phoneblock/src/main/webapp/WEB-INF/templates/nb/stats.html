@@ -76,11 +76,11 @@
 		<p class="is-size-7 has-text-grey" data-tx="t0013:2aeea830">Bare anrop som faktisk ble besvart av skytelefonsvareren eller en PhoneBlock-dongle, teller som avlyttede anrop. Anrop som bare ble avvist via blokkeringslisten (f.eks. på Fritz!Box), er ikke inkludert her.</p>
 	</div>
 
-	<h2 data-tx="t0005:ef63903a" th:text="#{page.stats.installationsTitle}">Aktiv bruk i løpet av de siste 30 dagene</h2>
+	<h2 data-tx="t0005:7ea38cf2" th:text="#{page.stats.installationsTitle}">Aktiv bruk de siste 90 dagene</h2>
 
 	<div>
 		<div class="pb-chart-box">
-			<canvas aria-label="Aktiv bruk i løpet av de siste 30 dagene" data-tx="t0006:aabe0215" dir="ltr" id="installations" role="img"></canvas>
+			<canvas aria-label="Aktiv bruk de siste 90 dagene" data-tx="t0006:3b7e1edd" dir="ltr" id="installations" role="img"></canvas>
 		</div>
 		<pre class="chartjs-data" id="installations-data">
 		{
@@ -103,7 +103,7 @@
 		}
 		</pre>
 		<script th:src="@{/assets/js/stats-installations.js(v=${props.project.version})}" type="text/javascript"></script>
-		<p class="is-size-7 has-text-grey" data-tx="t0014:7ebc3da6">En bruk regnes som aktiv så lenge den regelmessig henter data fra PhoneBlock. For Fritz!Box er bare bruksområder som ble registrert etter overgangen til API-nøkler, inkludert.</p>
+		<p class="is-size-7 has-text-grey" data-tx="t0014:465f841c">En bruk regnes som aktiv på en dag hvis den allerede var opprettet den dagen, og den siste kontakten med PhoneBlock fant sted høyst 30 dager tidligere. Opprettede, men aldri brukte tilganger teller ikke. Slettede tilganger mangler også på de dagene de fortsatt var aktive. Hver dongle teller én gang. For Fritz!Box er kun bruk som ble registrert etter overgangen til API-nøkler inkludert.</p>
 	</div>
 
 	<h2 data-tx="t0016:be8aea62">Aktive PhoneBlock-dongler etter plattform</h2>
@@ -114,7 +114,7 @@
 		</div>
 		<pre class="chartjs-data" id="dongle-platforms-data">
 		{
-			"type": "bar",
+			"type": "line",
 			"data": {
 				"labels": <th:block th:text="${dongleLabels}"></th:block>,
 				"datasets": <th:block th:text="${dongleDatasets}"></th:block>
@@ -133,7 +133,7 @@
 		}
 		</pre>
 		<script th:src="@{/assets/js/stats-dongle-platforms.js(v=${props.project.version})}" type="text/javascript"></script>
-		<p class="is-size-7 has-text-grey" data-tx="t0018:737f3ba4">Dongler etter plattform: aktive de siste 30 dagene eller sist aktive for 31 til 90 dager siden; hver dongle teller én gang.</p>
+		<p class="is-size-7 has-text-grey" data-tx="t0018:b8e1b8">Aktive dongler fra de siste 90 dagene, gruppert etter plattform. Det gjelder samme regel som ovenfor: En dongle teller på en dag hvis den allerede var konfigurert den dagen, og hvis den siste kontakten med PhoneBlock fant sted høyst 30 dager tidligere. Hver dongle teller én gang, med plattformen til den sist brukte tilgangen. Slettede tilganger mangler også på de dagene da de fortsatt var aktive.</p>
 	</div>
 
 	<h2 data-tx="t0007:6adca729" th:text="#{page.stats.blockedByCountry}">Blokkerte numre etter land</h2>

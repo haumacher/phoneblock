@@ -3,7 +3,6 @@
  */
 package de.haumacher.phoneblock.app.render.controller;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,8 +10,7 @@ import java.util.Map;
 import org.thymeleaf.context.WebContext;
 
 import de.haumacher.phoneblock.app.render.DefaultController;
-import de.haumacher.phoneblock.db.DB.DonglePlatform;
-import de.haumacher.phoneblock.db.DB.DonglePlatformCounts;
+import de.haumacher.phoneblock.db.DB.DonglePlatformSeries;
 import de.haumacher.phoneblock.db.DBService;
 import de.haumacher.phoneblock.db.DailyCount;
 import de.haumacher.phoneblock.util.I18N;
@@ -41,6 +39,11 @@ public class StatsController extends DefaultController {
 	 * Template path for the stats page.
 	 */
 	public static final String STATS_PAGE = "/stats";
+
+	/**
+	 * Days shown in the charts of active uses.
+	 */
+	static final int ACTIVE_USES_DAYS = 90;
 
 	private static final String[] DIAL_COLORS = {
 		"rgb(255, 99, 132)",
@@ -122,7 +125,8 @@ public class StatsController extends DefaultController {
 		request.setAttribute("todayGrowth", currentUserCount - lastClosedDayCount);
 
 		// Active installations chart.
-		Object[] installations = DBService.getInstance().getActiveInstallationsHistory(30);
+		long now = System.currentTimeMillis();
+		Object[] installations = DBService.getInstance().getActiveInstallationsHistory(ACTIVE_USES_DAYS, now);
 
 		@SuppressWarnings("unchecked")
 		List<String> instLabels = (List<String>) installations[0];
@@ -191,32 +195,32 @@ public class StatsController extends DefaultController {
 		request.setAttribute("installationLabels", installationLabels.toString());
 		request.setAttribute("installationDatasets", installationDatasets.toString());
 
-		// Active dongles by platform.
-		List<DonglePlatformCounts> dongles = DBService.getInstance().getActiveDonglesByPlatform();
-		StringBuilder dongleLabels = new StringBuilder("[");
-		List<Integer> donglesActive = new ArrayList<>();
-		List<Integer> donglesInactive = new ArrayList<>();
-		for (DonglePlatformCounts platform : dongles) {
-			if (dongleLabels.length() > 1) {
-				dongleLabels.append(',');
+		// Active dongles by platform: stacked, filled lines over the same days.
+		List<DonglePlatformSeries> dongles = DBService.getInstance().getActiveDonglesByPlatform(ACTIVE_USES_DAYS, now);
+		StringBuilder dongleDatasets = new StringBuilder("[");
+		colorIndex = 0;
+		for (DonglePlatformSeries platform : dongles) {
+			if (dongleDatasets.length() > 1) {
+				dongleDatasets.append(',');
 			}
 			String label = switch (platform.platform()) {
 				case OTHER -> otherLabel;
 				case UNKNOWN -> I18N.getMessage(request, "page.stats.dongleUnknown");
 				default -> platform.platform().tag();
 			};
-			jsString(dongleLabels, label);
-			donglesActive.add(platform.active());
-			donglesInactive.add(platform.inactive());
+			String color = DIAL_COLORS[colorIndex % DIAL_COLORS.length];
+			dongleDatasets.append("{\"label\":");
+			jsString(dongleDatasets, label);
+			dongleDatasets.append(",\"data\":");
+			appendIntList(dongleDatasets, platform.counts());
+			dongleDatasets.append(",\"fill\":").append(colorIndex == 0 ? "\"origin\"" : "\"-1\"");
+			dongleDatasets.append(",\"borderColor\":\"").append(color).append('"');
+			dongleDatasets.append(",\"backgroundColor\":\"").append(transparent(color)).append('"');
+			dongleDatasets.append(",\"pointRadius\":0,\"tension\":0.1}");
+			colorIndex++;
 		}
-		dongleLabels.append(']');
-
-		StringBuilder dongleDatasets = new StringBuilder("[");
-		appendBarDataset(dongleDatasets, I18N.getMessage(request, "page.stats.dongle30Days"), donglesActive, DIAL_COLORS[1]);
-		dongleDatasets.append(',');
-		appendBarDataset(dongleDatasets, I18N.getMessage(request, "page.stats.dongleInactive"), donglesInactive, DIAL_COLORS[10]);
 		dongleDatasets.append(']');
-		request.setAttribute("dongleLabels", dongleLabels.toString());
+		request.setAttribute("dongleLabels", installationLabels.toString());
 		request.setAttribute("dongleDatasets", dongleDatasets.toString());
 
 		// Blocked numbers by country pie chart.
@@ -285,6 +289,13 @@ public class StatsController extends DefaultController {
 
 		request.setAttribute("activityLabels", activityLabelsJson.toString());
 		request.setAttribute("activityDatasets", activityDatasets.toString());
+	}
+
+	/**
+	 * The given <code>rgb(...)</code> color as half-transparent <code>rgba(...)</code> fill color.
+	 */
+	private static String transparent(String rgb) {
+		return "rgba" + rgb.substring(3, rgb.length() - 1) + ", 0.5)";
 	}
 
 	private static void appendBarDataset(StringBuilder sb, String label, List<Integer> values, String color) {

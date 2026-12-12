@@ -76,11 +76,11 @@
 		<p class="is-size-7 has-text-grey" data-tx="t0013:2aeea830">Перехопленими вважаються лише ті дзвінки, на які дійсно було прийнято відповідь хмарним автовідповідачем або ключем PhoneBlock. Дзвінки, які були відхилені лише через список блокування (наприклад, на Fritz!Box), сюди не включаються.</p>
 	</div>
 
-	<h2 data-tx="t0005:ef63903a" th:text="#{page.stats.installationsTitle}">Активне використання за останні 30 днів</h2>
+	<h2 data-tx="t0005:7ea38cf2" th:text="#{page.stats.installationsTitle}">Активні випадки використання за останні 90 днів</h2>
 
 	<div>
 		<div class="pb-chart-box">
-			<canvas aria-label="Активне використання за останні 30 днів" data-tx="t0006:aabe0215" dir="ltr" id="installations" role="img"></canvas>
+			<canvas aria-label="Активні випадки використання за останні 90 днів" data-tx="t0006:3b7e1edd" dir="ltr" id="installations" role="img"></canvas>
 		</div>
 		<pre class="chartjs-data" id="installations-data">
 		{
@@ -103,7 +103,7 @@
 		}
 		</pre>
 		<script th:src="@{/assets/js/stats-installations.js(v=${props.project.version})}" type="text/javascript"></script>
-		<p class="is-size-7 has-text-grey" data-tx="t0014:7ebc3da6">Використання вважається активним, якщо воно регулярно отримує дані з PhoneBlock. Для Fritz!Box враховуються лише ті використання, які були зареєстровані після переходу на API-ключі.</p>
+		<p class="is-size-7 has-text-grey" data-tx="t0014:465f841c">Використання вважається активним у певний день, якщо воно було налаштоване саме цього дня, а останній контакт із PhoneBlock відбувся не пізніше ніж 30 днів тому. Налаштовані, але ніколи не використовувані облікові записи не враховуються. Видалені облікові записи також відсутні у тих днях, коли вони ще були активними. Кожен ключ-донгл враховується один раз. У випадку з Fritz!Box враховуються лише випадки використання, зареєстровані після переходу на API-ключі.</p>
 	</div>
 
 	<h2 data-tx="t0016:be8aea62">Активні донгли PhoneBlock за платформою</h2>
@@ -114,7 +114,7 @@
 		</div>
 		<pre class="chartjs-data" id="dongle-platforms-data">
 		{
-			"type": "bar",
+			"type": "line",
 			"data": {
 				"labels": <th:block th:text="${dongleLabels}"></th:block>,
 				"datasets": <th:block th:text="${dongleDatasets}"></th:block>
@@ -133,7 +133,7 @@
 		}
 		</pre>
 		<script th:src="@{/assets/js/stats-dongle-platforms.js(v=${props.project.version})}" type="text/javascript"></script>
-		<p class="is-size-7 has-text-grey" data-tx="t0018:737f3ba4">Донгли за платформою: активні протягом останніх 30 днів або активні востаннє від 31 до 90 днів тому; кожен донгл враховується один раз.</p>
+		<p class="is-size-7 has-text-grey" data-tx="t0018:b8e1b8">Активні донгли за останні 90 днів, згруповані за платформами. Діє те саме правило, що й вище: донгл враховується за день, якщо він уже був налаштований цього дня, а його останній зв’язок із PhoneBlock відбувся не пізніше ніж 30 днів тому. Кожен донгл враховується один раз, за платформою його останнього використання. Видалені облікові записи відсутні навіть у ті дні, коли вони ще були активними.</p>
 	</div>
 
 	<h2 data-tx="t0007:6adca729" th:text="#{page.stats.blockedByCountry}">Заблоковані номери за країнами</h2>

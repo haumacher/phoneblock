@@ -23,6 +23,7 @@ import java.util.Base64;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.EnumMap;
 import java.util.GregorianCalendar;
@@ -3931,134 +3932,201 @@ public class DB {
 	}
 
 	/**
-	 * Returns cumulative active installation counts for the last <code>days</code> days.
+	 * Days a use stays active after its last contact.
 	 *
-	 * @return Three-element array: index 0 is a list of date labels, index 1 is a
-	 *         {@code LinkedHashMap<String, List<Integer>>} of per-UA-prefix cumulative token counts (top 10 + "OTHER"),
-	 *         index 2 is a list of cumulative registered answerbot counts.
+	 * <p>
+	 * On a given day, a use counts as active if it was already linked on that day and its last
+	 * contact lies within the {@value} days ending with that day. A use that was never contacted
+	 * does not count.
+	 * </p>
 	 */
-	public Object[] getActiveInstallationsHistory(int days) {
-		Calendar cal = new GregorianCalendar(TimeZone.getTimeZone("UTC"));
-		cal.set(Calendar.HOUR_OF_DAY, 0);
-		cal.set(Calendar.MINUTE, 0);
-		cal.set(Calendar.SECOND, 0);
-		cal.set(Calendar.MILLISECOND, 0);
-		long before = cal.getTimeInMillis();
+	static final int ACTIVE_DAYS = 30;
 
-		cal.add(Calendar.DAY_OF_MONTH, -days);
-		long since = cal.getTimeInMillis();
+	/**
+	 * Key of the dongle line in {@link #getActiveInstallationsHistory(int, long)}: the User-Agent
+	 * product token of the dongle.
+	 */
+	public static final String DONGLE_AGENT = "PhoneBlock-Dongle";
 
-		List<DailyCount> tokenCounts;
-		List<DailyCount> tokenBaseCounts;
-		List<DailyCount> registeredBotCounts;
-		int registeredBotBase;
-		try (SqlSession session = openSession()) {
-			Users u = session.getMapper(Users.class);
-			tokenCounts = u.getTokenCreationsPerDayByAgent(since, before);
-			tokenBaseCounts = u.getTokenCountBeforeByAgent(since);
-			registeredBotCounts = u.getRegisteredAnswerbotCreationsPerDay(since, before);
-			registeredBotBase = u.getRegisteredAnswerbotCountBefore(since);
-		}
-
-		// Build date labels.
-		java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("dd.MM.");
-		fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
-
-		List<String> labels = new ArrayList<>();
-		Calendar iter = new GregorianCalendar(TimeZone.getTimeZone("UTC"));
-		iter.setTimeInMillis(since);
-		for (int i = 0; i < days; i++) {
-			labels.add(fmt.format(iter.getTime()));
-			iter.add(Calendar.DAY_OF_MONTH, 1);
-		}
-
-		// Per-agent: compute total token count per UA prefix (base + window sum).
-		Map<String, Integer> agentBaseMap = new HashMap<>();
-		for (DailyCount dc : tokenBaseCounts) {
-			String agent = dc.getDial() == null ? "" : dc.getDial();
-			agentBaseMap.merge(agent, dc.getCnt(), Integer::sum);
-		}
-
-		Map<String, Integer> agentWindowSum = new HashMap<>();
-		for (DailyCount dc : tokenCounts) {
-			String agent = dc.getDial() == null ? "" : dc.getDial();
-			agentWindowSum.merge(agent, dc.getCnt(), Integer::sum);
-		}
-
-		Map<String, Integer> agentTotalMap = new HashMap<>(agentBaseMap);
-		for (Map.Entry<String, Integer> e : agentWindowSum.entrySet()) {
-			agentTotalMap.merge(e.getKey(), e.getValue(), Integer::sum);
-		}
-
-		// Find top 5 UA prefixes by total count.
-		List<String> topAgents = agentTotalMap.entrySet().stream()
-			.sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
-			.limit(5)
-			.map(Map.Entry::getKey)
-			.collect(Collectors.toList());
-
-		Set<String> topAgentSet = new HashSet<>(topAgents);
-
-		// Build per-day map for each UA prefix: agent -> (dayEpoch -> count).
-		Map<String, Map<Long, Integer>> agentDayMap = new HashMap<>();
-		for (DailyCount dc : tokenCounts) {
-			String agent = dc.getDial() == null ? "" : dc.getDial();
-			String key = topAgentSet.contains(agent) ? agent : "OTHER";
-			agentDayMap.computeIfAbsent(key, k -> new HashMap<>())
-				.merge(dc.getDayEpoch(), dc.getCnt(), Integer::sum);
-		}
-
-		// Build base counts for top agents and OTHER.
-		Map<String, Integer> groupedBaseMap = new HashMap<>();
-		for (Map.Entry<String, Integer> e : agentBaseMap.entrySet()) {
-			String key = topAgentSet.contains(e.getKey()) ? e.getKey() : "OTHER";
-			groupedBaseMap.merge(key, e.getValue(), Integer::sum);
-		}
-
-		// Build cumulative series for each group.
-		List<String> orderedKeys = new ArrayList<>(topAgents);
-		if (agentDayMap.containsKey("OTHER") || groupedBaseMap.containsKey("OTHER")) {
-			orderedKeys.add("OTHER");
-		}
-
-		java.util.LinkedHashMap<String, List<Integer>> perAgentData = new java.util.LinkedHashMap<>();
-		for (String key : orderedKeys) {
-			Map<Long, Integer> dayMap = agentDayMap.getOrDefault(key, Collections.emptyMap());
-			int base = groupedBaseMap.getOrDefault(key, 0);
-			List<Integer> series = new ArrayList<>();
-			int cum = base;
-			Calendar iter2 = new GregorianCalendar(TimeZone.getTimeZone("UTC"));
-			iter2.setTimeInMillis(since);
-			for (int i = 0; i < days; i++) {
-				long dayEpoch = iter2.getTimeInMillis() / 86400000;
-				cum += dayMap.getOrDefault(dayEpoch, 0);
-				series.add(cum);
-				iter2.add(Calendar.DAY_OF_MONTH, 1);
-			}
-			perAgentData.put(key, series);
-		}
-
-		// Build cumulative answerbot series (registered).
-		Map<Long, Integer> registeredBotDayMap = new HashMap<>();
-		for (DailyCount dc : registeredBotCounts) {
-			registeredBotDayMap.put(dc.getDayEpoch(), dc.getCnt());
-		}
-
-		List<Integer> registeredBotData = new ArrayList<>();
-		int cumRegistered = registeredBotBase;
-		iter.setTimeInMillis(since);
-		for (int i = 0; i < days; i++) {
-			long dayEpoch = iter.getTimeInMillis() / 86400000;
-			cumRegistered += registeredBotDayMap.getOrDefault(dayEpoch, 0);
-			registeredBotData.add(cumRegistered);
-			iter.add(Calendar.DAY_OF_MONTH, 1);
-		}
-
-		return new Object[] { labels, perAgentData, registeredBotData };
+	/**
+	 * Uses of one agent that were linked and last contacted on the same days.
+	 *
+	 * @param agent The User-Agent product token (the part before the first '/').
+	 * @param createdDay The day the uses were linked (UTC epoch day), at the earliest the first
+	 *        day of the window.
+	 * @param lastDay The day of the last contact (UTC epoch day).
+	 * @param cnt The number of uses.
+	 */
+	public record AgentUses(String agent, long createdDay, long lastDay, long cnt) {
 	}
 
-	/** A dongle token's last user agent and access time. */
-	public record DongleAccess(String userAgent, long lastAccess) {
+	/**
+	 * Uses that were linked and last contacted on the same days.
+	 *
+	 * @see AgentUses
+	 */
+	public record UseDays(long createdDay, long lastDay, long cnt) {
+	}
+
+	/**
+	 * Dongle tokens with the same User-Agent that were linked and last contacted on the same days.
+	 *
+	 * @param userAgent The last User-Agent of the tokens.
+	 * @param createdDay The day the tokens were created (UTC epoch day).
+	 * @param lastDay The day of the last contact (UTC epoch day).
+	 * @param lastAccess The latest contact of these tokens (Unix millis).
+	 * @param cnt The number of tokens.
+	 */
+	public record DongleTokens(String userAgent, long createdDay, long lastDay, long lastAccess, long cnt) {
+	}
+
+	/**
+	 * The full UTC days of a statistics window, ending with the day before the current one.
+	 */
+	record DayWindow(long firstDay, int days) {
+
+		/**
+		 * The window of the last <code>days</code> full days before the day of <code>now</code>.
+		 */
+		static DayWindow before(long now, int days) {
+			return new DayWindow(Math.floorDiv(now, MILLIS_PER_DAY) - days, days);
+		}
+
+		/** The last day of the window (UTC epoch day). */
+		long lastDay() {
+			return firstDay + days - 1;
+		}
+
+		/** The start of the window (Unix millis). */
+		long since() {
+			return firstDay * MILLIS_PER_DAY;
+		}
+
+		/** The end of the window, exclusive (Unix millis). */
+		long before() {
+			return (firstDay + days) * MILLIS_PER_DAY;
+		}
+
+		/**
+		 * The earliest last contact of a use that is still active on the first day of the window
+		 * (Unix millis).
+		 */
+		long lastContactBound() {
+			return (firstDay - (ACTIVE_DAYS - 1)) * MILLIS_PER_DAY;
+		}
+
+		/** Date labels of the window days. */
+		List<String> labels() {
+			java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("dd.MM.");
+			fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
+			List<String> labels = new ArrayList<>(days);
+			for (int i = 0; i < days; i++) {
+				labels.add(fmt.format(new Date((firstDay + i) * MILLIS_PER_DAY)));
+			}
+			return labels;
+		}
+
+		/** A new empty daily series. */
+		int[] newSeries() {
+			return new int[days];
+		}
+
+		/**
+		 * Adds <code>cnt</code> uses linked on <code>createdDay</code> and last contacted on
+		 * <code>lastDay</code> to the days of the given series on which they are active.
+		 */
+		void add(int[] series, long createdDay, long lastDay, long cnt) {
+			long start = Math.max(createdDay, firstDay);
+			long end = Math.min(lastDay + ACTIVE_DAYS - 1, lastDay());
+			for (long day = start; day <= end; day++) {
+				series[(int) (day - firstDay)] += (int) cnt;
+			}
+		}
+
+		static List<Integer> toList(int[] series) {
+			return Arrays.stream(series).boxed().collect(Collectors.toList());
+		}
+	}
+
+	/**
+	 * Returns the daily counts of active uses for the last <code>days</code> full days before the
+	 * day of <code>now</code>.
+	 *
+	 * <p>
+	 * See {@link #ACTIVE_DAYS} for when a use is active. Apps and Fritz!Box count by explicit
+	 * token, dongles by device (see {@link #getActiveDonglesByPlatform(int, long)}), cloud
+	 * answering machines by their last successful registration.
+	 * </p>
+	 *
+	 * @return Three-element array: index 0 is a list of date labels, index 1 is a
+	 *         {@code LinkedHashMap<String, List<Integer>>} of per-UA-prefix active use counts (top
+	 *         5 by the value of the last day, then "OTHER"), index 2 is a list of active cloud
+	 *         answering machine counts.
+	 */
+	public Object[] getActiveInstallationsHistory(int days, long now) {
+		DayWindow window = DayWindow.before(now, days);
+
+		List<AgentUses> agentUses;
+		List<UseDays> answerbotUses;
+		Map<DonglePlatform, int[]> dongles;
+		try (SqlSession session = openSession()) {
+			Users users = session.getMapper(Users.class);
+			agentUses = users.getActiveUsesByAgent(window.since(), window.before(), window.lastContactBound());
+			answerbotUses = users.getActiveAnswerbots(window.since(), window.before(), window.lastContactBound());
+			dongles = dongleSeries(users, window);
+		}
+
+		Map<String, int[]> perAgent = new HashMap<>();
+		for (AgentUses uses : agentUses) {
+			String agent = uses.agent() == null ? "" : uses.agent();
+			window.add(perAgent.computeIfAbsent(agent, k -> window.newSeries()), uses.createdDay(), uses.lastDay(),
+				uses.cnt());
+		}
+		if (!dongles.isEmpty()) {
+			int[] total = window.newSeries();
+			for (int[] series : dongles.values()) {
+				for (int i = 0; i < days; i++) {
+					total[i] += series[i];
+				}
+			}
+			perAgent.put(DONGLE_AGENT, total);
+		}
+
+		// The top 5 UA prefixes by the value of the last day.
+		int last = days - 1;
+		List<String> topAgents = perAgent.entrySet().stream()
+			.sorted(Comparator.comparingInt((Entry<String, int[]> e) -> last < 0 ? 0 : e.getValue()[last]).reversed()
+				.thenComparing(Entry::getKey))
+			.limit(5)
+			.map(Entry::getKey)
+			.collect(Collectors.toList());
+
+		java.util.LinkedHashMap<String, List<Integer>> perAgentData = new java.util.LinkedHashMap<>();
+		for (String agent : topAgents) {
+			perAgentData.put(agent, DayWindow.toList(perAgent.get(agent)));
+		}
+		int[] other = null;
+		for (Entry<String, int[]> entry : perAgent.entrySet()) {
+			if (topAgents.contains(entry.getKey())) {
+				continue;
+			}
+			if (other == null) {
+				other = window.newSeries();
+			}
+			for (int i = 0; i < days; i++) {
+				other[i] += entry.getValue()[i];
+			}
+		}
+		if (other != null) {
+			perAgentData.put("OTHER", DayWindow.toList(other));
+		}
+
+		int[] answerbots = window.newSeries();
+		for (UseDays uses : answerbotUses) {
+			window.add(answerbots, uses.createdDay(), uses.lastDay(), uses.cnt());
+		}
+
+		return new Object[] { window.labels(), perAgentData, DayWindow.toList(answerbots) };
 	}
 
 	/** Platform tags in the order used on the statistics page. */
@@ -4094,51 +4162,99 @@ public class DB {
 	}
 
 	/**
-	 * Distinct dongles on a platform: active in the last 30 days, and last seen 31 to 90 days ago.
+	 * Daily counts of active dongles on a platform.
 	 */
-	public record DonglePlatformCounts(DonglePlatform platform, int active, int inactive) {
+	public record DonglePlatformSeries(DonglePlatform platform, List<Integer> counts) {
 	}
 
 	record DongleAgent(DonglePlatform platform, String deviceId) {
 	}
 
 	/**
-	 * Counts distinct dongles by platform: active in the last 30 days, and last seen 31 to 90 days ago.
+	 * Returns the daily counts of active dongles by platform for the last <code>days</code> full
+	 * days before the day of <code>now</code>.
+	 *
+	 * <p>
+	 * Each device (device ID in the User-Agent) counts once: linked since its earliest token, last
+	 * contacted at the latest contact of its tokens, on the platform of its most recently used
+	 * token. Tokens without a device ID count individually. See {@link #ACTIVE_DAYS} for when a
+	 * dongle is active.
+	 * </p>
+	 *
+	 * @return The platforms with at least one active dongle in the window, in enum order.
 	 */
-	public List<DonglePlatformCounts> getActiveDonglesByPlatform() {
-		return getActiveDonglesByPlatform(System.currentTimeMillis());
+	public List<DonglePlatformSeries> getActiveDonglesByPlatform(int days, long now) {
+		DayWindow window = DayWindow.before(now, days);
+		Map<DonglePlatform, int[]> dongles;
+		try (SqlSession session = openSession()) {
+			dongles = dongleSeries(session.getMapper(Users.class), window);
+		}
+
+		List<DonglePlatformSeries> result = new ArrayList<>();
+		for (Entry<DonglePlatform, int[]> entry : dongles.entrySet()) {
+			result.add(new DonglePlatformSeries(entry.getKey(), DayWindow.toList(entry.getValue())));
+		}
+		return result;
 	}
 
-	List<DonglePlatformCounts> getActiveDonglesByPlatform(long now) {
-		// Rolling windows end at now, including accesses made today.
-		long since90 = now - 90 * MILLIS_PER_DAY;
-		List<DongleAccess> accesses;
-		try (SqlSession session = openSession()) {
-			accesses = session.getMapper(Users.class).getRecentDongleAccesses(since90);
+	/** A dongle: the merged tokens of one device, or tokens without a device ID. */
+	private static final class Dongle {
+		long createdDay;
+		long lastDay;
+		long lastAccess;
+		String userAgent;
+		DonglePlatform platform;
+		long cnt;
+
+		Dongle(DongleTokens tokens, DonglePlatform platform, long cnt) {
+			this.createdDay = tokens.createdDay();
+			this.lastDay = tokens.lastDay();
+			this.lastAccess = tokens.lastAccess();
+			this.userAgent = tokens.userAgent();
+			this.platform = platform;
+			this.cnt = cnt;
 		}
 
-		Set<String> seenDevices = new HashSet<>();
-		Map<DonglePlatform, int[]> counts = new EnumMap<>(DonglePlatform.class);
-		for (DongleAccess access : accesses) {
-			DongleAgent agent = parseDongleAgent(access.userAgent());
-			if (agent.deviceId() != null && !seenDevices.add(agent.deviceId())) {
+		void merge(DongleTokens tokens, DonglePlatform tokenPlatform) {
+			createdDay = Math.min(createdDay, tokens.createdDay());
+			lastDay = Math.max(lastDay, tokens.lastDay());
+			if (tokens.lastAccess() > lastAccess
+					|| tokens.lastAccess() == lastAccess && tokens.userAgent().compareTo(userAgent) < 0) {
+				lastAccess = tokens.lastAccess();
+				userAgent = tokens.userAgent();
+				platform = tokenPlatform;
+			}
+		}
+	}
+
+	/**
+	 * Daily series of active dongles per platform, in enum order, only platforms with at least
+	 * one active dongle in the window.
+	 */
+	private static Map<DonglePlatform, int[]> dongleSeries(Users users, DayWindow window) {
+		Map<String, Dongle> devices = new HashMap<>();
+		List<Dongle> dongles = new ArrayList<>();
+		for (DongleTokens tokens : users.getUsedDongleTokens()) {
+			DongleAgent agent = parseDongleAgent(tokens.userAgent());
+			if (agent.deviceId() == null) {
+				dongles.add(new Dongle(tokens, agent.platform(), tokens.cnt()));
 				continue;
 			}
-			int[] count = counts.computeIfAbsent(agent.platform(), k -> new int[2]);
-			if (access.lastAccess() >= now - 30 * MILLIS_PER_DAY) {
-				count[0]++;
+			Dongle device = devices.get(agent.deviceId());
+			if (device == null) {
+				devices.put(agent.deviceId(), new Dongle(tokens, agent.platform(), 1));
 			} else {
-				count[1]++;
+				device.merge(tokens, agent.platform());
 			}
 		}
+		dongles.addAll(devices.values());
 
-		List<DonglePlatformCounts> result = new ArrayList<>();
-		for (DonglePlatform platform : DonglePlatform.values()) {
-			int[] count = counts.get(platform);
-			if (count != null) {
-				result.add(new DonglePlatformCounts(platform, count[0], count[1]));
-			}
+		Map<DonglePlatform, int[]> result = new EnumMap<>(DonglePlatform.class);
+		for (Dongle dongle : dongles) {
+			window.add(result.computeIfAbsent(dongle.platform, k -> window.newSeries()), dongle.createdDay,
+				dongle.lastDay, dongle.cnt);
 		}
+		result.values().removeIf(series -> Arrays.stream(series).allMatch(n -> n == 0));
 		return result;
 	}
 
