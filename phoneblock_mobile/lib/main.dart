@@ -847,20 +847,30 @@ final router = GoRouter(
         ),
         GoRoute(
           path: '$contextPath/mobile/response',
-          builder: (context, state) {
-            var loginToken = state.uri.queryParameters["loginToken"];
-            AppLogger.instance.info('auth', 'Token received (${state.path}): $loginToken');
-            if (loginToken == null) {
-              return LoginFailed();
-            } else {
-              return VerifyLogin(loginToken);
-            }
-          },
+          builder: (context, state) => loginResponsePage(state.uri),
         ),
       ],
     ),
   ],
 );
+
+/// The page for the login response that returns the user to the app: verifies
+/// the token from the query parameter `loginToken`, or reports the failed
+/// login if there is none.
+///
+/// Logs only whether a token was received, never its value (#872).
+@visibleForTesting
+Widget loginResponsePage(Uri uri) {
+  final loginToken = uri.queryParameters["loginToken"];
+  final hasToken = loginToken != null && loginToken.isNotEmpty;
+  AppLogger.instance.info('auth',
+      'Login response received (${uri.path}), token ${hasToken ? 'present' : 'missing'}');
+  if (!hasToken) {
+    return LoginFailed();
+  } else {
+    return VerifyLogin(loginToken);
+  }
+}
 
 // App launcher that checks setup state and routes accordingly
 class AppLauncher extends StatefulWidget {

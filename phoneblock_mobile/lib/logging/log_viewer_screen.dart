@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'package:phoneblock_mobile/l10n/app_localizations.dart';
 import 'package:phoneblock_mobile/logging/app_logger.dart';
+import 'package:phoneblock_mobile/logging/log_export.dart';
 
 /// Subscreen under Settings that shows the current diagnostic log and lets
 /// the user share or clear it.
@@ -44,15 +45,15 @@ class _LogViewerScreenState extends State<LogViewerScreen> {
 
   Future<String> _readPair(String dir) async {
     final buffer = StringBuffer();
-    for (final name in const ['app.log.1', 'app.log']) {
+    for (final name in logFileNames) {
       final file = File(p.join(dir, name));
       if (!await file.exists()) continue;
       try {
-        buffer.writeln(await file.readAsString());
+        buffer.writeln(await readMaskedLog(file));
       } on IOException {
         await Future<void>.delayed(const Duration(milliseconds: 100));
         try {
-          buffer.writeln(await file.readAsString());
+          buffer.writeln(await readMaskedLog(file));
         } on IOException {
           if (!mounted) return buffer.toString();
           final l10n = AppLocalizations.of(context)!;
@@ -66,12 +67,12 @@ class _LogViewerScreenState extends State<LogViewerScreen> {
   Future<void> _share() async {
     final dir = AppLogger.instance.logDir;
     if (dir == null) return;
-    final headerFile = await _writeHeader(dir);
+    // Share masked copies, not the log files themselves: they may contain
+    // secrets from entries written before masking on write existed.
+    final logCopies = await writeMaskedLogCopies(dir);
+    final headerFile = await _writeHeader(p.join(dir, logShareDirName));
     final files = <XFile>[
-      if (await File(p.join(dir, 'app.log.1')).exists())
-        XFile(p.join(dir, 'app.log.1')),
-      if (await File(p.join(dir, 'app.log')).exists())
-        XFile(p.join(dir, 'app.log')),
+      for (final copy in logCopies) XFile(copy.path),
       XFile(headerFile.path),
     ];
     if (!mounted) return;

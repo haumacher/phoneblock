@@ -66,4 +66,23 @@ void main() {
     await AppLogger.instance.init();
     expect(() => AppLogger.instance.error('t', 'x'), returnsNormally);
   });
+
+  test('masks secrets in message, error and stack before writing (#872)',
+      () async {
+    await AppLogger.instance.init();
+    AppLogger.instance.error(
+      'api',
+      'GET https://example.invalid/x?loginToken=pbt_TESTTOKEN0000000000',
+      Exception('Authorization: Bearer pbt_TESTTOKEN0000000000'),
+      StackTrace.fromString('#0 f (https://u:pw@example.invalid/?sid=0123456789abcdef)'),
+    );
+    final args = calls.firstWhere((c) => c.method == 'log').arguments
+        as Map<Object?, Object?>;
+    for (final key in ['msg', 'error', 'stack']) {
+      expect(args[key] as String, isNot(contains('TESTTOKEN')), reason: key);
+    }
+    expect(args['msg'], 'GET https://example.invalid/x?loginToken=***');
+    expect(args['error'], 'Exception: Authorization: Bearer ***');
+    expect(args['stack'], '#0 f (https://u:***@example.invalid/?sid=***)');
+  });
 }
