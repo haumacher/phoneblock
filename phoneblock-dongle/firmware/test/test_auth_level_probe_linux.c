@@ -72,13 +72,13 @@ int main(void)
     REQUIRE(config_update(&setup) == 0);
 
     // A remembered login among other cookies survives a reload of the
-    // configuration and is the full user, also from outside; without it the
-    // same client is a visitor.
+    // configuration and is the full user, but not from outside (#896);
+    // without it the same client is a visitor.
     config_load();
     REQUIRE(call("GET", "/api/status", COOKIE, "") == 200);
     REQUIRE(has("\"logged_in\":true") && has("owner@example.org"));
-    REQUIRE(call("GET", "/api/status", "X-Forwarded-For: 203.0.113.7\r\n" COOKIE, "") == 200);
-    REQUIRE(has("owner@example.org"));
+    REQUIRE(call("GET", "/api/status", "X-Forwarded-For: 203.0.113.7\r\n" COOKIE, "") == 403);
+    REQUIRE(has("local_only") && !has("owner@example.org"));
     REQUIRE(call("GET", "/api/status", "", "") == 200);
     REQUIRE(has("\"logged_in\":false") && !has("owner@example.org") && !has("fritz.example"));
 
@@ -125,7 +125,7 @@ int main(void)
     REQUIRE(call("GET", "/api/status", COOKIE, "") == 200);
     REQUIRE(has("\"logged_in\":false") && !has("owner@example.org"));
     REQUIRE(call("POST", "/api/config", COOKIE, "auth_level=settings") == 401);
-    REQUIRE(call("GET", "/api/status", "X-Forwarded-For: 203.0.113.7\r\n" COOKIE, "") == 401);
+    REQUIRE(call("GET", "/api/status", "X-Forwarded-For: 203.0.113.7\r\n" COOKIE, "") == 403);
 
     unlink(calls_path);
     rmdir(calls_dir);

@@ -5,12 +5,10 @@ peers" idea floated as recommendation #3 in issue #470 (a naive peer-IP
 check silently no-ops behind a reverse proxy — see below).
 
 > **⚠️ The dongle must never be made reachable from the internet.** It is
-> a local-home-network device. Everything below is *defensive safety* for
-> the user who exposes it by accident (a stray port-forward, a DMZ host) —
-> not a blueprint for deploying it publicly. Where this note describes the
-> authenticated / reverse-proxy mode, that is documentation of what the
-> gate does under those conditions, **not** a recommendation to run the
-> dongle that way.
+> a local-home-network device, and it refuses every client from outside
+> (#896). There is no setting to allow them. Everything below is *defensive
+> safety* for the user who exposes it by accident (a stray port-forward, a
+> DMZ host).
 
 ## Design note
 
@@ -23,37 +21,33 @@ proxy. On a default device the SSO gate is **off**, which means every
 endpoint — including `POST /api/firmware` (arbitrary OTA) and
 `POST /api/factory-reset` — is open to whoever can reach port 80.
 
-We want a model that is *safe by default for the convenient case* (no
-auth, internal use) and *safe when deliberately exposed* (auth on),
-with no footgun in between.
+We want a model that is *safe by default*, with no footgun: an exposed
+dongle must not become reachable, whatever its settings.
 
 ### The levels
 
-The behaviour follows from whether the SSO gate is enabled
-(`config_auth_enabled()`) and, while it is on, from the protection level
-(`config_auth_settings_only()`, #890):
+**Who is asking comes first:** a client from outside the home network is
+refused with a 403 on every route, at every level, with or without a session.
+Only for local clients the protection level counts: whether the SSO gate is
+enabled (`config_auth_enabled()`) and, while it is on,
+`config_auth_settings_only()` (#890):
 
 | Level | Local client | Remote client |
 |-------|--------------|---------------|
 | **Off** (default, gate off) | **served** | **refused** (403) |
-| **Settings only** (gate on) | start page **served**, everything else must log in | must log in (session cookie) |
-| **Everything** (gate on) | must log in (session cookie) | must log in (session cookie) |
+| **Settings only** (gate on) | start page **served**, everything else must log in (session cookie) | **refused** (403) |
+| **Everything** (gate on) | must log in (session cookie) | **refused** (403) |
 
-- **Gate off ⇒ LAN-only.** The convenient default keeps working for
-  everyone on the home network and cannot answer a remote peer at all.
-  Accidentally port-forwarding the dongle no longer exposes anything —
-  remote requests get a 403 that tells the user to enable authentication.
-- **Gate on, "Settings only" ⇒ the household uses the start page without
-  a login.** See *The open start page* below.
-- **Gate on ⇒ authenticated, from anywhere.** (For "Settings only", this is
-  what applies to every remote client and to everything but the start page.)
-  Once the user has
-  deliberately turned on auth (pinned to their PhoneBlock account,
-  trust-on-first-use), remote access is allowed *because* every request
-  now needs a valid session tied to that account. This is the least-bad
-  configuration *if* someone ignores the warning and puts the dongle
-  behind an HTTPS-terminating reverse proxy — it is not an endorsement of
-  doing so.
+- The gate protects the dongle from others **in** the home network. It is
+  pinned to the owner's PhoneBlock account (trust-on-first-use).
+- Until 2.0.2 the gate also opened the dongle to remote clients, who could
+  then log in. That made a wrongly forwarded dongle more exposed with the
+  protection on than with it off, and every bug in the login usable from the
+  internet.
+- **What does not work, by design:** access through a port forwarding, or
+  through a reverse proxy that passes on a real client address outside the
+  home network. A VPN into the home network works if its clients get an
+  address there.
 
 ### Why a naive peer-IP check is not enough (the proxy problem)
 
@@ -89,16 +83,15 @@ Each branch is sound:
 
 The real payoff is that this **prevents the proxy from becoming a
 confused deputy.** Without header trust, a proxy forwarding a *remote*
-client makes every request look local, and a gate-off dongle would
+client makes every request look local, and the dongle would
 answer the remote client. *With* it, the dongle reads the proxy-supplied
 real client address, sees it is remote, and refuses. So header-trust is
-exactly what preserves "gate off ⇒ local only" in the presence of a
+exactly what preserves "local only" in the presence of a
 forwarding proxy.
 
 A **malicious LAN device** gains nothing by forging headers: it is
-already local, so it is already served when the gate is off; forging a
-header can only make it look *remote* and refuse itself. The forwarding
-address is therefore used **only** for the local/remote decision and for
+already local; forging a header can only make it look *remote* and refuse
+itself. The forwarding address is therefore used **only** for the local/remote decision and for
 audit logging — never as an authorization principal or allowlist key.
 
 ### The open start page ("Settings only")
@@ -143,18 +136,13 @@ on the LAN has local access by definition, and (per above) cannot
 escalate through the forwarding headers. A user who runs the dongle on a
 segment shared with untrusted devices (bridged guest Wi-Fi, a
 compromised IoT gadget) and leaves the gate off is trusting those
-devices — the answer for that user is the level "Everything", which
-routes to the safe "authenticated from anywhere" branch.
+devices — the answer for that user is the level "Everything".
 
-One deployment caveat, documented for operators: a reverse proxy in
-front of a dongle at the level **"Off" or "Settings only"** **must** forward
-the real client address in `X-Forwarded-For`/`Forwarded`. A proxy that
-forwards without it makes remote clients indistinguishable from a direct local
-client, and they will be served — everything at "Off", the start page with the
-call list and its actions at "Settings only". The robust recommendation is
-simply: **if you expose the dongle through a proxy, use the level
-"Everything"** — then locality is moot, because every request is
-session-gated.
+One limit: a reverse proxy that does **not** forward the real client address
+in `X-Forwarded-For`/`Forwarded` makes remote clients indistinguishable from a
+direct local client. The dongle cannot detect that. Such clients are served
+like local ones, so the login at the level "Everything" is the only protection
+left there.
 
 ## Spec
 
@@ -205,8 +193,9 @@ Anything else — including any address the classifier cannot parse — is
    `X-Forwarded-For`, then `Forwarded`:
    - **Header present and parseable** → the parsed client's own locality
      is the answer (a local peer forwarding a remote client ⇒ remote).
-   - **Header present but unparseable** → **not local** (fail closed: a
-     proxy is clearly in play and we could not establish the client).
+   - **Header present but unparseable or too long to read** → **not local**
+     (fail closed: a proxy is clearly in play and we could not establish the
+     client).
    - **No forwarding header** → **local** (a direct client on the LAN).
 
 ### Forwarding-header parsing
@@ -226,31 +215,26 @@ Anything else — including any address the classifier cannot parse — is
 
 ### The choke point
 
-Locality is enforced in exactly three shared helpers so no route can
-forget it:
+Locality is enforced in `web_public_allowed()`, and every handler opens with
+it or with one of the two helpers built on it, so no route can forget it:
 
-- `web_auth_required(req, is_api)` — used by every sensitive handler via
-  the existing `REQUIRE_AUTH_API`/`REQUIRE_AUTH_HTML` macros. New leading
-  behaviour: when the gate is **off**, allow only if
-  `web_client_is_local(req)`; otherwise reject. When the gate is **on**,
-  the unchanged session check applies (remote allowed with a valid
-  cookie).
+- `web_public_allowed(req, is_api)` — refuses every client that is not local.
+  Used directly by the routes that need no login: `/`, `/favicon.ico`,
+  `/ab-logo-bot.svg`, `/display.js`, `/rec.js`, `/api/i18n/ui`, `/health`,
+  `/auth/start`, `/auth/callback`, `/auth/logout`, and the OPTIONS PNA
+  preflight. A remote scanner cannot even fingerprint the device or begin a
+  login.
+- `web_auth_required(req, is_api)` — used by every sensitive handler via the
+  `REQUIRE_AUTH_API`/`REQUIRE_AUTH_HTML` macros. After the locality check it
+  requires a session while the gate is on.
 - `web_auth_start_page(req, action)` — for the start page routes listed
-  above, via `REQUIRE_START_VIEW`/`REQUIRE_START_ACTION`. Allows a local
-  client at "Settings only" (an action only while the start page is not
-  read-only); in every other case it is `web_auth_required(req, true)`.
-- `web_public_allowed(req, is_api)` — for the intentionally public routes
-  (`/`, `/favicon.ico`, `/ab-logo-bot.svg`, `/auth/start`,
-  `/auth/callback`, `/auth/logout`, and the OPTIONS PNA preflight). Fully
-  public when the gate is **on** (the login flow must be reachable from
-  wherever the user browses); LAN-only when the gate is **off** (so a
-  remote scanner cannot even fingerprint the device or begin an
-  activation it could never complete).
+  above, via `REQUIRE_START_VIEW`/`REQUIRE_START_ACTION`. Needs no session at
+  "Settings only" (an action only while the start page is not read-only); in
+  every other case it is `web_auth_required(req, true)`.
 
-All of them use the locality check and, on refusal, emit a `403 Forbidden`:
+A refused client gets a `403 Forbidden`:
 a small JSON body `{"ok":false,"reason":"local_only"}` for API routes, or
-a short HTML page pointing the user at "enable authentication" for HTML
-routes.
+a short HTML page for HTML routes.
 
 A refusal of a client that is **known** to be on the internet (a public
 IPv4 address, or a global IPv6 address outside the /48 of an own global

@@ -152,7 +152,7 @@
   "status.auth.enabled.user": "Ochrona dostępu aktywna — zalogowano się jako {user}.",
   "status.auth.no_token": "Ochrona dostępu wymaga skonfigurowanego tokenu PhoneBlock (patrz krok 2 powyżej). Dopiero wtedy dongle może zweryfikować Twoją tożsamość na serwerze.",
   "status.auth.level": "Poziom ochrony",
-  "status.auth.level.off": "Wyłączone – brak logowania, dostępny tylko z sieci domowej",
+  "status.auth.level.off": "Wyłączone – brak logowania",
   "status.auth.level.settings": "Tylko ustawienia – strona startowa w sieci domowej bez logowania",
   "status.auth.level.all": "Wszystko – logowanie do całego interfejsu użytkownika",
   "status.auth.readonly": "Strona główna bez logowania – tylko do odczytu",

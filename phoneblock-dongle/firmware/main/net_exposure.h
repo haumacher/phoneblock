@@ -12,7 +12,7 @@
 #include "net_local.h"
 
 typedef enum {
-    // Served while access protection is off.
+    // On the home network: served, subject to the access protection.
     NETLOC_CLIENT_LOCAL,
     // Refused, and known to come from the internet: a public IPv4 address,
     // or a global IPv6 address outside the home's prefix.

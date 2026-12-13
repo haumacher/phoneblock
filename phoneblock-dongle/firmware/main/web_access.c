@@ -208,8 +208,12 @@ netloc_client_t web_client_locality(web_http_request_t *req)
     const char *xff = NULL, *forwarded = NULL;
     if (web_http_get_header(req, "X-Forwarded-For", hdr, sizeof(hdr)) == 0) {
         xff = hdr;
+    } else if (web_http_has_header(req, "X-Forwarded-For")) {
+        xff = "";   // too long: unparseable, not "no proxy"
     } else if (web_http_get_header(req, "Forwarded", hdr, sizeof(hdr)) == 0) {
         forwarded = hdr;
+    } else if (web_http_has_header(req, "Forwarded")) {
+        forwarded = "";
     }
     return netloc_classify_client(have_peer ? &peer : NULL, xff, forwarded,
                                   &self);

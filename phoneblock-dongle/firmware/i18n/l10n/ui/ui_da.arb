@@ -152,7 +152,7 @@
   "status.auth.enabled.user": "Adgangsbeskyttelse aktiveret — logget ind som {user}.",
   "status.auth.no_token": "Adgangsbeskyttelse kræver et konfigureret PhoneBlock-token (se trin 2 ovenfor). Først da kan donglen verificere din identitet over for serveren.",
   "status.auth.level": "Beskyttelsesniveau",
-  "status.auth.level.off": "Fra – ingen login, kun tilgængelig fra hjemmenetværket",
+  "status.auth.level.off": "Fra – ingen login",
   "status.auth.level.settings": "Kun indstillinger – Startside i hjemmenetværket uden login",
   "status.auth.level.all": "Alt – Login til hele webgrænsefladen",
   "status.auth.readonly": "Forsiden er skrivebeskyttet uden login",

@@ -152,7 +152,7 @@
   "status.auth.enabled.user": "Protección de acceso activa — sesión iniciada como {user}.",
   "status.auth.no_token": "La protección de acceso requiere un token de PhoneBlock configurado (véase el paso 2 anterior). Solo entonces el dongle podrá verificar tu identidad frente al servidor.",
   "status.auth.level": "Nivel de protección",
-  "status.auth.level.off": "Desactivado: sin inicio de sesión, solo accesible desde la red doméstica",
+  "status.auth.level.off": "Desactivado: sin inicio de sesión",
   "status.auth.level.settings": "Solo configuración: página de inicio en la red doméstica sin necesidad de iniciar sesión",
   "status.auth.level.all": "Todo: inicio de sesión para toda la interfaz de usuario web",
   "status.auth.readonly": "Página de inicio sin iniciar sesión: solo lectura",

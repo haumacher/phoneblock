@@ -190,9 +190,8 @@ static void report_refusal(netloc_client_t client)
     }
 }
 
-// Refuse a remote caller reaching a gate-off dongle. 403 with a hint to
-// enable authentication for remote access (see docs/network-access-
-// control.md). API routes get JSON, HTML routes a short page.
+// Refuse a client from outside the home network. API routes get JSON, HTML
+// routes a short page.
 static void reject_remote(web_http_request_t *req, bool is_api,
                           netloc_client_t client)
 {
@@ -206,25 +205,24 @@ static void reject_remote(web_http_request_t *req, bool is_api,
         web_http_send_text(req,
             "<!doctype html><meta charset=utf-8>"
             "<title>PhoneBlock Dongle</title>"
-            "<p>This dongle only answers requests from the local network. "
-            "To reach it remotely, enable authentication "
-            "(\"Login with PhoneBlock\") in its settings from a device on "
-            "the same network first.</p>");
+            "<p>This dongle only answers requests from the local network.</p>");
     }
+}
+
+bool web_public_allowed(web_http_request_t *req, bool is_api)
+{
+    // Clients from outside the home network are refused at every level of
+    // the access protection, also with a valid session (#896).
+    netloc_client_t client = web_client_locality(req);
+    if (client == NETLOC_CLIENT_LOCAL) return true;
+    reject_remote(req, is_api, client);
+    return false;
 }
 
 bool web_auth_required(web_http_request_t *req, bool is_api)
 {
-    if (!config_auth_enabled()) {
-        // Gate off: LAN-only. Serve local clients (direct or via a
-        // trusted local reverse proxy); refuse remote peers outright.
-        netloc_client_t client = web_client_locality(req);
-        if (client == NETLOC_CLIENT_LOCAL) return true;
-        reject_remote(req, is_api, client);
-        return false;
-    }
-    // Gate on: authenticated access, from anywhere (a valid session
-    // cookie tied to the pinned PhoneBlock account is the credential).
+    if (!web_public_allowed(req, is_api)) return false;
+    if (!config_auth_enabled()) return true;
     if (web_auth_session_valid(req)) return true;
 
     if (is_api) {
@@ -242,27 +240,9 @@ bool web_auth_required(web_http_request_t *req, bool is_api)
 
 bool web_auth_start_page(web_http_request_t *req, bool action)
 {
-    if (config_auth_settings_only()
-            && !(action && config_auth_start_readonly())
-            && web_client_locality(req) == NETLOC_CLIENT_LOCAL) {
-        return true;
-    }
-    return web_auth_required(req, true);
-}
-
-bool web_public_allowed(web_http_request_t *req, bool is_api)
-{
-    // Intentionally-public routes (the SPA shell, favicon, the login
-    // handshake, the PNA preflight). When the gate is on they must be
-    // reachable from wherever the user browses so login works. When the
-    // gate is off they are LAN-only, like everything else — a remote
-    // scanner should not even be able to fingerprint the device or begin
-    // an activation it could never complete.
-    if (config_auth_enabled()) return true;
-    netloc_client_t client = web_client_locality(req);
-    if (client == NETLOC_CLIENT_LOCAL) return true;
-    reject_remote(req, is_api, client);
-    return false;
+    bool open = config_auth_settings_only()
+        && !(action && config_auth_start_readonly());
+    return open ? web_public_allowed(req, true) : web_auth_required(req, true);
 }
 
 // --- HTTP handlers --------------------------------------------------
@@ -295,9 +275,6 @@ static bool pct_encode(const char *src, char *dst, size_t cap)
 
 web_http_error_t web_auth_handle_start(web_http_request_t *req)
 {
-    // LAN-only while the gate is off — activation must be initiated from
-    // the local network, so a remote party can never pin the gate to
-    // their own account.
     if (!web_public_allowed(req, false)) return WEB_HTTP_OK;
     // The "activate=1" query flag persists across the round-trip via
     // s_login_activates; only the dongle UI passes it. The CSRF
@@ -399,8 +376,6 @@ static web_http_error_t redirect_login_error(web_http_request_t *req, const char
 
 web_http_error_t web_auth_handle_callback(web_http_request_t *req)
 {
-    // Same locality rule as /auth/start: while the gate is off the
-    // callback completing an *activation* must come from the LAN.
     if (!web_public_allowed(req, false)) return WEB_HTTP_OK;
     char query[1024];
     if (web_http_get_query_string(req, query, sizeof(query)) != WEB_HTTP_OK) {

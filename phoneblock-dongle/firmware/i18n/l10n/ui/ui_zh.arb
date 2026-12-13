@@ -152,7 +152,7 @@
   "status.auth.enabled.user": "访问保护已启用——已登录为 {user}。",
   "status.auth.no_token": "访问保护需要配置一个 PhoneBlock 令牌（参见上文第 2 步）。只有这样，Dongle 才能与服务器核对您的身份。",
   "status.auth.level": "保护级别",
-  "status.auth.level.off": "关闭——无需登录，仅限家庭网络访问",
+  "status.auth.level.off": "关闭——无需登录",
   "status.auth.level.settings": "仅限设置——在家庭网络中无需登录即可访问首页",
   "status.auth.level.all": "全部——访问整个Web界面需登录",
   "status.auth.readonly": "未登录状态下的首页为只读模式",

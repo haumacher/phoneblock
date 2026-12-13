@@ -152,7 +152,7 @@
   "status.auth.enabled.user": "Toegangsbeveiliging actief — aangemeld als {user}.",
   "status.auth.no_token": "Voor toegangsbeveiliging is een geconfigureerd PhoneBlock-token vereist (zie stap 2 hierboven). Pas dan kan de dongle je identiteit controleren ten opzichte van de server.",
   "status.auth.level": "Beveiligingsniveau",
-  "status.auth.level.off": "Uitgeschakeld – geen aanmelding, alleen toegankelijk vanuit het thuisnetwerk",
+  "status.auth.level.off": "Uit – geen aanmelding",
   "status.auth.level.settings": "Alleen instellingen – Startpagina in het thuisnetwerk zonder aanmelding",
   "status.auth.level.all": "Alles – Aanmelding voor de gehele webinterface",
   "status.auth.readonly": "Startpagina zonder aanmelding is alleen-lezen",
