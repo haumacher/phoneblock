@@ -108,6 +108,6 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: de.haumacher.phoneblock_mobile
           releaseFiles: phoneblock_mobile/build/app/outputs/bundle/release/app-release.aab
-          track: internal
+          tracks: internal
           status: completed
           whatsNewDirectory: play-whatsnew
