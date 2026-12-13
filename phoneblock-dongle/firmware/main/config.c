@@ -70,6 +70,8 @@ static const char *NS   = "phoneblock";
 #define K_AUTH_ENABLED  "auth_enabled"
 #define K_AUTH_USER     "auth_user"
 #define K_AUTH_PERSIST  "auth_persist"
+#define K_AUTH_LEVEL    "auth_level"
+#define K_AUTH_READONLY "auth_readonly"
 #define K_AUTO_UPDATE   "auto_update"
 #define K_OTA_CHANNEL   "ota_channel"
 #define K_CRASH_REPORT  "crash_report"
@@ -194,6 +196,8 @@ typedef struct {
     char auth_enabled[4];    // "1" | "0" (or empty = default off)
     char auth_user[64];      // pinned PhoneBlock user-name; empty = no pin
     char auth_persist[33];   // 32 hex chars + NUL; empty = nobody is "remembered"
+    char auth_level[10];     // CONFIG_AUTH_LEVEL_SETTINGS; anything else = everything
+    char auth_readonly[2];   // "0" = start page actions allowed; anything else = read-only
     char auto_update[4];     // "1" | "0" (or empty = default on)
     char ota_channel[8];     // "stable" | "beta" (empty = default stable)
     char crash_report[4];    // "1" | "0" (or empty = default on)
@@ -436,6 +440,8 @@ static void load_values(void)
         s_config.auth_enabled[0]  = '\0';
         s_config.auth_user[0]     = '\0';
         s_config.auth_persist[0]  = '\0';
+        s_config.auth_level[0]    = '\0';
+        s_config.auth_readonly[0] = '\0';
         s_config.auto_update[0]   = '\0';
         s_config.ota_channel[0]   = '\0';
         s_config.crash_report[0]  = '\0';
@@ -545,6 +551,10 @@ static void load_values(void)
              s_config.auth_user, sizeof(s_config.auth_user));
     load_str(h, K_AUTH_PERSIST, "",
              s_config.auth_persist, sizeof(s_config.auth_persist));
+    load_str(h, K_AUTH_LEVEL, "",
+             s_config.auth_level, sizeof(s_config.auth_level));
+    load_str(h, K_AUTH_READONLY, "",
+             s_config.auth_readonly, sizeof(s_config.auth_readonly));
     load_str(h, K_AUTO_UPDATE, "",
              s_config.auto_update, sizeof(s_config.auto_update));
     load_str(h, K_OTA_CHANNEL, "",
@@ -697,6 +707,19 @@ bool        config_auth_enabled(void)
     // Default off (empty / unrecognised → open) so the LAN-local UI
     // stays reachable during initial setup. Only "1" closes it.
     return s_config.auth_enabled[0] == '1';
+}
+bool        config_auth_settings_only(void)
+{
+    // Fails closed: a missing, unreadable or unknown level protects
+    // everything.
+    return config_auth_enabled()
+        && strcmp(s_config.auth_level, CONFIG_AUTH_LEVEL_SETTINGS) == 0;
+}
+bool        config_auth_start_readonly(void)
+{
+    // Every writer of the level stores the flag with it, so anything but
+    // "0" is a broken entry: read-only.
+    return strcmp(s_config.auth_readonly, "0") != 0;
 }
 const char *config_auth_user(void)        { return s_config.auth_user; }
 const char *config_auth_persist(void)     { return s_config.auth_persist; }
@@ -1142,6 +1165,12 @@ int config_update(const config_update_t *u)
                                         s_config.led_hw, sizeof(s_config.led_hw));
     if (err == PB_KV_OK) err = set_str_if(h, K_DISPLAY, u->display,
                                         s_config.display, sizeof(s_config.display));
+    // Flag, level, switch — in this order, so that a write failing half-way
+    // never opens more than asked for (#890).
+    if (err == PB_KV_OK) err = set_str_if(h, K_AUTH_READONLY, u->auth_readonly,
+                                        s_config.auth_readonly, sizeof(s_config.auth_readonly));
+    if (err == PB_KV_OK) err = set_str_if(h, K_AUTH_LEVEL, u->auth_level,
+                                        s_config.auth_level, sizeof(s_config.auth_level));
     if (err == PB_KV_OK) err = set_str_if(h, K_AUTH_ENABLED, u->auth_enabled,
                                         s_config.auth_enabled, sizeof(s_config.auth_enabled));
     if (err == PB_KV_OK) err = set_str_if(h, K_AUTH_USER, u->auth_user,

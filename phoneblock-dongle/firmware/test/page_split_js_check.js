@@ -3,7 +3,9 @@
 // shows, page switches through the address bar and the browser history
 // keeping the DOM, the login on both pages with the return to the page asked
 // for, the setup steps and the problems on the start page, and the status
-// poll on either page. Runs the page's whole script against a small stub DOM
+// poll on either page. Also the levels of the access protection (#890): the
+// start page without a login, the selection of the level, and what a visitor
+// sees when an action is refused. Runs the page's whole script against a small stub DOM
 // that also applies the page rules of the <page-css> block. Run by
 // `make test` when node is on PATH.
 'use strict';
@@ -210,12 +212,15 @@ function boot(opts){
   doc.head = new El('head');
   doc.hidden = false;
   doc.createElement = (t) => new El(t);
-  const loc = {pathname: '/', search: '', hash: opts.hash || ''};
+  const loc = {pathname: '/', search: opts.search || '', hash: opts.hash || ''};
   const winListeners = {};
   const navigated = [];
   const env = {
     status: opts.status,           // null: /api/status answers the login gate's 401
-    requests: [],
+    calls: opts.calls || [{ts: Date.now() / 1000, number: '+4930123', label: 'SPAM', votes: 9}],
+    requests: [],                  // [url, method, body]
+    answers: {},                   // url: [status, body], instead of the default
+    alerts: [],
   };
   const setHash = (h) => {
     const before = loc.hash;
@@ -241,12 +246,13 @@ function boot(opts){
     json: async () => obj, text: async () => JSON.stringify(obj),
   });
   const fetch = async (url, init) => {
-    env.requests.push([url, init && init.method || 'GET']);
+    env.requests.push([url, init && init.method || 'GET', init && init.body]);
+    if (env.answers[url]) return json(...env.answers[url]);
     if (url === 'api/status')
       return env.status ? json(200, env.status) : json(401, {ok: false, reason: 'login_required'});
     if (env.status === null) return json(401, {ok: false, reason: 'login_required'});
     if (url.startsWith('api/calls?') || url === 'api/calls')
-      return json(200, {calls: [{ts: Date.now() / 1000, number: '+4930123', label: 'SPAM', votes: 9}], total: 1});
+      return json(200, {calls: env.calls, total: env.calls.length});
     if (url === 'api/errors') return json(200, {errors: []});
     if (url.startsWith('api/i18n/ui')) return json(200, {'@@locale': 'de'});
     return json(200, {ok: true});
@@ -263,7 +269,7 @@ function boot(opts){
     setTimeout: () => 0, clearTimeout: () => {},
     setInterval: () => 1, clearInterval: () => {},
     URLSearchParams, URL, TextDecoder, TextEncoder, Blob, AbortController,
-    alert: () => {}, confirm: () => true,
+    alert: (m) => env.alerts.push(m), confirm: () => true,
     addEventListener: (t, f) => (winListeners[t] = winListeners[t] || []).push(f),
     open: () => null,
   };
@@ -426,6 +432,166 @@ process.on('unhandledRejection', (e) => { fail++; console.error('FAIL unhandled:
     check(p.shown('sipCta') && p.$('sipCta').attrs.href === '#/setup/sip', 'problem: the SIP repair button shows');
     check(p.$('tokenPill').className.includes('bad'), 'problem: token rejected');
     check(p.shown('tokenRenew'), 'problem: the token repair button shows');
+  }
+
+  // "Settings only" without a login (#890): the fields web.c sends then.
+  const guestStatus = (readonly, o) => Object.assign({
+    firmware_version: '2.0.3', uptime_s: 100, ip_address: '192.0.2.1', ui_lang: 'de',
+    i18n: {have_ui_pack: true, running: false, ever_ran: true, sync_lang: 'de'},
+    sip: {registered: true, registered_for_s: 60},
+    phoneblock: {token_ok: true, last_api_ms: 120, last_api_failed: false},
+    phonebook: {available: true},
+    counters: {total: 3, spam_blocked: 1, legitimate: 2, errors: 0},
+    recording: {available: false},
+    auth: {enabled: true, level: 'settings', readonly, logged_in: false},
+  }, o || {});
+  const rows = [
+    {age_s: 5, number: '+4930001', label: '(DE) 030 001', assessment: 'unknown'},
+    {age_s: 6, number: '+4930002', assessment: 'spam', direct_votes: 9},
+    {age_s: 7, number: '+4930003', assessment: 'name_pattern', display: 'Umfrage'},
+  ];
+  const asked = (p, url) => p.env.requests.some(r => r[0] === url);
+  const buttons = (p, attr) => p.$('callsBody').querySelectorAll('button[' + attr + ']').length;
+  {
+    const p = boot({status: guestStatus(false), calls: rows});
+    await settle();
+    await p.poll();
+    onlyStart(p, 'guest');
+    check(!p.shown('loginSection'), 'guest: no login on the start page');
+    check(p.$('callsBody').children.length === 3, 'guest: the call list shows');
+    check(p.$('callsBody').querySelectorAll('a').length === 0, 'guest: numbers are no links');
+    check(p.$('callsBody').textContent.includes('030 001') && p.$('callsBody').textContent.includes('+4930002'),
+      'guest: the numbers show');
+    check(buttons(p, 'data-spamnum') === 1 && buttons(p, 'data-pbnum') === 2 && buttons(p, 'data-wlnum') === 1,
+      'guest: the call actions show');
+    check(!asked(p, 'api/errors'), 'guest: the log is not polled');
+    for (const id of ['sipCta', 'tokenTest', 'tokenRenew', 'tokenCta', 'langSelect'])
+      check(!p.shown(id), 'guest: ' + id + ' hidden');
+    check(!/undefined|NaN/.test(p.$('statusSection').textContent), 'guest: no gaps in the status');
+    check(!p.env.requests.some(r => r[1] !== 'GET'), 'guest: the page changes nothing by itself');
+    check(p.$('mailHost').value === '' && !asked(p, 'api/phonebooks'), 'guest: no settings loaded');
+
+    // The header link to the settings: the login, and back from it.
+    check(p.$('settingsLink').attrs.href === '#/settings', 'guest: the header links to the settings');
+    await p.go('#/settings');
+    check(p.shown('loginSection'), 'guest: the settings show the login');
+    for (const id of START.concat(SETTINGS)) check(!p.shown(id), 'guest, settings: ' + id + ' hidden');
+    p.$('loginButton').click();
+    check(p.navigated.pop() === 'auth/start', 'guest: the login button signs in');
+    await p.go('#/');
+    onlyStart(p, 'guest, back from the login');
+    check(!p.shown('loginSection'), 'guest: back on the start page without the login');
+    const full = status({auth: {enabled: true, level: 'settings', readonly: false, logged_in: true, user: 'owner'},
+      mail: {host: 'mail.example'}});
+    const q = boot({status: full, calls: rows, sessionStorage: p.sandbox.sessionStorage});
+    await settle();
+    check(q.loc.hash === '#/settings', 'guest: back in the settings after the sign-in');
+    onlySettings(q, 'signed in');
+    check(q.$('mailHost').value === 'mail.example', 'signed in: the forms are filled');
+    await q.go('#/');
+    check(q.$('callsBody').querySelectorAll('a').length === 3, 'signed in: the numbers are links');
+    check(asked(q, 'api/errors'), 'signed in: the log is polled');
+    for (const id of ['sipCta', 'tokenTest', 'tokenRenew', 'langSelect'])
+      check(q.shown(id), 'signed in: ' + id + ' shown');
+
+    // Signed in in another tab: the forms are filled with the real values.
+    p.env.status = full;
+    await p.poll();
+    await p.go('#/settings');
+    onlySettings(p, 'signed in in another tab');
+    check(p.$('mailHost').value === 'mail.example', 'signed in in another tab: the forms are filled');
+  }
+  // A failed sign-in from the settings does not lock the start page.
+  {
+    const p = boot({status: guestStatus(false), search: '?login_error=mismatch', hash: '#/settings'});
+    await settle();
+    check(p.shown('loginSection') && p.shown('loginError'), 'failed sign-in: the reason shows');
+    await p.go('#/');
+    onlyStart(p, 'after a failed sign-in');
+  }
+  // Read-only without a login: no actions, the rest stays.
+  {
+    const p = boot({status: guestStatus(true), calls: rows});
+    await settle();
+    check(p.shown('statusSection') && p.shown('callsSection'), 'read-only: status and calls show');
+    check(p.$('callsBody').children.length === 3, 'read-only: the call list shows');
+    check(p.$('callsBody').querySelectorAll('button').length === 0, 'read-only: no call actions');
+    check(!p.shown('callsClear'), 'read-only: no "clear list"');
+  }
+  // Refused actions say why: the page was open before the level changed.
+  {
+    const p = boot({status: guestStatus(false), calls: rows});
+    await settle();
+    const refusal = [401, {ok: false, reason: 'login_required'}];
+    const needsLogin = (text) => text === 'login.required';
+    p.env.answers['api/calls/clear'] = refusal;
+    await p.$('callsClear').click();
+    check(p.env.alerts.length === 1 && needsLogin(p.env.alerts[0]), 'refused "clear list": the reason shows');
+    const click = (attr) => p.$('callsBody').onclick({target: p.$('callsBody').querySelector('button[' + attr + ']')});
+    for (const [attr, url, save, msg] of [['data-spamnum', 'api/rate', 'pbSpamSave', 'pbSpamMsg'],
+                                          ['data-wlnum', 'api/whitelist', 'pbWlSave', 'pbWlMsg'],
+                                          ['data-pbnum', 'api/phonebook/add', 'pbSave', 'pbDlgMsg']]){
+      p.env.answers[url] = refusal;
+      click(attr);
+      if (p.$('pbName')) p.$('pbName').value = 'Jane';
+      await p.$(save).click();
+      check(needsLogin(p.$(msg).textContent), 'refused ' + url + ': the reason shows in the dialog');
+    }
+    // No (or no longer existing) phone book: said, not asked.
+    for (const code of ['no_phonebook', 'phonebook_moved', 'not_writable']){
+      p.env.answers['api/phonebook/add'] = [409, {ok: false, code}];
+      click('data-pbnum');
+      p.$('pbName').value = 'Jane';
+      await p.$('pbSave').click();
+      check(p.$('pbDlgMsg').textContent === 'pb.dialog.error.login', code + ' without a login: the dialog says so');
+      check(!p.shown('pbBookRow') && !asked(p, 'api/phonebooks'), code + ' without a login: no choice offered');
+    }
+  }
+  // Access protection section: the three levels.
+  {
+    const p = boot({status: status({auth: {enabled: false, level: 'off', readonly: false, logged_in: false}}),
+                    hash: '#/settings'});
+    await settle();
+    const sel = p.$('authLevel');
+    check(sel.value === 'off' && p.shown('authLevel') && !p.shown('authReadonly') && !p.shown('authLogout'),
+      'level off: only the selection');
+    for (const l of ['settings', 'all']){
+      sel.value = l;
+      sel.onchange();
+      check(p.navigated.pop() === 'auth/start?activate=1&level=' + l, 'off -> ' + l + ' goes through the sign-in');
+    }
+    const on = (level, readonly) => status({auth: {enabled: true, level, readonly, logged_in: true, user: 'owner'}});
+    const posted = () => p.env.requests.filter(r => r[1] === 'POST').map(r => [r[0], String(r[2] || '')]).pop();
+    p.env.status = on('all', false);
+    await p.poll();
+    check(sel.value === 'all' && !p.shown('authReadonly') && p.shown('authLogout'), 'level everything shown');
+    sel.value = 'settings';
+    sel.onchange();
+    await settle();
+    check(String(posted()) === 'api/config,auth_level=settings&auth_readonly=0', 'all -> settings is saved');
+    p.env.status = on('settings', false);
+    await p.poll();
+    const ro = p.$('authReadonly');
+    check(sel.value === 'settings' && p.shown('authReadonly') && !ro.checked, 'level settings shown with its option');
+    ro.checked = true;
+    ro.onchange();
+    await settle();
+    check(String(posted()) === 'api/config,auth_readonly=1', 'the read-only option is saved');
+    // A refused change is undone and said.
+    p.env.answers['api/config'] = [401, {ok: false, reason: 'login_required'}];
+    sel.value = 'all';
+    sel.onchange();
+    await settle();
+    check(sel.value === 'settings' && p.env.alerts.length === 1, 'a refused level change is undone and said');
+    sel.value = 'off';
+    sel.onchange();
+    await settle();
+    check(posted()[0] === 'auth/disable', '-> off disables the protection');
+    // Home Assistant's own login protects the page there (#845).
+    const q = boot({status: status({phoneblock: {token_set: true, token_ok: true, token_signin: false},
+      auth: {enabled: false, level: 'off'}}), hash: '#/settings'});
+    await settle();
+    check(!q.shown('authSection'), 'behind ingress the section stays hidden');
   }
 
   // The poll on either page, the sections of the other page hidden.

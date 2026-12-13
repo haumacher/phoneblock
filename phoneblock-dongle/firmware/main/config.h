@@ -161,6 +161,20 @@ const char *config_display(void);
 // browser will be able to log in (avoids the lockout case).
 bool        config_auth_enabled(void);
 
+// The level of the access protection (#890), in a key of its own next to
+// auth_enabled: an older firmware knows only auth_enabled and protects
+// everything after a downgrade, and a dongle updated with protection on has
+// no level yet and keeps protecting everything.
+#define CONFIG_AUTH_LEVEL_SETTINGS "settings"
+
+// True only for the level "Settings only": protection on, start page open
+// on the home network. Any other stored value means "Everything".
+bool        config_auth_settings_only(void);
+
+// With "Settings only": without a login the start page only shows, its
+// actions (report, whitelist, phone book, delete) need the login.
+bool        config_auth_start_readonly(void);
+
 // POSIX TZ string for the wall clock (see time_sync.c). NVS value if the
 // user set one via the web UI, else the CONFIG_DONGLE_DEFAULT_TZ Kconfig
 // default (Europe/Berlin). Always non-empty.
@@ -504,6 +518,13 @@ typedef struct {
     // Persistent "remember me" cookie value. Empty string clears the
     // pin (logout / disable); NULL leaves the current value untouched.
     const char *auth_persist;
+    // CONFIG_AUTH_LEVEL_SETTINGS or "" (everything), see
+    // config_auth_settings_only(). NULL = leave unchanged.
+    const char *auth_level;
+    // "1" = start page read-only without login, "0" = actions allowed.
+    // Must be given with auth_level = CONFIG_AUTH_LEVEL_SETTINGS. NULL =
+    // leave unchanged.
+    const char *auth_readonly;
     // "1" = let the daily self-update task install newer firmware,
     // "0" = freeze on the current build. NULL = leave unchanged.
     // Default when unset is "1" (auto-update on).

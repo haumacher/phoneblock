@@ -114,6 +114,18 @@ static char s_web_bind_address[64];
     heap_guard_note("http:api"); \
     if (!web_auth_required((req), true)) return WEB_HTTP_OK; \
 } while (0)
+// For the API routes behind the start page (#890): as REQUIRE_AUTH_API, but
+// with the level "Settings only" also open without a login on the home
+// network. VIEW only shows; ACTION changes something and is refused while the
+// start page is read-only. Every other route stays at REQUIRE_AUTH_API.
+#define REQUIRE_START_VIEW(req) do { \
+    heap_guard_note("http:api"); \
+    if (!web_auth_start_page((req), false)) return WEB_HTTP_OK; \
+} while (0)
+#define REQUIRE_START_ACTION(req) do { \
+    heap_guard_note("http:api"); \
+    if (!web_auth_start_page((req), true)) return WEB_HTTP_OK; \
+} while (0)
 // For the intentionally-public routes: LAN-only when the gate is off,
 // fully public when it is on (so remote login works). See
 // docs/network-access-control.md.
@@ -500,13 +512,97 @@ static void add_system_load(cJSON *root)
 #endif
 }
 
+// The state of the access protection, for both answers of /api/status.
+static cJSON *add_auth_json(cJSON *root, bool logged_in)
+{
+    cJSON *au = cJSON_AddObjectToObject(root, "auth");
+    cJSON_AddBoolToObject  (au, "enabled",   config_auth_enabled());
+    cJSON_AddStringToObject(au, "level",     config_auth_settings_only() ? "settings"
+                                             : config_auth_enabled() ? "all" : "off");
+    cJSON_AddBoolToObject  (au, "readonly",  config_auth_settings_only()
+                                             && config_auth_start_readonly());
+    cJSON_AddBoolToObject  (au, "logged_in", logged_in);
+    return au;
+}
+
+// /api/status without a login (level "Settings only", #890): what the start
+// page shows, and nothing of the configuration. Deliberately its own list
+// instead of the full answer with fields taken out: a field added to the full
+// answer later is not exposed by accident. The list is checked by
+// test/test_web_exposure_linux.c. With the setup incomplete there is no start
+// page; the answer is the login then.
+static web_http_error_t send_guest_status(web_http_request_t *req,
+                                          const stats_counters_t *c,
+                                          int64_t now_us)
+{
+    if (!config_sip_host()[0] || !config_sip_user()[0]
+            || !config_phoneblock_token()[0]) {
+        web_auth_send_login_required(req);
+        return WEB_HTTP_OK;
+    }
+    char ip[INET_ADDRSTRLEN] = "";
+    local_ip_str(ip, sizeof(ip));
+
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "firmware_version", pb_firmware_version());
+    cJSON_AddNumberToObject(root, "uptime_s",   (double)(now_us / 1000000));
+    cJSON_AddStringToObject(root, "ip_address", ip);
+    cJSON_AddStringToObject(root, "ui_lang",    config_ui_lang());
+
+    i18n_sync_status_t is;
+    i18n_sync_snapshot(&is);
+    cJSON *i18 = cJSON_AddObjectToObject(root, "i18n");
+    cJSON_AddBoolToObject  (i18, "have_ui_pack", i18n_sync_have_ui_pack(config_ui_lang()));
+    cJSON_AddBoolToObject  (i18, "running",      is.running);
+    cJSON_AddBoolToObject  (i18, "ever_ran",     is.ever_ran);
+    cJSON_AddStringToObject(i18, "sync_lang",    is.lang);
+
+    cJSON *sip = cJSON_AddObjectToObject(root, "sip");
+    cJSON_AddBoolToObject  (sip, "registered", c->sip_registered);
+    cJSON_AddNumberToObject(sip, "registered_for_s", c->sip_registered
+        ? (double)((now_us - c->sip_registered_since_us) / 1000000) : 0);
+
+    cJSON *pb = cJSON_AddObjectToObject(root, "phoneblock");
+    cJSON_AddBoolToObject  (pb, "token_ok",        api_token_is_valid());
+    cJSON_AddNumberToObject(pb, "last_api_ms",     (double)(c->last_api_duration_us / 1000));
+    cJSON_AddBoolToObject  (pb, "last_api_failed", c->last_api_failed);
+    if (c->last_api_failure.kind != API_FAIL_NONE) {
+        const api_failure_t *f = &c->last_api_failure;
+        cJSON *fe = cJSON_AddObjectToObject(pb, "last_api_error");
+        cJSON_AddStringToObject(fe, "kind",        api_fail_kind_name(f->kind));
+        cJSON_AddStringToObject(fe, "detail",      f->detail);
+        cJSON_AddNumberToObject(fe, "http_status", f->http_status);
+        cJSON_AddNumberToObject(fe, "ago_s",       (double)((now_us - f->at_us) / 1000000));
+    }
+
+    // Whether callers can be added to the phone book at all; not which one.
+    cJSON *pbk = cJSON_AddObjectToObject(root, "phonebook");
+    cJSON_AddBoolToObject  (pbk, "available", config_fritzbox_app_user()[0] != '\0');
+
+    cJSON *cnt = cJSON_AddObjectToObject(root, "counters");
+    cJSON_AddNumberToObject(cnt, "total",        c->total_calls);
+    cJSON_AddNumberToObject(cnt, "spam_blocked", c->spam_blocked);
+    cJSON_AddNumberToObject(cnt, "legitimate",   c->legitimate);
+    cJSON_AddNumberToObject(cnt, "errors",       c->errors);
+
+    // Makes the page load rec.js, which plays the calls' recordings.
+    cJSON *rec = cJSON_AddObjectToObject(root, "recording");
+    cJSON_AddBoolToObject  (rec, "available", PB_CALL_RECORDING);
+
+    add_auth_json(root, false);
+    send_json(req, root);
+    return WEB_HTTP_OK;
+}
+
 static web_http_error_t handle_status(web_http_request_t *req)
 {
-    REQUIRE_AUTH_API(req);
+    REQUIRE_START_VIEW(req);
     stats_counters_t c;
     stats_snapshot_counters(&c);
 
     int64_t now_us   = pb_monotonic_us();
+    if (web_auth_is_guest(req)) return send_guest_status(req, &c, now_us);
+
     int64_t uptime_s = now_us / 1000000;
     int64_t registered_for_s =
         c.sip_registered ? (now_us - c.sip_registered_since_us) / 1000000 : 0;
@@ -848,9 +944,7 @@ static web_http_error_t handle_status(web_http_request_t *req)
     }
 #endif
 
-    cJSON *au = cJSON_AddObjectToObject(root, "auth");
-    cJSON_AddBoolToObject  (au,   "enabled",     config_auth_enabled());
-    cJSON_AddBoolToObject  (au,   "logged_in",   web_auth_is_logged_in(req));
+    cJSON *au = add_auth_json(root, web_auth_is_logged_in(req));
     cJSON_AddStringToObject(au,   "user",        config_auth_user());
 
     cJSON *tm = cJSON_AddObjectToObject(root, "time");
@@ -976,7 +1070,7 @@ cJSON *web_call_json(const stats_call_t *call, int64_t now_us,
 // 3 s. The lock is held only per page, never while sending.
 static web_http_error_t handle_calls(web_http_request_t *req)
 {
-    REQUIRE_AUTH_API(req);
+    REQUIRE_START_VIEW(req);
     int limit = STATS_CALL_CAPACITY;
     char query[32], value[8];
     if (web_http_get_query_string(req, query, sizeof(query)) == WEB_HTTP_OK
@@ -1205,6 +1299,10 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
     char test_calls_s[4]  = "";
     char bl_wild_s[4]     = "";
     char bl_enabled_s[4]  = "";
+    // One byte more than the longest level, so a longer value is refused
+    // instead of arriving clipped to a valid one.
+    char auth_lvl_s[sizeof(CONFIG_AUTH_LEVEL_SETTINGS) + 1] = "";
+    char auth_ro_s[4]     = "";
     char smtp_host[64]    = "";
     char smtp_port_s[8]   = "";
     char smtp_sec[10]     = "";
@@ -1271,6 +1369,8 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
     bool have_test_call = form_get(body, "accept_test_calls", test_calls_s, sizeof(test_calls_s));
     bool have_bl_wild   = form_get(body, "blocklist_wildcards", bl_wild_s, sizeof(bl_wild_s));
     bool have_bl_en     = form_get(body, "blocklist_enabled", bl_enabled_s, sizeof(bl_enabled_s));
+    bool have_auth_lvl  = form_get(body, "auth_level", auth_lvl_s, sizeof(auth_lvl_s));
+    bool have_auth_ro   = form_get(body, "auth_readonly", auth_ro_s, sizeof(auth_ro_s));
     bool have_spam_names = form_get(body, "spam_names", spam_names, sizeof(spam_names));
     bool have_pb_url     = form_get(body, "pb_url",    pb_url,    sizeof(pb_url));
     bool have_pb_token   = form_get(body, "pb_token",  pb_token,  sizeof(pb_token));
@@ -1448,6 +1548,23 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
                        CONFIG_WIFI_TX_POWER_MIN_DBM, CONFIG_WIFI_TX_POWER_MAX_DBM);
         }
     }
+    // Level of the access protection (#890). Reached with protection on, so
+    // only with a session; with it off the level has no effect, and turning it
+    // on (/auth/start) sets it anew. "settings" without auth_readonly means
+    // actions allowed, the default.
+    const char *auth_level = NULL;
+    const char *auth_readonly = have_auth_ro
+        ? (strcmp(auth_ro_s, "0") == 0 ? "0" : "1") : NULL;
+    if (have_auth_lvl) {
+        if (strcmp(auth_lvl_s, CONFIG_AUTH_LEVEL_SETTINGS) == 0) {
+            auth_level = auth_lvl_s;
+            if (!auth_readonly) auth_readonly = "0";
+        } else if (strcmp(auth_lvl_s, "all") == 0) {
+            auth_level = "";
+        } else {
+            sb_appendf(&rej, "%sauth_level (settings or all)", rej.len ? ", " : "");
+        }
+    }
     const char *ab_mode = NULL;
     if (have_ab_mode) {
         if (config_ab_mode_valid(ab_mode_s)) ab_mode = ab_mode_s;
@@ -1620,6 +1737,8 @@ static web_http_error_t handle_config_post(web_http_request_t *req)
         .accept_test_calls = have_test_call ? test_calls_s : NULL,
         .blocklist_wildcards = have_bl_wild ? bl_wild_s : NULL,
         .blocklist_enabled   = have_bl_en   ? bl_enabled_s : NULL,
+        .auth_level          = auth_level,
+        .auth_readonly       = auth_readonly,
         .spam_names          = spam_names_val,
         .fritzbox_phonebook      = have_fb_pb      ? fb_pb_id_s   : NULL,
         .fritzbox_phonebook_name = have_fb_pb_name ? fb_pb_name_s : NULL,
@@ -2612,10 +2731,10 @@ static web_http_error_t handle_announcement_anon_get(web_http_request_t *req)
 // The ENGLISH web-UI strings, baked into the image from i18n/l10n/ui/ui_en.arb
 // (stripped to JSON at build; see main/CMakeLists.txt) — the universal offline
 // fallback, served when no downloaded pack for the active locale is present.
-// TEXT embed → NUL-terminated, so the JSON length is (end - start - 1).
+// Gzipped like the SPA, its only reader (45 KB → 14 KB, #890).
 #ifdef ESP_PLATFORM
-extern const char ui_en_json_start[] asm("_binary_ui_en_json_start");
-extern const char ui_en_json_end[]   asm("_binary_ui_en_json_end");
+extern const char ui_en_json_gz_start[] asm("_binary_ui_en_json_gz_start");
+extern const char ui_en_json_gz_end[]   asm("_binary_ui_en_json_gz_end");
 #endif
 
 // GET /api/i18n/ui — serves the UI translation pack for the active ui_lang.
@@ -2655,8 +2774,9 @@ static web_http_error_t handle_i18n_ui(web_http_request_t *req)
     // No downloaded pack (a locale still downloading, or offline), or the
     // fallback was asked for → the baked-in English pack.
 #ifdef ESP_PLATFORM
-    web_http_send(req, ui_en_json_start,
-                    (size_t)(ui_en_json_end - ui_en_json_start - 1));
+    web_http_set_header(req, "Content-Encoding", "gzip");
+    web_http_send(req, ui_en_json_gz_start,
+                    (size_t)(ui_en_json_gz_end - ui_en_json_gz_start));
     return WEB_HTTP_OK;
 #else
     return send_web_asset(req, "ui_en.json", NULL);
@@ -3435,7 +3555,7 @@ static web_http_error_t handle_counters_reset(web_http_request_t *req)
 // POST /api/calls/clear — drops all buffered call entries.
 static web_http_error_t handle_calls_clear(web_http_request_t *req)
 {
-    REQUIRE_AUTH_API(req);
+    REQUIRE_START_ACTION(req);
     stats_clear_calls();
     cJSON *root = cJSON_CreateObject();
     cJSON_AddBoolToObject(root, "ok", true);
@@ -3511,7 +3631,7 @@ static uint32_t query_seq(web_http_request_t *req)
 // the file, never held whole. 404 if the call has no recording.
 static web_http_error_t handle_recording_get(web_http_request_t *req)
 {
-    REQUIRE_AUTH_API(req);
+    REQUIRE_START_VIEW(req);
     uint32_t seq = query_seq(req);
     size_t size = 0;
     int fd = seq ? call_rec_open(seq, &size) : -1;
@@ -3532,7 +3652,7 @@ static web_http_error_t handle_recording_get(web_http_request_t *req)
 // call stays listed). {ok:true}, or 404 {ok:false, code:"not_found"}.
 static web_http_error_t handle_recording_delete(web_http_request_t *req)
 {
-    REQUIRE_AUTH_API(req);
+    REQUIRE_START_ACTION(req);
     uint32_t seq = query_seq(req);
     if (!seq || !call_rec_delete(seq)) {
         send_fail_code(req, "404 Not Found", "not_found", "no recording of this call");
@@ -3634,9 +3754,10 @@ static web_http_error_t handle_phonebooks(web_http_request_t *req)
 // only after the write succeeded, so a pick that turns out to be
 // unwritable is not persisted. Without it the stored selection is used,
 // and if there is none the UI is told to ask (code "no_phonebook").
+// The pick is a setting: without a login (#890) it is refused.
 static web_http_error_t handle_phonebook_add(web_http_request_t *req)
 {
-    REQUIRE_AUTH_API(req);
+    REQUIRE_START_ACTION(req);
     if (!fritzbox_reachable()) {
         send_fail_code(req, "409 Conflict", "no_fritzbox",
                        "No Fritz!Box app credentials — run the Fritz!Box setup.");
@@ -3675,6 +3796,13 @@ static web_http_error_t handle_phonebook_add(web_http_request_t *req)
     bool have_pick = form_get(body, "phonebook_id", pb_id_s, sizeof(pb_id_s));
     form_get(body, "phonebook_name", pb_name, sizeof(pb_name));
     free(body);
+
+    // Before anything is written: an explicit target would be stored as the
+    // new selection.
+    if (have_pick && web_auth_is_guest(req)) {
+        web_auth_send_login_required(req);
+        return WEB_HTTP_OK;
+    }
 
     if (!type[0]) {
         strncpy(type, "home", sizeof(type) - 1);
@@ -3851,7 +3979,7 @@ static web_http_error_t handle_phonebook_add(web_http_request_t *req)
 // mis-click on a button labelled "Spam".
 static web_http_error_t handle_rate(web_http_request_t *req)
 {
-    REQUIRE_AUTH_API(req);
+    REQUIRE_START_ACTION(req);
     if (strlen(config_phoneblock_token()) == 0) {
         send_fail_code(req, "409 Conflict", "no_token",
                        "No PhoneBlock token — ratings need an account.");
@@ -3971,7 +4099,7 @@ static web_http_error_t handle_rate(web_http_request_t *req)
 // the user's caller-name patterns (check_invite_caller).
 static web_http_error_t handle_whitelist(web_http_request_t *req)
 {
-    REQUIRE_AUTH_API(req);
+    REQUIRE_START_ACTION(req);
     if (strlen(config_phoneblock_token()) == 0) {
         send_fail_code(req, "409 Conflict", "no_token",
                        "No PhoneBlock token — the whitelist needs an account.");

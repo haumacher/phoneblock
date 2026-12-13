@@ -1,6 +1,7 @@
 // Checks the call recordings' decoding in the web UI (main/web/rec.js, the
 // <rec-lib> block, #663): G.711 A-law to 16-bit PCM like audio.c
-// alaw_to_pcm(), and the PCM WAV built around it for playback and download.
+// alaw_to_pcm(), the PCM WAV built around it for playback and download, and
+// the controls of a row in the call list.
 // Run by `make test` when node is on PATH.
 'use strict';
 const fs = require('fs');
@@ -57,6 +58,17 @@ check(big.length === 44 + 2 * 5 * 60 * 8000
 
 check(lib.recLength(0) === '0:00' && lib.recLength(3) === '0:03'
       && lib.recLength(65) === '1:05' && lib.recLength(1800) === '30:00', 'm:ss');
+
+// The controls in the call list: deleting only where it is allowed (#890).
+const win = {};
+new Function('window', 't', 'esc', js)(win, (k) => k, String);
+const call = {seq: 7, rec_s: 3};
+check(['data-recplay="7"', 'data-recdl="7"', 'data-recdel="7"']
+      .every(b => win.PBRec.cell(call, true).includes(b)), 'play, download and delete');
+const readonly = win.PBRec.cell(call, false);
+check(readonly.includes('data-recplay="7"') && readonly.includes('data-recdl="7"')
+      && !readonly.includes('data-recdel'), 'read-only: play and download only');
+check(win.PBRec.cell({seq: 7, rec_s: 0}, true) === '', 'no controls without a recording');
 
 if (fail) { console.error(fail + ' check(s) failed'); process.exit(1); }
 console.log('rec_js_check: all checks passed');
