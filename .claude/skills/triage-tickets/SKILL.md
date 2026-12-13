@@ -23,7 +23,7 @@ gh issue view <n> -R haumacher/phoneblock --json title,body,author,comments \
 `gh issue view --comments` fails with a Projects-classic GraphQL error; use the `--json` form.
 
 - **Skip** issues with an open PR (also when the PR only mentions the number) and issues already
-  labeled `ready-for-impl`. Don't list the skipped ones to the user.
+  labeled `ready-for-impl` or `postponed`. Don't list the skipped ones to the user.
 - **Order:** newest first. The user's "continue" means the next one. New issues arrive while you
   work: rerun the query now and then and take a newer one first.
 
@@ -133,7 +133,7 @@ message.
 | **Not wanted** | Close with `--reason "not planned"`; add the label `wontfix` if the user says so. |
 | **Reporter must answer first** | Suggest the question to the user. Only once they agree, post it (with the plan so far if it helps) and label the issue `feedback-required`, not `ready-for-impl`. |
 | **A contributor is on it** | Don't label it, or the work is done twice. Suggest answers to their open questions. |
-| **Postponed, or the user handles it** | Leave it open without `ready-for-impl`. Comment only if the user wants one or there is a new finding. |
+| **Postponed or skipped, or the user handles it** | Leave it open without `ready-for-impl` and label it `postponed`, so later runs skip it. The user removes the label to bring it back. Comment only if the user wants one or there is a new finding. |
 | **Needs work elsewhere first, or a follow-up** | After approval, create a new issue with the plan in it, label it, and refer to it from the first one. |
 
 Close only what the user approved, and nothing that merely resembles it. An issue that is merged
