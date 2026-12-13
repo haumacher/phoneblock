@@ -61,8 +61,8 @@ is translated at release time.
     German UI source (edit it directly — nothing is duplicated in
     `index.html`); the other `ui_<lang>.arb` are its translations. Its English
     translation `ui_en.arb` is baked into the firmware as the offline fallback
-    (most widely understood; stripped to JSON at build, `main/CMakeLists.txt`)
-    and served at `/api/i18n/ui` whenever the active locale's pack is missing.
+    (most widely understood; stripped to JSON and gzipped at build,
+    `main/CMakeLists.txt`) and served at `/api/i18n/ui` whenever the active locale's pack is missing.
 
 ## Translating (development time)
 

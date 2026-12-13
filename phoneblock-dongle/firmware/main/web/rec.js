@@ -3,7 +3,7 @@
 // on the S3, a web asset on Linux) and loaded by index.html once /api/status
 // reports recording.available — so the 4 MB boards' page carries none of it.
 // index.html calls PBRec.status(), PBRec.cell() and PBRec.click(); this file
-// uses its t(), esc(), $(), postConfig() and refreshAll().
+// uses its t(), esc(), $(), postConfig(), postAction() and refreshAll().
 //
 // The dongle stores a recording as raw 8 kHz G.711 A-law
 // (GET api/recording?seq=N). Browsers do not reliably play A-law, so it is
@@ -119,13 +119,13 @@ window.PBRec = (() => {
   const remove = async (seq) => {
     if (!confirm(t('status.rec.delete.confirm'))) return;
     if (playing === seq) stop();
-    try { await fetch('api/recording/delete?seq=' + seq, {method: 'POST'}); }
-    catch (_){ /* the next poll shows what is left */ }
-    refreshAll();
+    await postAction('api/recording/delete?seq=' + seq);
+    refreshAll();   // shows what is left
   };
 
-  // The recording's controls for a row of the call list ('' without one).
-  const cell = (c) => {
+  // The recording's controls for a row of the call list ('' without one);
+  // `canDelete`: not on a read-only start page (#890).
+  const cell = (c, canDelete) => {
     if (!c.rec_s || !c.seq) return '';
     const seq = Number(c.seq);
     const btn = (attr, sym, label, hidden) => ' <button class="rowbtn" ' + attr + '="'
@@ -136,7 +136,7 @@ window.PBRec = (() => {
       + btn('data-recstop', '&#9632;', t('status.rec.stop'), playing !== seq)
       + ' <span class="muted">' + esc(recLength(c.rec_s)) + '</span>'
       + btn('data-recdl', '&#8681;', t('status.rec.download'), false)
-      + btn('data-recdel', '&#10005;', t('status.rec.delete'), false)
+      + (canDelete ? btn('data-recdel', '&#10005;', t('status.rec.delete'), false) : '')
       + '</span>';
   };
 

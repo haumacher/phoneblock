@@ -1,4 +1,4 @@
-# Network access control — two-mode gate
+# Network access control — gate and protection levels
 
 Status: implemented. Supersedes the "bind to LAN / drop non-RFC1918
 peers" idea floated as recommendation #3 in issue #470 (a naive peer-IP
@@ -27,22 +27,27 @@ We want a model that is *safe by default for the convenient case* (no
 auth, internal use) and *safe when deliberately exposed* (auth on),
 with no footgun in between.
 
-### The two modes
+### The levels
 
-The behaviour is derived from a single existing signal — whether the
-SSO gate is enabled (`config_auth_enabled()`). No new configuration
-knob:
+The behaviour follows from whether the SSO gate is enabled
+(`config_auth_enabled()`) and, while it is on, from the protection level
+(`config_auth_settings_only()`, #890):
 
-| Gate | Local client | Remote client |
-|------|--------------|---------------|
-| **off** (default) | **served** | **refused** (403) |
-| **on**  | must log in (session cookie) | must log in (session cookie) |
+| Level | Local client | Remote client |
+|-------|--------------|---------------|
+| **Off** (default, gate off) | **served** | **refused** (403) |
+| **Settings only** (gate on) | start page **served**, everything else must log in | must log in (session cookie) |
+| **Everything** (gate on) | must log in (session cookie) | must log in (session cookie) |
 
 - **Gate off ⇒ LAN-only.** The convenient default keeps working for
   everyone on the home network and cannot answer a remote peer at all.
   Accidentally port-forwarding the dongle no longer exposes anything —
   remote requests get a 403 that tells the user to enable authentication.
-- **Gate on ⇒ authenticated, from anywhere.** Once the user has
+- **Gate on, "Settings only" ⇒ the household uses the start page without
+  a login.** See *The open start page* below.
+- **Gate on ⇒ authenticated, from anywhere.** (For "Settings only", this is
+  what applies to every remote client and to everything but the start page.)
+  Once the user has
   deliberately turned on auth (pinned to their PhoneBlock account,
   trust-on-first-use), remote access is allowed *because* every request
   now needs a valid session tied to that account. This is the least-bad
@@ -96,23 +101,60 @@ header can only make it look *remote* and refuse itself. The forwarding
 address is therefore used **only** for the local/remote decision and for
 audit logging — never as an authorization principal or allowlist key.
 
+### The open start page ("Settings only")
+
+Without a session, a **local** client — same definition as with the gate off,
+`web_client_locality()` — can use exactly these API routes; every other one
+answers `401 {"ok":false,"reason":"login_required"}`:
+
+| Route | Kind |
+|-------|------|
+| `GET /api/status` (reduced, see below), `GET /api/calls`, `GET /api/recording` | viewing |
+| `POST /api/rate`, `/api/whitelist`, `/api/phonebook/add`, `/api/calls/clear`, `/api/recording/delete` | action |
+
+- The option **"Start page read-only without login"** takes the actions away.
+- **`/api/status` is reduced** to what the start page shows, built from its
+  own list of fields (`send_guest_status()`), not by removing fields from the
+  full answer: a field added to the full answer is not exposed by accident.
+  While the setup is incomplete it answers `401`, and the page shows the login.
+- **`/api/phonebook/add` refuses a `phonebook_id`** without a session, because
+  that choice is stored as a setting. The contact goes into the phone book
+  already chosen.
+- **`/auth/login-link` keeps needing the session**: it signs the browser in to
+  the owner's PhoneBlock account. The page shows the numbers as plain text.
+- The UI hides what a visitor cannot use, but the firmware enforces all of it.
+
+The level and the option are stored in NVS keys of their own (`auth_level`,
+`auth_readonly`) next to `auth_enabled`. A missing, unreadable or unknown level
+means "Everything": a dongle updated with protection on stays fully protected,
+and an older firmware, which reads `auth_enabled` only, protects everything
+after a downgrade. Turning the gate on stores the level anew (`GET
+/auth/start?activate=1[&level=settings]`), turning it off clears it. Changing
+the level or the option of an enabled gate (`POST /api/config`, `auth_level` =
+`settings`|`all`, `auth_readonly`) needs a session, and an activation
+round-trip while the gate is on is only a login of the pinned owner — it
+changes neither the owner nor the level.
+
 ### Residual assumption
 
-While the gate is off, the trust boundary is "the LAN." A device already
+While the gate is off — and for the open start page at "Settings only" — the
+trust boundary is "the LAN." A device already
 on the LAN has local access by definition, and (per above) cannot
 escalate through the forwarding headers. A user who runs the dongle on a
 segment shared with untrusted devices (bridged guest Wi-Fi, a
 compromised IoT gadget) and leaves the gate off is trusting those
-devices — the answer for that user is to enable authentication, which
+devices — the answer for that user is the level "Everything", which
 routes to the safe "authenticated from anywhere" branch.
 
 One deployment caveat, documented for operators: a reverse proxy in
-front of a **gate-off** dongle **must** forward the real client address
-in `X-Forwarded-For`/`Forwarded`. A proxy that forwards without it makes
-remote clients indistinguishable from a direct local client, and they
-will be served. The robust recommendation is simply: **if you expose the
-dongle through a proxy, enable authentication** — then locality is moot,
-because every request is session-gated.
+front of a dongle at the level **"Off" or "Settings only"** **must** forward
+the real client address in `X-Forwarded-For`/`Forwarded`. A proxy that
+forwards without it makes remote clients indistinguishable from a direct local
+client, and they will be served — everything at "Off", the start page with the
+call list and its actions at "Settings only". The robust recommendation is
+simply: **if you expose the dongle through a proxy, use the level
+"Everything"** — then locality is moot, because every request is
+session-gated.
 
 ## Spec
 
@@ -184,7 +226,7 @@ Anything else — including any address the classifier cannot parse — is
 
 ### The choke point
 
-Locality is enforced in exactly two shared helpers so no route can
+Locality is enforced in exactly three shared helpers so no route can
 forget it:
 
 - `web_auth_required(req, is_api)` — used by every sensitive handler via
@@ -193,6 +235,10 @@ forget it:
   `web_client_is_local(req)`; otherwise reject. When the gate is **on**,
   the unchanged session check applies (remote allowed with a valid
   cookie).
+- `web_auth_start_page(req, action)` — for the start page routes listed
+  above, via `REQUIRE_START_VIEW`/`REQUIRE_START_ACTION`. Allows a local
+  client at "Settings only" (an action only while the start page is not
+  read-only); in every other case it is `web_auth_required(req, true)`.
 - `web_public_allowed(req, is_api)` — for the intentionally public routes
   (`/`, `/favicon.ico`, `/ab-logo-bot.svg`, `/auth/start`,
   `/auth/callback`, `/auth/logout`, and the OPTIONS PNA preflight). Fully
@@ -201,7 +247,7 @@ forget it:
   remote scanner cannot even fingerprint the device or begin an
   activation it could never complete).
 
-Both call `web_client_is_local` and, on refusal, emit a `403 Forbidden`:
+All of them use the locality check and, on refusal, emit a `403 Forbidden`:
 a small JSON body `{"ok":false,"reason":"local_only"}` for API routes, or
 a short HTML page pointing the user at "enable authentication" for HTML
 routes.
@@ -218,9 +264,9 @@ are refused silently. The decision is `netloc_classify_client()` in
 
 ### What is intentionally unchanged
 
-- No new NVS field: the mode is a pure function of `config_auth_enabled()`.
-- Gate-on local users still authenticate — "local" is never an auth
-  bypass, only a reachability gate while the gate is off.
+- At the level "Everything", local users still authenticate — "local" is no
+  auth bypass there. At "Settings only" it opens the start page routes above
+  and nothing else.
 - The forwarding address never grants access; it only ever moves a
   verdict from local to remote (i.e. can only *reduce* access).
 
@@ -232,4 +278,6 @@ harness (`test/test_net_local.c`): v4-mapped unwrap, each private/local
 range, same-subnet, GUA-on-LAN via injected self-prefix, CGNAT-is-remote,
 rightmost-XFF selection, client-spoof defeat, RFC 7239 `for=` with
 brackets/ports, and malformed → fail-closed. The httpd/netif glue in
-`web_access.c` is thin and not host-tested.
+`web_access.c` is thin. `test/test_web_exposure_linux.c` asks the real Linux
+web server for every route at every level, with and without a session, local
+and remote, and compares the fields of the reduced status with a list.

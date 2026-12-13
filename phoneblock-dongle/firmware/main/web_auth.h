@@ -39,6 +39,23 @@ bool web_auth_session_valid(web_http_request_t *req);
 //             index.html can render its in-page login state.
 bool web_auth_required(web_http_request_t *req, bool is_api);
 
+// Gating helper for the API routes behind the start page (#890). Like
+// web_auth_required(req, true), but with the level "Settings only" a client
+// on the home network (web_client_locality()) also passes without a session
+// — `action` routes, which change something, only while the start page is
+// not set to read-only.
+bool web_auth_start_page(web_http_request_t *req, bool action);
+
+// True if the request passed web_auth_start_page() without a login:
+// protection is on and there is no valid session. Such a request must see no
+// configuration and change no setting.
+bool web_auth_is_guest(web_http_request_t *req);
+
+// Sends the API refusal for a missing session: 401 with the JSON body
+// {"ok":false,"reason":"login_required"}, which makes the page ask for the
+// login.
+void web_auth_send_login_required(web_http_request_t *req);
+
 // Gating helper for the intentionally-public routes (SPA shell,
 // favicon, the /auth login handshake, the OPTIONS PNA preflight).
 // Fully public when the gate is on (so the login flow is reachable
@@ -55,7 +72,8 @@ bool web_public_allowed(web_http_request_t *req, bool is_api);
 // button). The "activate" semantics — i.e. flip config_auth_enabled
 // to true on a successful round-trip — are driven entirely from the
 // web UI: it calls /auth/start with `?activate=1`, which the
-// callback respects.
+// callback respects while protection is off. `&level=settings` activates
+// the level "Settings only" instead of "Everything" (#890).
 web_http_error_t web_auth_handle_start(web_http_request_t *req);
 
 // GET /auth/callback — receive ?code=&state=&[activate=1] from the

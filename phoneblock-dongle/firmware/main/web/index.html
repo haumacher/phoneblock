@@ -882,6 +882,7 @@ function pbSetMsg(el, text, colour){
 // Map the endpoints' stable `code` to localized text; fall back to the
 // English `message` the firmware sent for codes we don't know.
 function pbErrorText(d){
+  if (d && d.reason === 'login_required') return t('login.required');
   const code = d && d.code;
   if (code === 'no_fritzbox')   return t('pb.dialog.error.no_fritzbox');
   if (code === 'not_writable')  return t('pb.dialog.error.not_writable');
@@ -998,6 +999,12 @@ async function pbSubmit(){
   // do nothing with.
   if (d.code === 'no_phonebook' || d.code === 'not_writable'
       || d.code === 'phonebook_moved'){
+    // Choosing one is a setting, so without a login there is no picker (#890).
+    if (guest){
+      pbSetMsg(msg, t('pb.dialog.error.login'), 'var(--err)');
+      save.disabled = false;
+      return;
+    }
     bookRow.style.display = '';
     const loaded = await pbLoadBooks($('pbBook'), msg);
     if (loaded){
@@ -1331,7 +1338,12 @@ function route(keepDom){
   return renderStatus();
 }
 
-window.addEventListener('hashchange', () => route(true));
+window.addEventListener('hashchange', () => {
+  // Leaving the page with the failed sign-in: the start page may be open
+  // without one (#890).
+  stickyLoginError = false;
+  route(true);
+});
 
 // The sign-in leaves the page (auth/start, phoneblock.net), and the dongle's
 // callback always lands on "/": remember the page it was started from.
@@ -1941,13 +1953,19 @@ function renderStatus(){
     + '<p id="authState" class="muted status-line"></p>'
     + '<p id="authActivateHint" class="muted status-line" style="display:none">'
     +   esc(t('status.auth.activate.intro')) + '</p>'
+    + '<p id="authLevelRow" class="opt" style="display:none"><label class="field">'
+    + '  <span>' + esc(t('status.auth.level')) + '</span>'
+    + '  <select id="authLevel">'
+    +   ['off', 'settings', 'all'].map(l => '<option value="' + l + '">'
+    +     esc(t('status.auth.level.' + l)) + '</option>').join('')
+    + '  </select></label></p>'
+    + '<div id="authReadonlyRow" style="display:none"><label class="check">'
+    + '  <input id="authReadonly" type="checkbox">'
+    + '  <span>' + esc(t('status.auth.readonly')) + '</span></label>'
+    + '<p class="hint">' + esc(t('status.auth.readonly.help')) + '</p></div>'
     + '<p class="actions">'
-    + '  <button id="authEnable" class="btn-primary btn-sm" style="display:none">'
-    +    esc(t('status.auth.enable')) + '</button>'
     + '  <button id="authLogout" class="btn-ghost btn-sm" style="display:none">'
     +    esc(t('status.auth.logout')) + '</button>'
-    + '  <button id="authDisable" class="btn-ghost btn-sm btn-danger" style="display:none">'
-    +    esc(t('status.auth.disable')) + '</button>'
     + '</p></details>'
     + '<details id="resetSection" class="adminsec" style="display:none">'
     + '<summary>' + esc(t('status.reset.title')) + '</summary>'
@@ -2032,7 +2050,14 @@ const DASHBOARD_SECTIONS = ['heroSlot', 'statusSection', 'callsSection',
   'regionSection', 'callsCfgSection', 'thresholdsSection', 'errorsSection', 'resetSection',
   'annSection', 'anonSection', 'localCacheSection', 'carddavSection', 'nameFilterSection', 'syncSection',
   'pbSection',
-  'fwSection', 'mailSection', 'webhookSection', 'authSection'];
+  'fwSection', 'mailSection', 'webhookSection', 'authSection', 'systemSection'];
+// The sections of the start page, which a guest sees (#890).
+const START_SECTIONS = ['heroSlot', 'statusSection', 'callsSection'];
+
+// True while the page is used without a login although protection is on: the
+// level "Settings only" on the home network (#890). /api/status then carries
+// only what the start page shows. Set by every status poll.
+let guest = false;
 
 // Maps `?login_error=<code>` query values that web_auth_handle_callback
 // emits to localized text shown in the login section's red banner.
@@ -2047,7 +2072,8 @@ const LOGIN_ERROR_KEYS = {
 // True once a callback error has been surfaced. Pins the SPA on the
 // login screen so e.g. an activation persist failure (gate stays off,
 // /api/status would return 200 → dashboard) cannot bury the error.
-// Cleared by reloading the page (URL is stripped on first show).
+// Cleared by reloading the page (URL is stripped on first show) or by
+// changing to the other page.
 let stickyLoginError = false;
 
 // Display name of a locale code, from the footer's language selector.
@@ -2061,7 +2087,8 @@ function langName(code){
 let recLoading = false;
 function recStatus(r){
   if (!r || !r.available) return;
-  if (window.PBRec){ PBRec.status(r); return; }
+  // A guest gets the players only, not the switch in the settings.
+  if (window.PBRec){ if (!guest) PBRec.status(r); return; }
   if (recLoading) return;
   recLoading = true;
   const sc = document.createElement('script');
@@ -2244,6 +2271,13 @@ async function isLoginRequired(resp){
 }
 // </login-gate-lib>
 
+// POSTs an action of the start page and says so if it needs a login: the
+// session ended, or the start page is read-only without one (#890).
+async function postAction(url){
+  const r = await fetch(url, {method: 'POST'}).catch(() => null);
+  if (await isLoginRequired(r)) alert(t('login.required'));
+}
+
 // <webhook-lib>
 // The webhook field (#843): up to WEBHOOK_MAX_URLS URLs, one per line. Keep
 // in step with webhook_list_normalize() in main/webhook_list.c and
@@ -2314,21 +2348,31 @@ async function refreshAll(){
     if (await isLoginRequired(sResp)) showLoginState();
     return;
   }
-  const [s, calls, errs] = await Promise.all([
-    sResp && sResp.ok ? sResp.json().catch(() => null) : null,
-    fetchJson(callsShowAll ? 'api/calls' : 'api/calls?limit=' + CALLS_SHOWN),
-    fetchJson('api/errors'),
-  ]);
+  const s = sResp && sResp.ok ? await sResp.json().catch(() => null) : null;
   if (!s) return;
-  hideLoginState();
+  guest = !!(s.auth && s.auth.enabled && !s.auth.logged_in);
+  const [calls, errs] = await Promise.all([
+    fetchJson(callsShowAll ? 'api/calls' : 'api/calls?limit=' + CALLS_SHOWN),
+    guest ? null : fetchJson('api/errors'),
+  ]);
+  // The language is a setting; a guest cannot change it.
+  $('langSelect').style.display = guest ? 'none' : '';
   // Keeps the "is a pack still coming?" answer fresh for awaitUiPack without
   // any request of its own — this poll runs every 3 s anyway.
   noteI18nState(s.i18n);
   repairUiStrings(s);
+  // The settings need the login, also where the start page does not.
+  if (guest && app.classList.contains('page-settings')){
+    showLoginState();
+    return;
+  }
+  hideLoginState();
+  $('regionSection').style.display = '';
   resetNonce = s.reset_nonce || '';
   syncRegionSelectors(s);
-  const sipConfigured = !!(s.sip.host && s.sip.user);
-  const tokenSet      = !!s.phoneblock.token_set;
+  // A guest only gets a status once the setup is complete, without its data.
+  const sipConfigured = guest || !!(s.sip.host && s.sip.user);
+  const tokenSet      = guest || !!s.phoneblock.token_set;
   // token_ok defaults to true when the field is missing (older
   // firmware) so a stale frontend never falsely reports "rejected".
   const tokenOk       = s.phoneblock.token_ok !== false;
@@ -2408,6 +2452,23 @@ async function refreshAll(){
   if (!tokenSignin) authSec.style.display = 'none';
   if (s.factory_reset === false) resetSec.style.display = 'none';
 
+  recStatus(s.recording);
+  fillStatus(s, sipConfigured, tokenSet, tokenOk, tokenSignin);
+  fillCalls(s, calls, tokenSet);
+  // Nothing of the settings for a guest: their forms are prefilled once, and
+  // must not be with the fields the guest's status lacks (#890).
+  if (guest){
+    for (const id of DASHBOARD_SECTIONS)
+      if (!START_SECTIONS.includes(id)) $(id).style.display = 'none';
+    return;
+  }
+  fillFeatures(s, carddavSec);
+  fillSystem(s);
+  fillAdmin(s, errs, tokenSet);
+}
+
+// The settings sections from the blocklist down to the announcements.
+function fillFeatures(s, carddavSec){
   // Local blocklist-cache section: status line + wildcards toggle +
   // manual "download now" button. The task runs daily on its own; the
   // button is for fresh setups where the user does not want to wait
@@ -3059,8 +3120,10 @@ async function refreshAll(){
   // `dialog` object: the controls stay hidden there.
   renderDialog(s.dialog, (s.announcement || {}).custom,
                s.announcement || {});
-  recStatus(s.recording);
+}
 
+// The status card of the start page.
+function fillStatus(s, sipConfigured, tokenSet, tokenOk, tokenSignin){
   // SIP pill + detail
   const sipPill = $('sipPill');
   const sipCta  = $('sipCta');
@@ -3072,10 +3135,8 @@ async function refreshAll(){
   } else if (s.sip.registered){
     sipPill.textContent = t('status.sip.connected');
     sipPill.className = 'pill ok';
-    const parts = [
-      t('status.sip.since', {duration: fmtSec(s.sip.registered_for_s)}),
-      t('status.sip.at', {host: s.sip.host, user: s.sip.user}),
-    ];
+    const parts = [t('status.sip.since', {duration: fmtSec(s.sip.registered_for_s)})];
+    if (!guest) parts.push(t('status.sip.at', {host: s.sip.host, user: s.sip.user}));
     if (s.sip.internal_number){
       parts.push(t('status.sip.ext', {n: s.sip.internal_number}));
     }
@@ -3094,7 +3155,7 @@ async function refreshAll(){
     // the task retries in the background, rather than as a hard error.
     sipPill.textContent = t('status.sip.connecting');
     sipPill.className = 'pill warn';
-    const parts = [ t('status.sip.at', {host: s.sip.host, user: s.sip.user}) ];
+    const parts = guest ? [] : [ t('status.sip.at', {host: s.sip.host, user: s.sip.user}) ];
     if (s.sip.internal_number){
       parts.push(t('status.sip.ext', {n: s.sip.internal_number}));
     }
@@ -3103,8 +3164,9 @@ async function refreshAll(){
   }
   // Always offer a way into the wizard — hiding the button on the
   // "happy path" leaves the user stranded when they need to change
-  // the registrar or the admin password later.
-  sipCta.style.display = '';
+  // the registrar or the admin password later. Not to a guest: the setup
+  // needs the login (#890), as do the token buttons below.
+  sipCta.style.display = guest ? 'none' : '';
 
   // Token pill + actions
   const tokenPill  = $('tokenPill');
@@ -3133,14 +3195,14 @@ async function refreshAll(){
       m.dataset.persist = 'rejected';
     }
     tokenCta.style.display   = 'none';
-    tokenTest.style.display  = '';
+    tokenTest.style.display  = guest ? 'none' : '';
     // Under ingress "Neu anfordern" leads to the token page and its
     // code link instead of the redirect sign-in.
     if (tokenLink){
       tokenRenew.removeAttribute('data-token-link');
       tokenRenew.setAttribute('href', '#/setup/token');
     }
-    tokenRenew.style.display = (tokenSignin || tokenLink) ? '' : 'none';
+    tokenRenew.style.display = !guest && (tokenSignin || tokenLink) ? '' : 'none';
   } else {
     tokenPill.textContent = t('status.token.missing');
     tokenPill.className = 'pill bad';
@@ -3230,7 +3292,10 @@ async function refreshAll(){
   } else {
     apiErr.style.display = 'none';
   }
+}
 
+// The system section of the settings.
+function fillSystem(s){
   // Device id (#850): the stable id API clients such as Home Assistant
   // identify the device by. Both the stick and the Linux service have one,
   // so it alone makes the section visible on Linux, together with the
@@ -3390,8 +3455,10 @@ async function refreshAll(){
       : t('status.clock.pending');
     applyTz(s.time.tz || '');
   }
+}
 
-  // Calls
+// The call list of the start page.
+function fillCalls(s, calls, tokenSet){
   const tbody = $('callsBody');
   // PhoneBlock's web UI serves per-number detail pages at
   // <site>/nums/<zeroZero>. We don't link to phoneblock.net directly:
@@ -3441,7 +3508,9 @@ async function refreshAll(){
   // we display there) in a login-broker link to phoneblock.net's
   // detail page. Phone-book entries skip this step entirely so
   // private contacts never get round-tripped via phoneblock.net.
+  // Not for a guest: the link signs in to the owner's account (#890).
   const linkToNumber = (num, text) => {
+    if (guest) return text;
     const next = '/nums/' + encodeURIComponent(num);
     return '<a href="auth/login-link?next=' + encodeURIComponent(next)
          + '" target="_blank" rel="noopener">' + text + '</a>';
@@ -3521,8 +3590,10 @@ async function refreshAll(){
   //   legitimate / test: nothing to do.
   const SPAM_STATES = ['spam', 'spam_list', 'blacklist', 'name_pattern'];
   const OPEN_STATES = ['unknown', 'suspect', 'error'];
+  // Without a login, the actions can be switched off (#890).
+  const canAct = !guest || !s.auth.readonly;
   const rowActions = (c) => {
-    if (!PLAIN_NUMBER.test(c.number || '')) return {};
+    if (!canAct || !PLAIN_NUMBER.test(c.number || '')) return {};
     const spam = SPAM_STATES.includes(c.assessment);
     const open = OPEN_STATES.includes(c.assessment);
     const contact = pbAvailable && !c.display
@@ -3578,7 +3649,7 @@ async function refreshAll(){
       // gets neutral v-UNKNOWN, and spam/blacklist share red.
       const verdictCls = verdictClass(c.assessment);
       // The recording's controls (#663, rec.js) beside the time.
-      return '<tr><td>' + esc(callWhen(c)) + (window.PBRec ? PBRec.cell(c) : '') + '</td>'
+      return '<tr><td>' + esc(callWhen(c)) + (window.PBRec ? PBRec.cell(c, canAct) : '') + '</td>'
         + '<td>' + numCol + '</td>'
         + '<td>' + nameCol + (act.contact ? pbAddButton(c.number) : '') + '</td>'
         + '<td class="v-' + esc(verdictCls) + '">' + esc(verdictLabel(c))
@@ -3599,16 +3670,20 @@ async function refreshAll(){
     };
   }
   const callsClearBtn = $('callsClear');
-  callsClearBtn.style.display = hasCalls ? '' : 'none';
+  callsClearBtn.style.display = hasCalls && canAct ? '' : 'none';
   if (!callsClearBtn.onclick){
     callsClearBtn.onclick = async () => {
       callsClearBtn.disabled = true;
-      try { await fetch('api/calls/clear', { method: 'POST' }); }
-      catch (_){ /* next poll will reflect whatever state we end up in */ }
+      await postAction('api/calls/clear');
       await refreshAll();
       callsClearBtn.disabled = false;
     };
   }
+}
+
+// The remaining settings sections: calls, thresholds, log, board, access
+// protection, reset, firmware, mail.
+function fillAdmin(s, errs, tokenSet){
   const callsLogKnown = $('callsLogKnown');
   // s.calls.log_known is the persisted device flag; default true so
   // bestand-dongles keep their current "list everything" behaviour.
@@ -3961,19 +4036,25 @@ async function refreshAll(){
     }
   }
 
-  // Access protection ("Login mit PhoneBlock"). Counter buttons:
-  //   - off + token set      → "Enable" button visible
-  //   - off + token missing  → "needs token" hint, no buttons
-  //   - on  + logged in      → state line + Logout + Disable
-  //   - on  + not logged in  → cannot happen here; refreshAll would
-  //     have caught the 401 from /api/status and switched to the
-  //     in-page login state before reaching this branch
+  // Access protection ("Login mit PhoneBlock"), three levels (#890):
+  //   - off + token set      → level selection; any other level signs in first
+  //   - off + token missing  → "needs token" hint, no selection
+  //   - on  + logged in      → state line, level selection, Logout
+  //   - on  + not logged in  → cannot happen here: refreshAll has shown the
+  //     login, or only the start page
   const auth = s.auth || { enabled: false, logged_in: false };
   const authState     = $('authState');
   const authHint      = $('authActivateHint');
-  const authEnableBtn = $('authEnable');
   const authLogoutBtn = $('authLogout');
-  const authDisableBtn= $('authDisable');
+  const authLevel     = $('authLevel');
+  const authReadonly  = $('authReadonly');
+  const level = !auth.enabled ? 'off' : auth.level === 'settings' ? 'settings' : 'all';
+  // Not while the user is choosing.
+  if (document.activeElement !== authLevel && !authLevel.disabled) authLevel.value = level;
+  authLevel.dataset.current = level;
+  if (!authReadonly.disabled) authReadonly.checked = !!auth.readonly;
+  $('authLevelRow').style.display = auth.enabled || tokenSet ? '' : 'none';
+  $('authReadonlyRow').style.display = level === 'settings' ? '' : 'none';
   if (auth.enabled){
     // auth.user is pinned at the first successful SSO round-trip
     // (config_auth_user) and should always be set while auth.enabled
@@ -3986,31 +4067,49 @@ async function refreshAll(){
         : t('status.auth.enabled');
     authState.style.color = 'var(--ok)';
     authHint.style.display = 'none';
-    authEnableBtn.style.display = 'none';
     authLogoutBtn.style.display = '';
-    authDisableBtn.style.display = '';
   } else if (tokenSet){
     authState.textContent = t('status.auth.disabled');
     authState.style.color = '';
     authHint.style.display = '';
-    authEnableBtn.style.display = '';
     authLogoutBtn.style.display = 'none';
-    authDisableBtn.style.display = 'none';
   } else {
     authState.textContent = t('status.auth.no_token');
     authState.style.color = 'var(--warn)';
     authHint.style.display = 'none';
-    authEnableBtn.style.display = 'none';
     authLogoutBtn.style.display = 'none';
-    authDisableBtn.style.display = 'none';
   }
-  if (!authEnableBtn.onclick){
-    // Real navigation: the dongle 302s to phoneblock.net, login,
-    // 302 back to /auth/callback, which sets the cookie and persists
-    // auth_enabled=1 only on success. No JS-side state to manage.
-    authEnableBtn.onclick = () => {
-      noteReturn();
-      window.location.href = 'auth/start?activate=1';
+  if (!authLevel.onchange){
+    // Runs `save` (true = stored); a refusal is shown and undone.
+    const store = async (el, save, undo) => {
+      el.disabled = true;
+      const ok = await save().catch(() => false);
+      el.disabled = false;
+      if (!ok){
+        undo();
+        alert(t('status.dialog.failed'));
+      }
+      refreshAll();
+    };
+    authLevel.onchange = () => {
+      const want = authLevel.value, before = authLevel.dataset.current;
+      if (before === 'off'){
+        // Real navigation: the dongle 302s to phoneblock.net, login,
+        // 302 back to /auth/callback, which sets the cookie and stores the
+        // protection with its level only on success. No JS-side state.
+        noteReturn();
+        window.location.href = 'auth/start?activate=1&level=' + want;
+        return;
+      }
+      store(authLevel, () => want === 'off'
+          ? fetch('auth/disable', {method: 'POST'}).then(r => r.ok)
+          : postConfig({auth_level: want, auth_readonly: '0'}),
+        () => { authLevel.value = before; });
+    };
+    authReadonly.onchange = () => {
+      const want = authReadonly.checked;
+      store(authReadonly, () => postConfig({auth_readonly: want ? '1' : '0'}),
+        () => { authReadonly.checked = !want; });
     };
   }
   if (!authLogoutBtn.onclick){
@@ -4019,19 +4118,11 @@ async function refreshAll(){
       try {
         // Server's logout 302s back to /; fetch follows it but stops
         // once we read .ok — we navigate explicitly below to land
-        // back on the SPA, which then renders the in-page login state.
+        // back on the SPA, which then renders the in-page login state
+        // or, with the level "Settings only", the open start page.
         await fetch('auth/logout', { method: 'POST', redirect: 'manual' });
       } catch (_){ /* navigate anyway */ }
       window.location.href = './';
-    };
-  }
-  if (!authDisableBtn.onclick){
-    authDisableBtn.onclick = async () => {
-      authDisableBtn.disabled = true;
-      try { await fetch('auth/disable', { method: 'POST' }); }
-      catch (_){ /* next poll will reconcile */ }
-      authDisableBtn.disabled = false;
-      refreshAll();
     };
   }
 

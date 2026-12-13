@@ -69,18 +69,20 @@ Konsequenzen tragen. Details und Bedrohungsmodell:
 - **Mit aktivierter Authentifizierung** („Login mit PhoneBlock", an das
   eigene PhoneBlock-Konto gebunden) verlangt jede Anfrage ein gültiges
   Session-Cookie; erst dann wird auch entfernter Zugriff überhaupt
-  beantwortet.
+  beantwortet. Mit der Schutzstufe „Nur Einstellungen" ist die Startseite
+  (Status und Anrufliste) für Clients im Heimnetz davon ausgenommen.
 - „Lokal" bezieht sich auf die unmittelbare TCP-Gegenstelle.
   `X-Forwarded-For`/`Forwarded` werden **nur** ausgewertet, wenn die
   Gegenstelle selbst lokal ist (der vertrauenswürdige Reverse-Proxy) — von
   einer entfernten Gegenstelle werden sie ignoriert und können daher nicht
   gefälscht werden.
 - Wer trotz der Warnung einen Reverse-Proxy vor einen Dongle **mit
-  deaktivierter** Authentifizierung setzt, muss die echte Client-Adresse in
+  deaktivierter** Authentifizierung oder mit der Schutzstufe **„Nur
+  Einstellungen"** setzt, muss die echte Client-Adresse in
   `X-Forwarded-For`/`Forwarded` weiterreichen — sonst sind entfernte
   Clients nicht von einem direkten lokalen Client zu unterscheiden und
   werden bedient. Sinnvoller ist ohnehin: erst die Authentifizierung
-  aktivieren.
+  für „Alles" aktivieren.
 
 ## Bauen
 

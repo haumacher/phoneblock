@@ -36,6 +36,8 @@ static char s_login_nonce[SESSION_ID_HEX + 1];
 // True while /auth/start was invoked with `activate=1` — the
 // callback will then persist auth_enabled=1 if verification succeeds.
 static bool s_login_activates;
+// The level an activation stores (`level=settings` → "Settings only").
+static bool s_login_settings_only;
 // True while /auth/start was invoked with `remember=1` — the
 // callback will then mint a persistent cookie (with Max-Age) and
 // pin its value in NVS so it survives reboots. Only one browser at
@@ -153,6 +155,18 @@ bool web_auth_is_logged_in(web_http_request_t *req)
     return web_auth_session_valid(req);
 }
 
+bool web_auth_is_guest(web_http_request_t *req)
+{
+    return config_auth_enabled() && !web_auth_session_valid(req);
+}
+
+void web_auth_send_login_required(web_http_request_t *req)
+{
+    web_http_set_status(req, "401 Unauthorized");
+    web_http_set_type(req, "application/json");
+    web_http_send_text(req, "{\"ok\":false,\"reason\":\"login_required\"}");
+}
+
 // A refused client from the internet means the router forwards a port to
 // the dongle (or a proxy exposes it). Reported as ERROR, so it reaches the
 // diagnostics upload, but at most once a day: scanners knock all the time.
@@ -214,9 +228,7 @@ bool web_auth_required(web_http_request_t *req, bool is_api)
     if (web_auth_session_valid(req)) return true;
 
     if (is_api) {
-        web_http_set_status(req, "401 Unauthorized");
-        web_http_set_type(req, "application/json");
-        web_http_send_text(req, "{\"ok\":false,\"reason\":\"login_required\"}");
+        web_auth_send_login_required(req);
     } else {
         // Send the user back to the SPA; index.html itself decides
         // whether to render the dashboard or the in-page login state
@@ -226,6 +238,16 @@ bool web_auth_required(web_http_request_t *req, bool is_api)
         web_http_send(req, NULL, 0);
     }
     return false;
+}
+
+bool web_auth_start_page(web_http_request_t *req, bool action)
+{
+    if (config_auth_settings_only()
+            && !(action && config_auth_start_readonly())
+            && web_client_locality(req) == NETLOC_CLIENT_LOCAL) {
+        return true;
+    }
+    return web_auth_required(req, true);
 }
 
 bool web_public_allowed(web_http_request_t *req, bool is_api)
@@ -282,12 +304,17 @@ web_http_error_t web_auth_handle_start(web_http_request_t *req)
     // nonce is stored alongside so we can match it on the callback.
     char query[128];
     bool activate = false;
+    bool settings_only = false;
     bool remember = false;
     if (web_http_get_query_string(req, query, sizeof(query)) == WEB_HTTP_OK) {
-        char val[8];
+        char val[sizeof(CONFIG_AUTH_LEVEL_SETTINGS)];
         if (web_http_query_value(query, "activate", val, sizeof(val)) == WEB_HTTP_OK
             && strcmp(val, "1") == 0) {
             activate = true;
+        }
+        if (web_http_query_value(query, "level", val, sizeof(val)) == WEB_HTTP_OK
+            && strcmp(val, CONFIG_AUTH_LEVEL_SETTINGS) == 0) {
+            settings_only = true;
         }
         if (web_http_query_value(query, "remember", val, sizeof(val)) == WEB_HTTP_OK
             && strcmp(val, "1") == 0) {
@@ -298,6 +325,7 @@ web_http_error_t web_auth_handle_start(web_http_request_t *req)
     lock();
     random_hex(s_login_nonce, SESSION_ID_HEX);
     s_login_activates = activate;
+    s_login_settings_only = settings_only;
     s_login_remember  = remember;
     char nonce_copy[SESSION_ID_HEX + 1];
     memcpy(nonce_copy, s_login_nonce, sizeof(nonce_copy));
@@ -387,7 +415,11 @@ web_http_error_t web_auth_handle_callback(web_http_request_t *req)
     lock();
     bool nonce_ok = s_login_nonce[0] && strlen(state) == SESSION_ID_HEX
                     && hex_eq(s_login_nonce, state, SESSION_ID_HEX);
-    bool was_activate = s_login_activates;
+    // Only while protection is off. Once it is on, an activation would let
+    // any PhoneBlock account replace the pinned owner and the level without
+    // a session; the round-trip is then a normal login (#890).
+    bool was_activate = s_login_activates && !config_auth_enabled();
+    bool was_settings_only = s_login_settings_only;
     bool was_remember = s_login_remember;
     s_login_nonce[0] = '\0';     // single-use
     s_login_activates = false;
@@ -420,6 +452,8 @@ web_http_error_t web_auth_handle_callback(web_http_request_t *req)
         config_update_t u = {
             .auth_enabled = "1",
             .auth_user    = verified_user,
+            .auth_level   = was_settings_only ? CONFIG_AUTH_LEVEL_SETTINGS : "",
+            .auth_readonly = "0",
         };
         if (config_update(&u) != PB_KV_OK) {
             pb_log_err(TAG, "auth/callback: failed to persist activation");
@@ -567,13 +601,15 @@ web_http_error_t web_auth_handle_disable(web_http_request_t *req)
 {
     if (!web_auth_required(req, true)) return WEB_HTTP_OK;
 
-    // Clear both flag and pinned user — re-enabling later goes
+    // Clear the flag, the level and the pinned user — re-enabling later goes
     // through trust-on-first-use again, allowing the (potentially
     // changed) PhoneBlock account name to take over cleanly.
     config_update_t u = {
         .auth_enabled = "0",
         .auth_user    = "",
         .auth_persist = "",
+        .auth_level   = "",
+        .auth_readonly = "",
     };
     if (config_update(&u) != PB_KV_OK) {
         web_http_set_status(req, "500 Internal Server Error");

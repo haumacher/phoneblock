@@ -756,10 +756,10 @@
     "description": "Dongle web UI: status.auth.title",
     "x-translated": "50821793"
   },
-  "status.auth.intro": "Schützt die Konfigurationsoberfläche im laufenden Betrieb. Aktivierst Du den Schutz, fragt diese Seite ab dann nach einer Anmeldung über Deinen PhoneBlock-Account, bevor sie Anrufdaten zeigt oder Einstellungen entgegennimmt.",
+  "status.auth.intro": "Schützt diese Weboberfläche mit einer Anmeldung über Deinen PhoneBlock-Account – wahlweise nur die Einstellungen oder auch die Startseite mit den Anrufdaten.",
   "@status.auth.intro": {
     "description": "Dongle web UI: status.auth.intro",
-    "x-translated": "805a88c4"
+    "x-translated": "cd56dec2"
   },
   "status.auth.disabled": "Zugangsschutz aus — jeder im LAN erreicht das Dashboard ohne Anmeldung.",
   "@status.auth.disabled": {
@@ -781,15 +781,35 @@
     "description": "Dongle web UI: status.auth.no_token",
     "x-translated": "ed01e471"
   },
-  "status.auth.enable": "Zugangsschutz einschalten",
-  "@status.auth.enable": {
-    "description": "Dongle web UI: status.auth.enable",
-    "x-translated": "bfe603c4"
+  "status.auth.level": "Schutzstufe",
+  "@status.auth.level": {
+    "description": "Dongle web UI: Label of the selection of the access protection level (off, settings only, everything).",
+    "x-translated": "7f48df4"
   },
-  "status.auth.disable": "Zugangsschutz ausschalten",
-  "@status.auth.disable": {
-    "description": "Dongle web UI: status.auth.disable",
-    "x-translated": "6f22b406"
+  "status.auth.level.off": "Aus – keine Anmeldung, nur aus dem Heimnetz erreichbar",
+  "@status.auth.level.off": {
+    "description": "Dongle web UI: Access protection level: no login at all.",
+    "x-translated": "a46bb42"
+  },
+  "status.auth.level.settings": "Nur Einstellungen – Startseite im Heimnetz ohne Anmeldung",
+  "@status.auth.level.settings": {
+    "description": "Dongle web UI: Access protection level: the settings need the login, the start page is open on the home network.",
+    "x-translated": "8dc5b18c"
+  },
+  "status.auth.level.all": "Alles – Anmeldung für die ganze Weboberfläche",
+  "@status.auth.level.all": {
+    "description": "Dongle web UI: Access protection level: the whole web UI needs the login.",
+    "x-translated": "3c2f9a9b"
+  },
+  "status.auth.readonly": "Startseite ohne Anmeldung schreibgeschützt",
+  "@status.auth.readonly": {
+    "description": "Dongle web UI: Checkbox: visitors without login can only look at the start page, not use its actions.",
+    "x-translated": "29ce837c"
+  },
+  "status.auth.readonly.help": "Ohne Anmeldung lassen sich Anrufe dann nur ansehen. Als Spam melden, auf die Whitelist setzen, Kontakte anlegen und Anrufe löschen geht nur nach der Anmeldung.",
+  "@status.auth.readonly.help": {
+    "description": "Dongle web UI: Explains the checkbox that makes the start page read-only without login.",
+    "x-translated": "a648344e"
   },
   "status.auth.logout": "Abmelden",
   "@status.auth.logout": {
@@ -805,6 +825,11 @@
   "@login.title": {
     "description": "Dongle web UI: login.title",
     "x-translated": "9a4d9f79"
+  },
+  "login.required": "Dafür ist eine Anmeldung nötig.",
+  "@login.required": {
+    "description": "Dongle web UI: Shown when an action on the start page is refused because the visitor is not signed in.",
+    "x-translated": "460e0049"
   },
   "login.intro": "Der Zugangsschutz für diesen Dongle ist aktiv. Klicke unten, um Dich über Deinen PhoneBlock-Account anzumelden — Du wirst kurz zu phoneblock.net umgeleitet und automatisch zurückgeschickt.",
   "@login.intro": {
@@ -2890,6 +2915,11 @@
   "@pb.dialog.error.moved": {
     "description": "Fehlermeldung, wenn das gespeicherte Ziel-Telefonbuch in der Fritz!Box nicht mehr existiert.",
     "x-translated": "ca3645b9"
+  },
+  "pb.dialog.error.login": "Es ist kein beschreibbares Telefonbuch ausgewählt. Auswählen kannst Du es nach der Anmeldung in den Einstellungen.",
+  "@pb.dialog.error.login": {
+    "description": "Dongle web UI: Shown in the \"add to phone book\" dialog to a visitor without login, who cannot choose a phone book there.",
+    "x-translated": "7071c2f0"
   },
   "spam.dialog.comment": "Grund",
   "@spam.dialog.comment": {

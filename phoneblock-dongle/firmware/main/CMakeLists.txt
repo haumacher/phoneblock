@@ -65,14 +65,17 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=mbedtls_ssl_setup")
 # fallback (most widely understood), stripped (drop the ARB @key metadata, keep
 # @@locale) from i18n/l10n/ui/ui_en.arb. web.c serves this at /api/i18n/ui when
 # no downloaded pack for the active locale is present; the browser reads it
-# same-origin. German is NOT embedded — it is a normal downloaded locale like
-# any other (its source ui_de.arb is the translation source).
+# same-origin. Embedded gzipped like the SPA below (45 KB -> 14 KB), with the
+# same "Content-Encoding: gzip". German is NOT embedded — it is a normal
+# downloaded locale like any other (its source ui_de.arb is the translation
+# source).
 # The strings of the call recordings (status.rec.*, #663) only where they
 # exist: the 4 MB boards drop them. Those without a display (the C3) also drop
 # the display's (status.system.display.*, #773). _ui_drop is a '|'-separated
 # list of key prefixes.
 set(_ui_en_arb  "${CMAKE_CURRENT_SOURCE_DIR}/../i18n/l10n/ui/ui_en.arb")
 set(_ui_en_json "${CMAKE_CURRENT_BINARY_DIR}/ui_en.json")
+set(_ui_en_gz   "${CMAKE_CURRENT_BINARY_DIR}/ui_en.json.gz")
 if(_target STREQUAL "esp32s3")
     set(_ui_drop "-")
 elseif(_target STREQUAL "esp32")
@@ -81,12 +84,13 @@ else()
     set(_ui_drop "status.rec.|status.system.display.")
 endif()
 add_custom_command(
-    OUTPUT  "${_ui_en_json}"
+    OUTPUT  "${_ui_en_gz}"
     COMMAND python3 -c "import json,sys;d=json.load(open(sys.argv[1],encoding='utf-8'));p=sys.argv[3];json.dump({k:v for k,v in d.items() if (k=='@@locale' or not k.startswith('@')) and not k.startswith(tuple(p.split('|')))},open(sys.argv[2],'w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))" "${_ui_en_arb}" "${_ui_en_json}" "${_ui_drop}"
+    COMMAND gzip -9 -n -c "${_ui_en_json}" > "${_ui_en_gz}"
     DEPENDS "${_ui_en_arb}"
-    COMMENT "Stripping ui_en.arb -> ui_en.json (embedded English UI fallback)"
+    COMMENT "Stripping and gzipping ui_en.arb -> ui_en.json.gz (embedded English UI fallback)"
     VERBATIM)
-target_add_binary_data(${COMPONENT_LIB} "${_ui_en_json}" TEXT DEPENDS "${_ui_en_json}")
+target_add_binary_data(${COMPONENT_LIB} "${_ui_en_gz}" BINARY DEPENDS "${_ui_en_gz}")
 
 # Same for the status-mail strings: bake the ENGLISH mail pack into the image as
 # the universal offline fallback, stripped from i18n/l10n/mail/mail_en.arb.
