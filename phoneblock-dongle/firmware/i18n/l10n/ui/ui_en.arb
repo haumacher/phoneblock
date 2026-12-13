@@ -152,7 +152,7 @@
   "status.auth.enabled.user": "Access protection on — signed in as {user}.",
   "status.auth.no_token": "Access protection requires a configured PhoneBlock token (see Step 2 above). Only then can the dongle verify your identity with the server.",
   "status.auth.level": "Protection Level",
-  "status.auth.level.off": "Off – no login required, accessible only from the home network",
+  "status.auth.level.off": "Off – no login",
   "status.auth.level.settings": "Settings Only – Home page on the home network without login",
   "status.auth.level.all": "Everything – Login required for the entire web interface",
   "status.auth.readonly": "Homepage is read-only without logging in",

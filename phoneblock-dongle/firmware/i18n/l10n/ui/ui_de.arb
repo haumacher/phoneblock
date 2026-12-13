@@ -786,10 +786,10 @@
     "description": "Dongle web UI: Label of the selection of the access protection level (off, settings only, everything).",
     "x-translated": "7f48df4"
   },
-  "status.auth.level.off": "Aus – keine Anmeldung, nur aus dem Heimnetz erreichbar",
+  "status.auth.level.off": "Aus – keine Anmeldung",
   "@status.auth.level.off": {
     "description": "Dongle web UI: Access protection level: no login at all.",
-    "x-translated": "a46bb42"
+    "x-translated": "5908035b"
   },
   "status.auth.level.settings": "Nur Einstellungen – Startseite im Heimnetz ohne Anmeldung",
   "@status.auth.level.settings": {

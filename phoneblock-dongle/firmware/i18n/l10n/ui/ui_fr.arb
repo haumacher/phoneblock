@@ -152,7 +152,7 @@
   "status.auth.enabled.user": "Protection d’accès active — connecté en tant que {user}.",
   "status.auth.no_token": "La protection d'accès nécessite un jeton PhoneBlock configuré (voir l'étape 2 ci-dessus). Ce n'est qu'alors que le dongle pourra vérifier ton identité auprès du serveur.",
   "status.auth.level": "Niveau de protection",
-  "status.auth.level.off": "Désactivé – aucune connexion requise, accessible uniquement depuis le réseau domestique",
+  "status.auth.level.off": "Désactivé – aucune connexion",
   "status.auth.level.settings": "Paramètres uniquement – Page d'accueil sur le réseau domestique sans connexion",
   "status.auth.level.all": "Tout – Connexion requise pour l'ensemble de l'interface utilisateur Web",
   "status.auth.readonly": "Page d'accueil en lecture seule sans connexion",

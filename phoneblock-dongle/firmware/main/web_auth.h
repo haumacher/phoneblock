@@ -30,8 +30,9 @@ void web_auth_setup(void);
 bool web_auth_session_valid(web_http_request_t *req);
 
 // Gating helper: returns true if the request should be allowed to
-// proceed. Returns false after sending a 302 (HTML routes) or 401
-// (API routes) itself; the caller should `return ESP_OK` then.
+// proceed. Returns false after sending the answer itself; the caller should
+// `return ESP_OK` then. A client from outside the home network always gets a
+// 403 (see web_public_allowed()).
 //
 // `is_api`:
 //   - true  → unauthenticated requests get a 401 + JSON body
@@ -41,7 +42,7 @@ bool web_auth_required(web_http_request_t *req, bool is_api);
 
 // Gating helper for the API routes behind the start page (#890). Like
 // web_auth_required(req, true), but with the level "Settings only" a client
-// on the home network (web_client_locality()) also passes without a session
+// on the home network also passes without a session
 // — `action` routes, which change something, only while the start page is
 // not set to read-only.
 bool web_auth_start_page(web_http_request_t *req, bool action);
@@ -58,9 +59,9 @@ void web_auth_send_login_required(web_http_request_t *req);
 
 // Gating helper for the intentionally-public routes (SPA shell,
 // favicon, the /auth login handshake, the OPTIONS PNA preflight).
-// Fully public when the gate is on (so the login flow is reachable
-// from anywhere); LAN-only when the gate is off. Returns false after
-// sending a 403 itself; the caller should `return ESP_OK` then.
+// Passes every client on the home network and refuses all others, whether
+// protection is on or off and also with a valid session (#896). Returns
+// false after sending a 403 itself; the caller should `return ESP_OK` then.
 // See docs/network-access-control.md.
 bool web_public_allowed(web_http_request_t *req, bool is_api);
 

@@ -55,34 +55,29 @@ Dev-relevante Kconfig-Optionen (in `sdkconfig.defaults.local` oder
 > eine Einladung.
 
 Damit ein **versehentliches** Offenlegen (falsch gesetztes Port-Forwarding,
-DMZ-Host) nicht sofort zur Übernahme führt, gilt eine defensive Grundregel:
+DMZ-Host) nicht zur Übernahme führt, gilt eine feste Grundregel:
 
-- **Ohne aktivierte Authentifizierung (Standard) antwortet der Dongle nur
-  Clients aus dem lokalen Netz.** Entfernte Anfragen erhalten `403`. Das
-  ist ein Sicherheitsnetz für den Fehlerfall — **keine** Einladung, das
-  Gerät bewusst zu exponieren.
-
-Alles Weitere richtet sich an alle, die genau wissen, was sie tun und die
-Konsequenzen tragen. Details und Bedrohungsmodell:
-[docs/network-access-control.md](docs/network-access-control.md).
-
-- **Mit aktivierter Authentifizierung** („Login mit PhoneBlock", an das
-  eigene PhoneBlock-Konto gebunden) verlangt jede Anfrage ein gültiges
-  Session-Cookie; erst dann wird auch entfernter Zugriff überhaupt
-  beantwortet. Mit der Schutzstufe „Nur Einstellungen" ist die Startseite
-  (Status und Anrufliste) für Clients im Heimnetz davon ausgenommen.
+- **Der Dongle antwortet nur Clients aus dem lokalen Netz.** Alle anderen
+  erhalten auf jede Anfrage `403` – unabhängig vom Zugangsschutz und auch mit
+  gültiger Anmeldung. Eine Einstellung dagegen gibt es nicht. Ein VPN ins
+  Heimnetz funktioniert, wenn seine Clients dort eine Adresse bekommen.
+- **Der Zugangsschutz** („Login mit PhoneBlock", an das eigene
+  PhoneBlock-Konto gebunden) schützt zusätzlich vor anderen im Heimnetz: Jede
+  Anfrage verlangt dann ein gültiges Session-Cookie. Mit der Schutzstufe „Nur
+  Einstellungen" ist die Startseite (Status und Anrufliste) davon
+  ausgenommen.
 - „Lokal" bezieht sich auf die unmittelbare TCP-Gegenstelle.
   `X-Forwarded-For`/`Forwarded` werden **nur** ausgewertet, wenn die
-  Gegenstelle selbst lokal ist (der vertrauenswürdige Reverse-Proxy) — von
+  Gegenstelle selbst lokal ist (ein Reverse-Proxy im Heimnetz) — von
   einer entfernten Gegenstelle werden sie ignoriert und können daher nicht
   gefälscht werden.
-- Wer trotz der Warnung einen Reverse-Proxy vor einen Dongle **mit
-  deaktivierter** Authentifizierung oder mit der Schutzstufe **„Nur
-  Einstellungen"** setzt, muss die echte Client-Adresse in
-  `X-Forwarded-For`/`Forwarded` weiterreichen — sonst sind entfernte
-  Clients nicht von einem direkten lokalen Client zu unterscheiden und
-  werden bedient. Sinnvoller ist ohnehin: erst die Authentifizierung
-  für „Alles" aktivieren.
+- Grenze: Reicht ein Reverse-Proxy die echte Client-Adresse **nicht** in
+  `X-Forwarded-For`/`Forwarded` weiter, kann der Dongle entfernte Clients
+  nicht von lokalen unterscheiden und bedient sie. Dann schützt nur noch die
+  Stufe „Alles".
+
+Details und Bedrohungsmodell:
+[docs/network-access-control.md](docs/network-access-control.md).
 
 ## Bauen
 

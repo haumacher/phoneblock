@@ -96,9 +96,10 @@ static uint16_t s_web_port = 8080;
 #endif
 static char s_web_bind_address[64];
 
-// Gate handlers behind the SSO session cookie. With the gate
-// disabled (config_auth_enabled() == false) these are no-ops; once
-// activated they bounce unauthenticated callers either to "/" (HTML
+// Gate handlers behind the home network check and the SSO session cookie.
+// A client from outside always gets a 403 (#896). With the gate disabled
+// (config_auth_enabled() == false) every other one passes; once activated
+// they bounce unauthenticated callers either to "/" (HTML
 // — index.html itself renders the in-page login state) or to a 401
 // (API). The do/while wrapper keeps the macro safe inside an
 // if/else without braces.
@@ -126,11 +127,13 @@ static char s_web_bind_address[64];
     heap_guard_note("http:api"); \
     if (!web_auth_start_page((req), true)) return WEB_HTTP_OK; \
 } while (0)
-// For the intentionally-public routes: LAN-only when the gate is off,
-// fully public when it is on (so remote login works). See
-// docs/network-access-control.md.
+// For the routes that need no login: they still answer the home network
+// only. See docs/network-access-control.md.
 #define REQUIRE_LOCAL_HTML(req) do { \
     if (!web_public_allowed((req), false)) return WEB_HTTP_OK; \
+} while (0)
+#define REQUIRE_LOCAL_API(req) do { \
+    if (!web_public_allowed((req), true)) return WEB_HTTP_OK; \
 } while (0)
 
 // In-flight OAuth provisioning state: a random nonce set by
@@ -380,6 +383,7 @@ static web_http_error_t handle_pna_preflight(web_http_request_t *req)
 
 static web_http_error_t handle_health(web_http_request_t *req)
 {
+    REQUIRE_LOCAL_HTML(req);
     web_http_set_type(req, "text/plain; charset=utf-8");
     return web_http_send_text(req, "ok\n");
 }
@@ -405,9 +409,7 @@ static web_http_error_t handle_root(web_http_request_t *req)
     // it chooses between them at runtime based on a 200/401 from the gated
     // /api/status. Auth-gating "/" would break the in-page login bounce
     // (web_auth_required redirects HTML routes to "/"). REQUIRE_LOCAL_HTML
-    // still keeps a gate-off dongle from serving the shell to a remote
-    // scanner, while staying fully public once the gate is on so remote
-    // login works.
+    // still keeps it from a remote scanner.
     REQUIRE_LOCAL_HTML(req);
     set_pna_response_headers(req);
     web_http_set_type(req, "text/html; charset=utf-8");
@@ -2741,13 +2743,14 @@ extern const char ui_en_json_gz_end[]   asm("_binary_ui_en_json_gz_end");
 // If i18n_sync has downloaded one to the storage partition, serve that (same-origin, so a
 // configured dongle needs no CDN at runtime); otherwise serve the baked-in
 // English fallback. Never 404s — the browser always gets a usable dict. No
-// auth: the page needs this to render, possibly before login.
+// login: the page needs this to render, possibly before login.
 //
 // ?fallback=1 always serves the baked-in English pack: the page keeps it as
 // the last fallback for keys a downloaded pack lacks, e.g. the previous
 // version's pack served right after an update (#721).
 static web_http_error_t handle_i18n_ui(web_http_request_t *req)
 {
+    REQUIRE_LOCAL_API(req);
     web_http_set_type(req, "application/json");
     web_http_set_header(req, "Cache-Control", "no-store");
 

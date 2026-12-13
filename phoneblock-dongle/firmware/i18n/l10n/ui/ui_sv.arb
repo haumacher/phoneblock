@@ -152,7 +152,7 @@
   "status.auth.enabled.user": "Åtkomstskyddet är aktiverat — inloggad som {user}.",
   "status.auth.no_token": "Åtkomstskyddet kräver en konfigurerad PhoneBlock-token (se steg 2 ovan). Först då kan dongeln verifiera din identitet mot servern.",
   "status.auth.level": "Skyddsnivå",
-  "status.auth.level.off": "Av – ingen inloggning, endast tillgänglig från hemnätverket",
+  "status.auth.level.off": "Av – ingen inloggning",
   "status.auth.level.settings": "Endast inställningar – startsidan i hemnätverket utan inloggning",
   "status.auth.level.all": "Allt – Inloggning för hela webbgränssnittet",
   "status.auth.readonly": "Startsidan är skrivskyddad för användare utan inloggning",

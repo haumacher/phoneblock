@@ -8,9 +8,10 @@
 //
 // And the levels of the access protection (#890): which route answers whom at
 // "Off", "Settings only" (also read-only) and "Everything", with and without a
-// session, from the home network and from outside; the fields of the reduced
-// /api/status; the stored level after an update, a downgrade and with a broken
-// entry; and the activation, against a fake phoneblock.net.
+// session, from the home network and from outside (always refused, #896); the
+// fields of the reduced /api/status; the stored level after an update, a
+// downgrade and with a broken entry; and the activation, against a fake
+// phoneblock.net.
 
 #include <arpa/inet.h>
 #include <pthread.h>
@@ -95,7 +96,7 @@ enum { VIEW, ACTION, SETTING, HTML, PUBLIC, STICK };
 
 // Every route of web.c's table (checked against the source below). SETTING
 // and HTML need the session; HTML routes redirect instead of a 401. STICK:
-// like SETTING, but not in the Linux build, so only listed.
+// not in the Linux build, so only listed.
 static const struct { const char *method, *uri; int kind; const char *body; } k_routes[] = {
     { "GET",  "/api/status",               VIEW,    NULL },
     { "GET",  "/api/calls",                VIEW,    NULL },
@@ -147,7 +148,7 @@ static const struct { const char *method, *uri; int kind; const char *body; } k_
     { "GET",  "/",                         PUBLIC,  NULL },
     { "GET",  "/favicon.ico",              PUBLIC,  NULL },
     { "GET",  "/ab-logo-bot.svg",          PUBLIC,  NULL },
-    { "GET",  "/display.js",               PUBLIC,  NULL },
+    { "GET",  "/display.js",               STICK,   NULL },
     { "GET",  "/rec.js",                   PUBLIC,  NULL },
     { "GET",  "/api/i18n/ui",              PUBLIC,  NULL },
     { "GET",  "/auth/start",               PUBLIC,  NULL },
@@ -260,6 +261,8 @@ static void set_level(const char *enabled, const char *level, const char *readon
     REQUIRE(config_update(&u) == PB_KV_OK);
 }
 
+#define PAD "192.168.1.5, 192.168.1.5, 192.168.1.5, 192.168.1.5"
+
 // Clients. Loopback stands in for the home network; the others come through a
 // local reverse proxy, which tells the real client.
 static const char *const k_local[] = {
@@ -270,6 +273,9 @@ static const char *const k_remote[] = {
     "X-Forwarded-For: 203.0.113.7\r\n", "Forwarded: for=203.0.113.7\r\n",
     "X-Forwarded-For: 192.168.1.5, 203.0.113.7\r\n",   // spoofed first entry
     "X-Forwarded-For: garbage\r\n", "X-Forwarded-For: 100.64.0.1\r\n",
+    // Padded by the client beyond what the dongle reads.
+    "X-Forwarded-For: " PAD PAD PAD PAD PAD PAD ", 203.0.113.7\r\n",
+    "Forwarded: for=" PAD PAD PAD PAD PAD PAD ", for=203.0.113.7\r\n",
 };
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
@@ -280,7 +286,23 @@ static void check_level(uint16_t port, const char *what, bool protected,
 {
     for (int i = 0; i < N_ROUTES; i++) {
         int kind = k_routes[i].kind;
-        if (kind == PUBLIC || kind == STICK) continue;
+        if (kind == STICK) continue;
+        // From outside: refused on every route, also with the session.
+        for (int c = 0; c < COUNT(k_remote); c++) {
+            expect(port, i, k_remote[c], LOCAL_ONLY, what);
+            char with_session[512];
+            snprintf(with_session, sizeof(with_session), "%s" COOKIE, k_remote[c]);
+            expect(port, i, with_session, LOCAL_ONLY, what);
+        }
+        if (kind == PUBLIC) {
+            // No login needed; signing out would end the session.
+            if (strcmp(k_routes[i].uri, "/auth/logout") == 0) continue;
+            for (int c = 0; c < COUNT(k_local); c++) {
+                verdict got = ask(port, i, k_local[c]);
+                REQUIRE(got != LOCAL_ONLY && got != LOGIN);
+            }
+            continue;
+        }
         verdict refused = kind == HTML ? TO_START : LOGIN;
         // Served setting routes would act (reset, disable, OTA): two harmless
         // ones stand for them.
@@ -297,17 +319,10 @@ static void check_level(uint16_t port, const char *what, bool protected,
             snprintf(with_session, sizeof(with_session), "%s" COOKIE, k_local[c]);
             if (harmless) expect(port, i, with_session, SERVED, what);
         }
-        for (int c = 0; c < COUNT(k_remote); c++) {
-            expect(port, i, k_remote[c], protected ? refused : LOCAL_ONLY, what);
-            char with_session[256];
-            snprintf(with_session, sizeof(with_session), "%s" COOKIE, k_remote[c]);
-            if (harmless) expect(port, i, with_session,
-                                 protected ? SERVED : LOCAL_ONLY, what);
-        }
         // A wrong session is none.
         if (protected) {
-            expect(port, i, "X-Forwarded-For: 203.0.113.7\r\n"
-                   "Cookie: pb_session=ffffffffffffffffffffffffffffffff\r\n", refused, what);
+            expect(port, i, "Cookie: pb_session=ffffffffffffffffffffffffffffffff\r\n",
+                   kind == VIEW ? view : kind == ACTION ? action : refused, what);
         }
     }
 }
@@ -523,7 +538,7 @@ static void check_levels(uint16_t port)
     REQUIRE(call(port, "POST", del, "", "") == 401);
     REQUIRE(call(port, "POST", "/api/calls/clear", "", "") == 401);
     REQUIRE(call_rec_seconds(seq) > 0);
-    REQUIRE(call(port, "GET", uri, k_remote[0], NULL) == 401);
+    REQUIRE(call(port, "GET", uri, k_remote[0], NULL) == 403);
     // Actions allowed: the recording goes, then the list.
     set_level(NULL, "settings", "0");
     REQUIRE(call(port, "POST", del, "", "") == 200);
@@ -668,13 +683,6 @@ int main(void)
     char response[8192];
     static const char internet[] = "X-Forwarded-For: 203.0.113.7\r\n";
 
-    // Access protection on: remote access is intended, nothing is reported.
-    config_update_t on = { .auth_enabled = "1" };
-    REQUIRE(config_update(&on) == 0);
-    request(port, internet, response, sizeof(response));
-    REQUIRE(strstr(response, "401 Unauthorized") != NULL);
-    REQUIRE(reports() == 0);
-
     config_update_t off = { .auth_enabled = "0" };
     REQUIRE(config_update(&off) == 0);
 
@@ -688,19 +696,28 @@ int main(void)
     REQUIRE(strstr(response, "200 OK") != NULL);
     REQUIRE(reports() == 0);
 
-    // Refused, but not provably from the internet: no report.
-    request(port, "X-Forwarded-For: garbage\r\n", response, sizeof(response));
-    REQUIRE(strstr(response, "403 Forbidden") != NULL);
-    request(port, "Forwarded: for=_hidden\r\n", response, sizeof(response));
-    REQUIRE(strstr(response, "403 Forbidden") != NULL);
-    request(port, "X-Forwarded-For: 100.64.0.1\r\n", response, sizeof(response));
-    REQUIRE(strstr(response, "403 Forbidden") != NULL);
-    REQUIRE(reports() == 0);
+    // Refused, but not provably from the internet: no report, whether access
+    // protection is on or off.
+    static const char *const unknown[] = {
+        "X-Forwarded-For: garbage\r\n", "Forwarded: for=_hidden\r\n",
+        "X-Forwarded-For: 100.64.0.1\r\n",
+    };
+    config_update_t on = { .auth_enabled = "1" };
+    for (int i = 0; i < 2 * COUNT(unknown); i++) {
+        if (i == COUNT(unknown)) REQUIRE(config_update(&on) == 0);
+        request(port, unknown[i % COUNT(unknown)], response, sizeof(response));
+        REQUIRE(strstr(response, "403 Forbidden") != NULL);
+        REQUIRE(reports() == 0);
+    }
 
-    // A client from the internet is refused and reported, once a day only.
+    // A client from the internet is refused and reported, also with access
+    // protection on (#896); once a day only, over all levels.
     request(port, internet, response, sizeof(response));
     REQUIRE(strstr(response, "403 Forbidden") != NULL);
     REQUIRE(reports() == 1);
+    request(port, internet, response, sizeof(response));
+    REQUIRE(strstr(response, "403 Forbidden") != NULL);
+    REQUIRE(config_update(&off) == 0);
     request(port, internet, response, sizeof(response));
     REQUIRE(strstr(response, "403 Forbidden") != NULL);
     request(port, "Forwarded: for=203.0.113.8\r\n", response, sizeof(response));
