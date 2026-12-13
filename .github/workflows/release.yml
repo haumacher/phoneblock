@@ -83,7 +83,7 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-rc') }}
 
       # Google Play accepts only app bundles. Only final releases are uploaded, to the
-      # internal testing track; promotion to production happens by hand in the Play Console.
+      # open testing track ("beta" in the API); promotion to production happens by hand in the Play Console.
       - name: Build release app bundle
         if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-rc')
         working-directory: phoneblock_mobile
@@ -101,13 +101,13 @@ jobs:
             cp "${{ steps.changelog.outputs.body_path }}" play-whatsnew/whatsnew-en-US
           fi
 
-      - name: Upload to Google Play (internal testing)
+      - name: Upload to Google Play (open testing)
         if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-rc')
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: de.haumacher.phoneblock_mobile
           releaseFiles: phoneblock_mobile/build/app/outputs/bundle/release/app-release.aab
-          track: internal
+          tracks: beta
           status: completed
           whatsNewDirectory: play-whatsnew
