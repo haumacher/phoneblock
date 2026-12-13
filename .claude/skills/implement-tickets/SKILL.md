@@ -8,8 +8,10 @@ description: Implement every GitHub issue labeled ready-for-impl — take the ag
 The owner plans a ticket in the issue itself (a comment "Implementation plan" /
 "Implementierungsplan" with base branch, behavior, where, tests, out of scope) and then
 labels it `ready-for-impl`. This skill turns that queue into merged PRs. It is a driver
-around **`phoneblock-workflow`** — load that skill first and follow it for everything not
-said here (briefs, concurrency, probe review, gate, house style, run loops).
+around **`phoneblock-workflow`** — load that skill first, with its `agents.md` and `testing.md`,
+and follow it for everything not said here (briefs, concurrency, probe review, gate, house style,
+run loops). **One difference:** there, every merge needs the user's approval. Here the agreed plan
+is the approval, so you merge yourself unless the plan has an acceptance gate (§1).
 
 ## 1. Intake
 
@@ -44,7 +46,7 @@ yourself than briefed.
 
 ## 2. Plan the round
 
-Group by toolchain and file ownership (`phoneblock-workflow` §3, §10):
+Group by toolchain and file ownership (`agents.md`):
 
 - One agent per ticket. The main tree takes one package; the parked worktrees
   `/home/haui/devel/pb-1`, `pb-2`, `pb-3` take the others (`git -C <wt> checkout -b
@@ -59,7 +61,7 @@ Tell the user in two lines which tickets run where, then dispatch.
 
 ## 3. Briefs
 
-Build each brief as `phoneblock-workflow` §2 says, plus:
+Build each brief as `agents.md` says, plus:
 
 - **Quote the plan comment verbatim** as "The agreed plan (by the project owner — implement
   it as written)", including its Tests and Out-of-scope sections; if it is German, keep it
@@ -79,7 +81,7 @@ Build each brief as `phoneblock-workflow` §2 says, plus:
 When an agent reports:
 
 1. Read the diff of the hand-written files (not the generated locales).
-2. **Probe** (`phoneblock-workflow` §4): one test the agent never saw that composes the
+2. **Probe** (`testing.md`): one test the agent never saw that composes the
    feature with something else — another dial prefix, another locale, two users sharing a
    cache, a format round-trip through the storage separator. Keep it as
    `Test<Feature>Probe` / `test_<feature>_probe.c` and wire it into the suite. If it fails,
@@ -94,12 +96,12 @@ When an agent reports:
    for calls, a tiny local HTTP receiver for webhooks). Restore every config you changed.
    Delete `.playwright-mcp/` before `git add`. Probe the rig IPs from the memory first;
    flash only reachable ones.
-5. **Gate** on the tree you will merge (`phoneblock-workflow` §5): if `origin/master` moved
+5. **Gate** on the tree you will merge (`testing.md`): if `origin/master` moved
    in a toolchain the change touches, merge it into the branch and rerun the gate there.
 
 ## 5. Commit, PR, merge
 
-House style from `phoneblock-workflow` §6: commit message with the why and the as-built
+House style from `phoneblock-workflow`: commit message with the why and the as-built
 mechanism; PR body with problem, rule, behavior bullets, **Tested** paragraph; `Closes #<n>`
 (except for tickets that must stay open, see below). Merge with
 `gh pr merge <pr> --merge --delete-branch` unless the plan has an acceptance gate. Deviations
