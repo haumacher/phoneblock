@@ -1,5 +1,7 @@
-name: Dongle-Problem melden
-description: Etwas funktioniert am PhoneBlock-Dongle nicht so, wie es soll.
+name: Dongle-Problem melden / Report a dongle problem
+description: >-
+  Etwas funktioniert am PhoneBlock-Dongle (ESP32, Linux, Docker, HA) nicht so, wie es soll. /
+  Something on the PhoneBlock dongle (ESP32, Linux, Docker, HA) does not work as it should.
 title: "[Dongle] "
 labels: ["dongle"]
 body:
@@ -11,89 +13,120 @@ body:
         Fragen zur Einrichtung stellst du am besten in den Diskussionen:
         https://github.com/haumacher/phoneblock/discussions/categories/q-a
 
+        Thanks for the report! Please fill in the fields below so the problem can be reproduced.
+        Required fields are marked with \*; everything else is helpful but optional.
+        Questions about the setup are best asked in the discussions (link above).
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Plattform / Platform
+      description: Worauf läuft der Dongle? / What does the dongle run on?
+      options:
+        - ESP32-Board / ESP32 board
+        - Linux (Debian-Paket) / Linux (Debian package)
+        - Docker
+        - Home Assistant App
+        - sonstige / other
+    validations:
+      required: true
+
   - type: input
     id: hardware
     attributes:
       label: Hardware / Board
-      description: Konkretes ESP32-DevKit. Falls nicht eindeutig, gerne Hersteller + USB-Serial-Chip.
-      placeholder: "z. B. NodeMCU-32E (ESP-WROOM-32E, CP2102)"
+      description: |
+        Konkretes ESP32-DevKit. Falls nicht eindeutig, gerne Hersteller + USB-Serial-Chip.
+        Bei Linux, Docker und Home Assistant: Das Gerät, auf dem es läuft.
+
+        The exact ESP32 DevKit. If that is not known, the manufacturer + USB serial chip.
+        For Linux, Docker and Home Assistant: The device it runs on.
+      placeholder: "z.B. / e.g. NodeMCU-32E (ESP-WROOM-32E, CP2102), Raspberry Pi 4"
     validations:
       required: true
 
   - type: input
     id: firmware-version
     attributes:
-      label: Firmware-Version
-      description: Steht in der Weboberfläche des Dongles in der Statuszeile („Firmware …").
-      placeholder: "z. B. 1.7.0"
+      label: Firmware-Version / Firmware version
+      description: |
+        Steht in der Weboberfläche des Dongles in der Statuszeile („Firmware …").
+
+        Shown in the status line of the dongle's web interface ("Firmware ...").
+      placeholder: "z.B. / e.g. 1.7.0"
     validations:
       required: true
 
   - type: dropdown
     id: flash-method
     attributes:
-      label: Flash-Methode
+      label: Flash-Methode / Flash method
+      description: Nur bei ESP32. / ESP32 only.
       options:
         - Browser-Installer (phoneblock.net/dongle-install)
         - ESP-IDF-Toolchain (idf.py flash)
-        - sonstige
-    validations:
-      required: true
+        - sonstige / other
 
   - type: input
     id: router
     attributes:
-      label: Router-Modell
-      placeholder: "z. B. Fritz!Box 7590, Speedport Smart 4, Vodafone Station"
+      label: Router-Modell / Router model
+      placeholder: "z.B. / e.g. Fritz!Box 7590, Speedport Smart 4, Vodafone Station"
     validations:
       required: true
 
   - type: dropdown
     id: connection-type
     attributes:
-      label: Anschlussart
+      label: Anschlussart / Connection type
       options:
         - DSL
-        - Glasfaser (FTTH)
-        - Kabel
-        - Mobilfunk / LTE-Router
-        - sonstige
+        - Glasfaser (FTTH) / Fiber
+        - Kabel / Cable
+        - Mobilfunk (LTE-Router) / Mobile (LTE router)
+        - sonstige / other
     validations:
       required: true
 
   - type: dropdown
     id: provider
     attributes:
-      label: Telefonie-Provider
+      label: Telefonie-Provider / Phone provider
       options:
         - Telekom
         - Vodafone / Unitymedia
         - 1&1
         - o2 / Telefónica
         - Deutsche Glasfaser
-        - sonstige
+        - sonstige / other
     validations:
       required: true
 
   - type: dropdown
     id: sip-source
     attributes:
-      label: SIP-Registrierung
-      description: Wo meldet sich der Dongle als IP-Telefon an?
+      label: SIP-Registrierung / SIP registration
+      description: |
+        Wo meldet sich der Dongle als IP-Telefon an?
+
+        Where does the dongle register as an IP phone?
       options:
-        - Router (eigener SIP-Registrar)
-        - direkt beim Telefonie-Provider
-        - eigener / externer SIP-Server
+        - Router (eigener SIP-Registrar) / Router (own SIP registrar)
+        - direkt beim Telefonie-Provider / directly with the phone provider
+        - eigener / externer SIP-Server / own or external SIP server
     validations:
       required: true
 
   - type: textarea
     id: outcome
     attributes:
-      label: Was funktioniert nicht?
+      label: Was funktioniert nicht? / What does not work?
       description: |
-        Bitte konkret: was hast du gemacht, was hast du erwartet, was ist passiert? Blockiert er keinen
+        Bitte konkret: Was hast du gemacht, was hast du erwartet, was ist passiert? Blockiert er keinen
         Spam, klingelt das echte Telefon trotzdem, hängt sich der Dongle auf, kommt er nicht ins WLAN?
+
+        Please be specific: What did you do, what did you expect, what happened?
+        Does it not block spam, does the real phone ring anyway, does the dongle hang, does it not connect to Wi-Fi?
     validations:
       required: true
 
@@ -104,12 +137,17 @@ body:
       description: |
         Die Einträge aus dem Protokoll-Bereich der Weboberfläche (oder der seriellen Konsole).
         Bitte Telefonnummern unkenntlich machen.
+
+        Lines from the log section of the web interface (or the serial console).
+        Please mask phone numbers.
       render: text
 
   - type: checkboxes
     id: confirmations
     attributes:
-      label: Bestätigung
+      label: Bestätigung / Confirmation
       options:
-        - label: Ich habe vor dem Schreiben geprüft, ob das Problem nicht schon in einem offenen Issue beschrieben ist.
+        - label: >-
+            Ich habe vor dem Schreiben geprüft, ob das Problem nicht schon in einem offenen Issue beschrieben ist. /
+            Before submitting, I checked that the problem is not already described in an open issue.
           required: true
