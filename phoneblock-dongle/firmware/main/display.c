@@ -170,6 +170,7 @@ typedef struct {
     // esp_timer task the buttons run on. Under s_state.
     stats_call_t     recent[DM_BADGE_CALLS];
     int              recent_n;
+    bool             recent_loaded;
     uint16_t         logo_row[LCD_LOGO_W];  // one decoded logo row
 } display_mem_t;
 static display_mem_t *s_mem;
@@ -908,7 +909,8 @@ static void end_call(bool timeout)
         // List changes during the call were not shown (display_calls_changed()
         // leaves the live caller alone): a re-rated caller is redrawn from the
         // list now, a deleted or cleared one leaves the screen.
-        if (s_page != DM_PAGE_NONE) {
+        // Keep the caller if the cache allocation failed on the last load.
+        if (s_mem->recent_loaded && s_page != DM_PAGE_NONE) {
             int index = dm_page_resolve(s_page, s_mem->call.seq,
                                         s_mem->recent, s_mem->recent_n);
             if (index != DM_PAGE_NONE
@@ -962,6 +964,7 @@ void display_calls_changed(void)
         memcpy(s_mem->recent, stage, sizeof(stats_call_t) * (size_t)n);
     }
     s_mem->recent_n = n;
+    s_mem->recent_loaded = stage != NULL;
     // A cleared list takes a held or paged caller off the screen as well.
     if (stage && !s_call_active && s_page != DM_PAGE_NONE) {
         show_page(dm_page_resolve(s_page, s_mem->call.seq, s_mem->recent, n));
