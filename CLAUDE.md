@@ -276,6 +276,35 @@ Protocol buffer-like message definitions using msgbuf framework. Generated Java 
 
 ## Development Workflow
 
+### Working method
+
+The method is the personal skills `dev-workflow`, `triage-tickets`, `implement-tickets`,
+`spec-round` and `cleanup-workspace` (`~/.claude/skills/`); the repository keeps only the skills of
+its own tools (`diag-tuning`, `dongle-crash-analysis`). What the method takes from this project:
+
+- **Pull-request mode**: branch (`issue-<n>-<topic>`, `dongle-<topic>`, `fix-<topic>`) from where
+  the change ships, PR, `gh pr merge --merge --delete-branch` only when the owner agrees. Commit
+  titles carry the component prefix (`Dongle: …`, `CardDAV: …`).
+- **Queue**: the issues of `haumacher/phoneblock`; labels `ready-for-impl`, `release-pending`,
+  `postponed`, `feedback-required`, plus component and kind labels.
+- **Gate**, every toolchain the change touches: `mvn -B clean install >/tmp/pb-build.log 2>&1`
+  (it needs `phoneblock/bin/build-answerbot-ui.sh` first; the answerbot builds only as
+  `-pl phoneblock-shared,phoneblock-ab` or with `-am`); `flutter analyze && flutter test` in the
+  app that changed; `make test IDF_PATH=~/tools/esp/esp-idf` in `phoneblock-dongle/firmware/test`
+  and the firmware builds for esp32, esp32c3 and esp32s3. A changed German source has its
+  generated siblings in the same commit.
+- **Worktrees** `../pb-1`, `pb-2`, `pb-3` are parked on their same-named branches; each needs
+  `phoneblock/bin/setup-local.sh`, and agents there use `mvn verify`, never `install`.
+- **The dongle rig** `http://answerbot` is one shared device: save `/api/errors` and `/api/status`
+  before a reflash, flash by `POST /api/firmware`, check that `uptime_s` dropped, and call it with
+  `scripts/fake-call.py <bare number> answerbot` (a display name skips the blocklist check).
+  **pb-test** reads live data (`phoneblock/bin/deploy-test.sh`).
+- **Releases are the owner's action** (signing key, deploy, store keystore): make them ready. A
+  user-visible change adds a line to the upcoming notes (`release-notes/<version>.md`,
+  `phoneblock-dongle/firmware/release-notes/<version>.md`, the fastlane changelog of the app).
+- The server talks to a fleet it cannot update (dongles, apps, Fritz!Boxes): every API response,
+  blocklist format, CardDAV rendering and auth flow changes additively only.
+
 ### Dongle Release Branches
 
 The dongle firmware ships on its own cadence (`dongle-1.3.x`, `dongle-1.4.x`, …)
