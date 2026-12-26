@@ -272,7 +272,8 @@ static void expect_test_payload(const char *request)
                    "+493023125000") == 0);
     REQUIRE(strcmp(cJSON_GetObjectItem(call, "assessment")->valuestring, "spam") == 0);
     const char *fields[] = { "age_s", "epoch_s", "display", "label", "location",
-                             "direct_votes", "range_votes", "wildcard", "duration_s" };
+                             "direct_votes", "range_votes", "wildcard", "duration_s",
+                             "called" };
     for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); i++)
         REQUIRE(cJSON_GetObjectItem(call, fields[i]) != NULL);
     cJSON_Delete(call);
@@ -280,8 +281,8 @@ static void expect_test_payload(const char *request)
 
 // Checks the posted JSON against what was recorded.
 static void expect_call(const char *request, const char *number,
-                        const char *display, const char *assessment,
-                        int duration_s)
+                        const char *display, const char *called,
+                        const char *assessment, int duration_s)
 {
     REQUIRE(strncmp(request, "POST /hook HTTP/1.1\r\n", 21) == 0);
     REQUIRE(strstr(request, "Content-Type: application/json\r\n") != NULL);
@@ -295,6 +296,8 @@ static void expect_call(const char *request, const char *number,
     REQUIRE(cJSON_GetObjectItem(call, "age_s")->valuedouble >= 0);
     REQUIRE(cJSON_GetObjectItem(call, "epoch_s")->valuedouble > 0);
     REQUIRE(cJSON_GetObjectItem(call, "duration_s")->valueint == duration_s);
+    cJSON *own = cJSON_GetObjectItem(call, "called");     // left out when not known (#916)
+    REQUIRE(called ? own && strcmp(own->valuestring, called) == 0 : own == NULL);
     REQUIRE(cJSON_GetObjectItem(call, "test") == NULL);   // real events unchanged
     cJSON_Delete(call);
 }
@@ -347,14 +350,14 @@ int main(void)
     // The older version's URL reads as a list of one and still gets calls.
     REQUIRE(status_url(web_port, stored, sizeof(stored)) == 1);
     REQUIRE(strcmp(stored, url) == 0);
-    stats_record_call("0301234567", "Test", VERDICT_LEGITIMATE);
+    stats_record_call("0301234567", "Test", NULL, VERDICT_LEGITIMATE);
     REQUIRE(receive_post(request, sizeof(request), 5000));
-    expect_call(request, "0301234567", "Test", "legitimate", 0);
+    expect_call(request, "0301234567", "Test", NULL, "legitimate", 0);
 
     // Off: no URL, no POST.
     save_url(web_port, "");
     REQUIRE(status_url(web_port, stored, sizeof(stored)) == 0);
-    stats_record_call("0301234567", "Test", VERDICT_LEGITIMATE);
+    stats_record_call("0301234567", "Test", NULL, VERDICT_LEGITIMATE);
     REQUIRE(!receive_post(request, sizeof(request), 1000));
 
     // Saved through the web UI's endpoint and reported back by /api/status.
@@ -371,17 +374,17 @@ int main(void)
     REQUIRE(strcmp(stored, url) == 0);
 
     // A legitimate call goes out at once.
-    stats_record_call("0301234567", "Test", VERDICT_LEGITIMATE);
+    stats_record_call("0301234567", "Test", NULL, VERDICT_LEGITIMATE);
     REQUIRE(receive_post(request, sizeof(request), 5000));
-    expect_call(request, "0301234567", "Test", "legitimate", 0);
+    expect_call(request, "0301234567", "Test", NULL, "legitimate", 0);
 
     // A spam call is answered: it is posted when it ends, as sip_register.c
     // reports it, with its duration (here a caller who hung up after 4 s).
-    stats_record_call("0309876543", "", VERDICT_SPAM);
+    stats_record_call("0309876543", "", "+493012345601", VERDICT_SPAM);
     REQUIRE(!receive_post(request, sizeof(request), 1000));
     stats_call_ended(stats_last_call_seq(), 4200000);
     REQUIRE(receive_post(request, sizeof(request), 5000));
-    expect_call(request, "0309876543", "", "spam", 4);
+    expect_call(request, "0309876543", "", "+493012345601", "spam", 4);
 
     // Three receivers (#843), with CRLF and a blank line as a browser may
     // send them: B answers 500, the second is down, A accepts.
@@ -399,11 +402,11 @@ int main(void)
 
     // Each call goes to all of them in turn: B's error and the dead one do
     // not keep A from getting it.
-    stats_record_call("0301111111", "Drei", VERDICT_LEGITIMATE);
+    stats_record_call("0301111111", "Drei", "03012345602", VERDICT_LEGITIMATE);
     REQUIRE(receive_post_on(listener_b, REPLY_500, request, sizeof(request), 5000));
     REQUIRE(strstr(request, "\"number\":\"0301111111\"") != NULL);
     REQUIRE(receive_post(request, sizeof(request), 10000));
-    expect_call(request, "0301111111", "Drei", "legitimate", 0);
+    expect_call(request, "0301111111", "Drei", "03012345602", "legitimate", 0);
     bool logged = false;
     for (int i = 0; i < 20 && !logged; i++) {
         logged = error_ring_contains("HTTP 500");
@@ -457,7 +460,7 @@ int main(void)
     // TEST-NET-1 is neither private nor on our subnet: refused before any
     // connection, with the reason in the web UI's log ring.
     save_url(web_port, "http%3A%2F%2F192.0.2.1%2Fhook");
-    stats_record_call("0301234567", "Test", VERDICT_LEGITIMATE);
+    stats_record_call("0301234567", "Test", NULL, VERDICT_LEGITIMATE);
     bool refused = false;
     for (int i = 0; i < 50 && !refused; i++) {
         pb_task_sleep_ms(100);

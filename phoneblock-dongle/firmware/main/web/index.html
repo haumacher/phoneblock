@@ -3634,6 +3634,8 @@ function fillCalls(s, calls, tokenSet){
       const numCol = apiChecked
         ? linkToNumber(c.number, esc(c.label))
         : numCell(c.number, c.display, c.assessment);
+      // The user's own number that was called (#916), when known.
+      const called = c.called ? '<div class="hint">→ ' + esc(c.called) + '</div>' : '';
       // A name — from the box or just added as a contact — wins over the
       // PhoneBlock location.
       const nameCol = esc(c.display || (apiChecked ? c.location : ''));
@@ -3650,7 +3652,7 @@ function fillCalls(s, calls, tokenSet){
       const verdictCls = verdictClass(c.assessment);
       // The recording's controls (#663, rec.js) beside the time.
       return '<tr><td>' + esc(callWhen(c)) + (window.PBRec ? PBRec.cell(c, canAct) : '') + '</td>'
-        + '<td>' + numCol + '</td>'
+        + '<td>' + numCol + called + '</td>'
         + '<td>' + nameCol + (act.contact ? pbAddButton(c.number) : '') + '</td>'
         + '<td class="v-' + esc(verdictCls) + '">' + esc(verdictLabel(c))
         +   verdictExtra + '</td></tr>';

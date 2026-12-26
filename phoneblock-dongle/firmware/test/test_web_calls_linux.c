@@ -83,7 +83,7 @@ int main(void)
     uint16_t port = web_listening_port();
     REQUIRE(port != 0);
 
-    stats_record_call("0301234567", "", VERDICT_SPAM);
+    stats_record_call("0301234567", "", NULL, VERDICT_SPAM);
 
     time_t before = time(NULL);
     char response[8192];
@@ -120,7 +120,7 @@ int main(void)
     char number[24];
     for (int i = 0; i < 12; i++) {
         snprintf(number, sizeof(number), "03012345%02d", i);
-        stats_record_call(number, "", VERDICT_LEGITIMATE);
+        stats_record_call(number, "", NULL, VERDICT_LEGITIMATE);
     }
     root = get_json(port, "/api/calls");
     calls = cJSON_GetObjectItem(root, "calls");
@@ -162,7 +162,7 @@ int main(void)
     hit.assessment = PB_ASSESS_SPAM_LIST;
     hit.wildcard   = true;
     hit.source     = BL_SRC_CARDDAV;
-    stats_record_call_checked("+4930888123", "", &hit);
+    stats_record_call_checked("+4930888123", "", NULL, &hit);
     stats_calls_close();
     REQUIRE(stats_calls_open(calls_path));
     root = get_json(port, "/api/calls?limit=2");
@@ -179,6 +179,16 @@ int main(void)
     call = cJSON_GetArrayItem(cJSON_GetObjectItem(root, "calls"), 0);
     REQUIRE(strcmp(cJSON_GetObjectItem(call, "assessment")->valuestring, "legitimate") == 0);
     REQUIRE(cJSON_GetObjectItem(call, "source") == NULL);
+    cJSON_Delete(root);
+
+    // The called number (#916): additive, only when it is known.
+    stats_record_call("", "", "+493012345601", VERDICT_LEGITIMATE);
+    root = get_json(port, "/api/calls?limit=2");
+    call = cJSON_GetArrayItem(cJSON_GetObjectItem(root, "calls"), 0);
+    REQUIRE(strcmp(cJSON_GetObjectItem(call, "called")->valuestring, "+493012345601") == 0);
+    call = cJSON_GetArrayItem(cJSON_GetObjectItem(root, "calls"), 1);
+    REQUIRE(cJSON_GetObjectItem(call, "number") != NULL);
+    REQUIRE(cJSON_GetObjectItem(call, "called") == NULL);
     cJSON_Delete(root);
 
     stats_clear_calls();

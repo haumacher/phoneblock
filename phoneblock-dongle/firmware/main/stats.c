@@ -74,11 +74,29 @@ typedef struct {
     // before it, whose reserved bytes were zero.
     uint8_t  source;
     uint8_t  reserved[2];
+    // Two fields in one (#916): a caller's number of up to 31 characters ends
+    // before CALLED_OFFSET, and the bytes from there on hold the called
+    // number, not terminated when it fills them. A longer one (the URI of a
+    // malformed From header) takes the whole field and leaves no room for a
+    // called number. record_has_called() tells the two apart. Records written
+    // before #916 are valid as they are: a short number was zero-padded, i.e.
+    // "called number not known". Read as a string, the field is the caller's
+    // number in every case, also for an older firmware after a rollback.
     char     number[STATS_NUMBER_LEN];
     char     display[STATS_DISPLAY_LEN];
     char     label[STATS_LABEL_LEN];
     char     location[STATS_LOCATION_LEN];
 } call_record_t;
+
+#define CALLED_OFFSET 32
+#define CALLED_BYTES  (STATS_CALLED_LEN - 1)
+_Static_assert(CALLED_OFFSET + CALLED_BYTES == STATS_NUMBER_LEN, "called number layout");
+
+// Whether the number ends before the called number's bytes.
+static bool record_has_called(const call_record_t *r)
+{
+    return r->number[CALLED_OFFSET - 1] == '\0';
+}
 
 _Static_assert(sizeof(calls_header_t) == STATS_CALL_HEADER_BYTES, "header layout");
 _Static_assert(sizeof(call_record_t) == STATS_CALL_RECORD_BYTES, "record layout");
@@ -386,20 +404,21 @@ static void bump_counters(verdict_t verdict)
     }
 }
 
-void stats_record_call(const char *number, const char *display, verdict_t verdict)
+void stats_record_call(const char *number, const char *display, const char *called,
+                       verdict_t verdict)
 {
     // Verdict-only entries are phone-book matches (legit) or internal
     // errors — neither carries a community signal. Map the action verdict
     // onto its log characterisation: a phone-book hit is "legitim", not
     // merely "unbekannt".
-    stats_record_call_assessed(number, display, verdict,
+    stats_record_call_assessed(number, display, called, verdict,
                                (verdict == VERDICT_SPAM)  ? PB_ASSESS_SPAM
                              : (verdict == VERDICT_ERROR) ? PB_ASSESS_ERROR
                              :                              PB_ASSESS_LEGITIMATE);
 }
 
 static void fill_call(stats_call_t *c, const char *number, const char *display,
-                      verdict_t verdict, pb_assessment_t assessment)
+                      const char *called, verdict_t verdict, pb_assessment_t assessment)
 {
     memset(c, 0, sizeof(*c));
     c->at_us      = (int64_t)pb_monotonic_us();
@@ -408,6 +427,9 @@ static void fill_call(stats_call_t *c, const char *number, const char *display,
     c->assessment = assessment;
     copy_trim(c->number,  sizeof(c->number),  number);
     copy_trim(c->display, sizeof(c->display), display);
+    if (called && strlen(called) < sizeof(c->called)) {
+        copy_trim(c->called, sizeof(c->called), called);
+    }
 }
 
 static void call_to_record(const stats_call_t *c, call_record_t *r)
@@ -424,6 +446,9 @@ static void call_to_record(const stats_call_t *c, call_record_t *r)
     r->wildcard     = c->wildcard ? 1 : 0;
     r->source       = (uint8_t)c->source;
     copy_trim(r->number,   sizeof(r->number),   c->number);
+    if (record_has_called(r)) {
+        memcpy(r->number + CALLED_OFFSET, c->called, CALLED_BYTES);
+    }
     copy_trim(r->display,  sizeof(r->display),  c->display);
     copy_trim(r->label,    sizeof(r->label),    c->label);
     copy_trim(r->location, sizeof(r->location), c->location);
@@ -452,6 +477,9 @@ static void record_to_call(const call_record_t *r, stats_call_t *c)
                     ? (blocklist_source_t)r->source : BL_SRC_NONE;
     // The file is not trusted to be terminated.
     copy_trim(c->number,   sizeof(c->number),   r->number);
+    if (record_has_called(r)) {
+        copy_trim(c->called, sizeof(c->called), r->number + CALLED_OFFSET);
+    }
     copy_trim(c->display,  sizeof(c->display),  r->display);
     copy_trim(c->label,    sizeof(c->label),    r->label);
     copy_trim(c->location, sizeof(c->location), r->location);
@@ -538,18 +566,19 @@ static uint32_t list_call(stats_call_t *call, bool count)
 }
 
 void stats_record_call_assessed(const char *number, const char *display,
-                                verdict_t verdict, pb_assessment_t assessment)
+                                const char *called, verdict_t verdict,
+                                pb_assessment_t assessment)
 {
     stats_call_t call;
-    fill_call(&call, number, display, verdict, assessment);
+    fill_call(&call, number, display, called, verdict, assessment);
     list_call(&call, assessment != PB_ASSESS_TEST);
 }
 
 void stats_record_call_checked(const char *number, const char *display,
-                               const pb_check_result_t *result)
+                               const char *called, const pb_check_result_t *result)
 {
     stats_call_t call;
-    fill_call(&call, number, display, result->verdict, result->assessment);
+    fill_call(&call, number, display, called, result->verdict, result->assessment);
     call.direct_votes = result->direct_votes;
     call.range_votes  = result->range_votes;
     call.wildcard     = result->wildcard;
@@ -560,7 +589,8 @@ void stats_record_call_checked(const char *number, const char *display,
 }
 
 void stats_record_call_counters_only(const char *number, const char *display,
-                                     verdict_t verdict, pb_assessment_t assessment)
+                                     const char *called, verdict_t verdict,
+                                     pb_assessment_t assessment)
 {
     lock();
     bump_counters(verdict);
@@ -569,7 +599,7 @@ void stats_record_call_counters_only(const char *number, const char *display,
     // it shows every call.
     if (DISPLAY_PRESENT) {
         stats_call_t shown;
-        fill_call(&shown, number, display, verdict, assessment);
+        fill_call(&shown, number, display, called, verdict, assessment);
         display_call_started(&shown);
     }
 }

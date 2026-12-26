@@ -1378,10 +1378,13 @@ static verdict_t check_invite_caller(const char *req, int req_len,
 {
     *anonymous_announcement = false;
     *anonymous_source_open = false;
+    // Which of the user's numbers was called (#916); empty when not known.
+    char called[STATS_CALLED_LEN];
+    parse_called_number(req, req_len, called, sizeof(called));
     const char *hdr = find_header(req, req_len, "From");
     if (!hdr) {
         pb_log_warn(TAG, "INVITE without From header");
-        stats_record_call("", "", VERDICT_ERROR);
+        stats_record_call("", "", called, VERDICT_ERROR);
         return VERDICT_ERROR;
     }
     const char *end = req + req_len;
@@ -1397,7 +1400,7 @@ static verdict_t check_invite_caller(const char *req, int req_len,
     bool anonymous = sip_is_anonymous_caller(uri, raw_user);
     if (user_len == 0 && !anonymous) {
         pb_log_warn(TAG, "could not extract user from From URI '%s'", uri);
-        stats_record_call(uri, "", VERDICT_ERROR);
+        stats_record_call(uri, "", called, VERDICT_ERROR);
         return VERDICT_ERROR;
     }
 
@@ -1416,7 +1419,7 @@ static verdict_t check_invite_caller(const char *req, int req_len,
     // CONFIG_SIP_TEST_FORCE_SPAM_STAR_NUMBERS until the user changes it.
     if (config_accept_test_calls() && raw_user[0] == '*') {
         pb_log_warn(TAG, "TEST MODE: caller '%s' forced to SPAM", raw_user);
-        stats_record_call_assessed(raw_user, display, VERDICT_SPAM,
+        stats_record_call_assessed(raw_user, display, called, VERDICT_SPAM,
                                    PB_ASSESS_TEST);
         return VERDICT_SPAM;
     }
@@ -1454,7 +1457,7 @@ static verdict_t check_invite_caller(const char *req, int req_len,
         if (hit) {
             pb_log_info(TAG, "caller name '%s' matches spam pattern '%s' → SPAM",
                      display, hit);
-            stats_record_call_assessed(dialable ? number : raw_user, display,
+            stats_record_call_assessed(dialable ? number : raw_user, display, called,
                                        VERDICT_SPAM, PB_ASSESS_NAME_PATTERN);
             if (dialable) report_queue_enqueue(number);
             return VERDICT_SPAM;
@@ -1474,7 +1477,7 @@ static verdict_t check_invite_caller(const char *req, int req_len,
             int open_err = announcement_anon_open(anonymous_source);
             if (open_err == PB_OK && anonymous_source->len > 0) {
                 pb_log_info(TAG, "anonymous caller → answer with suppressed-number announcement");
-                stats_record_call_assessed("", display, VERDICT_SPAM,
+                stats_record_call_assessed("", display, called, VERDICT_SPAM,
                                            PB_ASSESS_ANONYMOUS);
                 *anonymous_announcement = true;
                 *anonymous_source_open = true;
@@ -1487,10 +1490,10 @@ static verdict_t check_invite_caller(const char *req, int req_len,
         pb_log_info(TAG, "anonymous caller%s → skip API",
                     anon_effective ? " without an available announcement" : "");
         if (config_log_known_calls()) {
-            stats_record_call_assessed("", display, VERDICT_LEGITIMATE,
+            stats_record_call_assessed("", display, called, VERDICT_LEGITIMATE,
                                        PB_ASSESS_UNKNOWN);
         } else {
-            stats_record_call_counters_only("", display, VERDICT_LEGITIMATE,
+            stats_record_call_counters_only("", display, called, VERDICT_LEGITIMATE,
                                             PB_ASSESS_UNKNOWN);
         }
         return VERDICT_LEGITIMATE;
@@ -1500,9 +1503,9 @@ static verdict_t check_invite_caller(const char *req, int req_len,
         pb_log_info(TAG, "caller '%s' resolved via phone book → skip API",
                  display);
         if (config_log_known_calls()) {
-            stats_record_call(raw_user, display, VERDICT_LEGITIMATE);
+            stats_record_call(raw_user, display, called, VERDICT_LEGITIMATE);
         } else {
-            stats_record_call_counters_only(raw_user, display, VERDICT_LEGITIMATE,
+            stats_record_call_counters_only(raw_user, display, called, VERDICT_LEGITIMATE,
                                             PB_ASSESS_LEGITIMATE);
         }
         return VERDICT_LEGITIMATE;
@@ -1514,10 +1517,10 @@ static verdict_t check_invite_caller(const char *req, int req_len,
         // whitelist entry earns.
         pb_log_info(TAG, "non-external caller '%s' → skip API", number);
         if (config_log_known_calls()) {
-            stats_record_call_assessed(number, display, VERDICT_LEGITIMATE,
+            stats_record_call_assessed(number, display, called, VERDICT_LEGITIMATE,
                                        PB_ASSESS_UNKNOWN);
         } else {
-            stats_record_call_counters_only(number, display, VERDICT_LEGITIMATE,
+            stats_record_call_counters_only(number, display, called, VERDICT_LEGITIMATE,
                                             PB_ASSESS_UNKNOWN);
         }
         return VERDICT_LEGITIMATE;
@@ -1541,7 +1544,7 @@ static verdict_t check_invite_caller(const char *req, int req_len,
                 && api.assessment == PB_ASSESS_LEGITIMATE) {
             pb_log_info(TAG, "address book hit %s is whitelisted on phoneblock.net",
                         number);
-            stats_record_call_checked(number, display, &api);
+            stats_record_call_checked(number, display, called, &api);
             return VERDICT_LEGITIMATE;
         }
     }
@@ -1578,7 +1581,7 @@ static verdict_t check_invite_caller(const char *req, int req_len,
     } else {
         v = phoneblock_check(number, &result, NULL);
     }
-    stats_record_call_checked(number, display, &result);
+    stats_record_call_checked(number, display, called, &result);
 
     // Fair-use contribution required by /api/check-prefix: when our
     // privacy-preserving lookup hides which number we queried, the

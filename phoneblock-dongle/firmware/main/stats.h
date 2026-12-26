@@ -58,6 +58,8 @@
 // to the heap, not the stack (47 x 160 B = 7.5 KB).
 #define STATS_MAX_ERRORS     47
 #define STATS_NUMBER_LEN     48
+// The called number (#916): "+" and the 15 digits E.164 allows, NUL.
+#define STATS_CALLED_LEN     17
 // Wide enough for the labels a Fritz!Box phonebook imported from a spam-list
 // provider carries ("tellows Score 8 Aggressive advertising", 38 chars). The
 // call list is where a user reads the name they then write a caller-name
@@ -92,6 +94,9 @@ typedef struct {
     int64_t   at_us;
     bool      this_boot;                       // recorded since this boot's stats_calls_open()
     char      number[STATS_NUMBER_LEN];        // raw From-user or normalized
+    // The user's own number that was called, as the Fritz!Box names it
+    // (sip_parse.h: parse_called_number()); empty when it is not known.
+    char      called[STATS_CALLED_LEN];
     char      display[STATS_DISPLAY_LEN];      // Fritz!Box display name, may be empty
     verdict_t verdict;                         // decision taken by the dongle
     // Populated only for API-checked entries (stats_record_call_checked);
@@ -166,7 +171,11 @@ void stats_time_synced(void);
 
 // --- Event hooks (called from the SIP / API code) -------------------
 
-void stats_record_call(const char *number, const char *display, verdict_t verdict);
+// `called`, in all variants: the user's own number that was called (#916),
+// NULL or "" when it is not known. One that does not fit counts as unknown:
+// a cut number would be a wrong one.
+void stats_record_call(const char *number, const char *display, const char *called,
+                       verdict_t verdict);
 
 // Like stats_record_call but with an explicit log characterisation, for
 // decisions the verdict alone does not describe. A PB_ASSESS_TEST entry is
@@ -175,7 +184,8 @@ void stats_record_call(const char *number, const char *display, verdict_t verdic
 // name pattern rather than any community signal, so the entry must not read as
 // "SPAM" from the block list.
 void stats_record_call_assessed(const char *number, const char *display,
-                                verdict_t verdict, pb_assessment_t assessment);
+                                const char *called, verdict_t verdict,
+                                pb_assessment_t assessment);
 
 // Like stats_record_call but for entries that went through
 // /api/check-prefix. Copies label/location/votes/suspected from the
@@ -183,7 +193,7 @@ void stats_record_call_assessed(const char *number, const char *display,
 // PhoneBlock-side display variant, location, and "SPAM (n Votes)" /
 // "SPAM-VERDACHT (n Votes)" labels.
 void stats_record_call_checked(const char *number, const char *display,
-                               const pb_check_result_t *result);
+                               const char *called, const pb_check_result_t *result);
 
 // Called with the sequence number of every call added to the recent-calls
 // list (stats_record_call*, not stats_record_call_counters_only), after the
@@ -222,7 +232,8 @@ void stats_call_ended(uint32_t seq, int64_t duration_us);
 // to reflect that a call happened. The caller's number, name and
 // assessment still go to the display (T-Dongle-S3), which shows every call.
 void stats_record_call_counters_only(const char *number, const char *display,
-                                     verdict_t verdict, pb_assessment_t assessment);
+                                     const char *called, verdict_t verdict,
+                                     pb_assessment_t assessment);
 // Append a WARN/ERROR entry to the displayed log ring. `level` is
 // STATS_LOG_LEVEL_WARN / STATS_LOG_LEVEL_ERROR. Normally called only
 // by the global log hook in log_capture.c (log_capture_linux.c on Linux),

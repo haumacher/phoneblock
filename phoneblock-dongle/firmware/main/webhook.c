@@ -143,6 +143,7 @@ bool webhook_test(int index, char *url, webhook_result_t *result, int *status)
     call.at_us      = (int64_t)pb_monotonic_us();
     call.this_boot  = true;
     snprintf(call.number, sizeof(call.number), "%s", "+493023125000");
+    snprintf(call.called, sizeof(call.called), "%s", "+493023125001");
     call.verdict    = VERDICT_SPAM;
     call.assessment = PB_ASSESS_SPAM;
     call.direct_votes = 10;

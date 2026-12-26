@@ -104,6 +104,15 @@ int user_from_uri(const char *uri, char *out, int cap);
 // **NN and *21#) are not treated as suppressed callers.
 bool sip_is_anonymous_caller(const char *uri, const char *user);
 
+// Extract the number the caller dialled from the P-Called-Party-ID header
+// (RFC 3455) the Fritz!Box adds to an INVITE (#916). Request URI and To only
+// name our own SIP user. The number is copied as it is sent, not
+// normalized. Writes nothing (out empty, returns 0) unless the header holds
+// a plain number — an optional '+' and digits — that fits into out as a
+// whole: internal codes ("**9"), names, a malformed header and a number that
+// would have to be cut are all "not known". Returns the length written.
+int parse_called_number(const char *msg, int msg_len, char *out, int cap);
+
 // Extract the display name of a From/To header. Handles both quoted
 // ("Name Surname") and unquoted (single token) forms, trims whitespace,
 // returns 0 and empty out if no display name is present.

@@ -27,7 +27,8 @@ int64_t web_call_age_s(const stats_call_t *call, int64_t now_us, int64_t now_epo
 
 // One listed call as JSON, as /api/calls lists it and the call webhook
 // (webhook.c) posts it: age_s as web_call_age_s(), epoch_s the call's own
-// time (0 = not known, stats_call_t.epoch_s). The caller owns the returned
+// time (0 = not known, stats_call_t.epoch_s), "called" only when the called
+// number is known (#916). The caller owns the returned
 // object.
 cJSON *web_call_json(const stats_call_t *call, int64_t now_us,
                      int64_t now_epoch);

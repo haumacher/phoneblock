@@ -38,7 +38,7 @@ static void record_checked(const char *number, pb_assessment_t a, bool wildcard)
     r.direct_votes = 7;
     r.range_votes  = 3;
     r.wildcard     = wildcard;
-    stats_record_call_checked(number, "", &r);
+    stats_record_call_checked(number, "", NULL, &r);
 }
 
 // Newest-first entry `i` of the list.
@@ -58,13 +58,13 @@ static void test_test_call_not_counted(void)
     stats_clear_calls();
     stats_counters_t before, after;
     stats_snapshot_counters(&before);
-    stats_record_call_assessed("**622", "", VERDICT_SPAM, PB_ASSESS_TEST);
+    stats_record_call_assessed("**622", "", NULL, VERDICT_SPAM, PB_ASSESS_TEST);
     stats_snapshot_counters(&after);
     CHECK(after.spam_blocked == before.spam_blocked, "spam counter unchanged");
     CHECK(after.total_calls == before.total_calls, "total counter unchanged");
     CHECK(call_at(0).assessment == PB_ASSESS_TEST, "listed as TEST");
 
-    stats_record_call_assessed(NUM_A, "", VERDICT_SPAM, PB_ASSESS_NAME_PATTERN);
+    stats_record_call_assessed(NUM_A, "", NULL, VERDICT_SPAM, PB_ASSESS_NAME_PATTERN);
     stats_snapshot_counters(&after);
     CHECK(after.spam_blocked == before.spam_blocked + 1,
           "a real spam call still counts");
@@ -131,7 +131,7 @@ static void test_counters_only_not_listed(void)
     stats_clear_calls();
     stats_counters_t before, after;
     stats_snapshot_counters(&before);
-    stats_record_call_counters_only(NUM_A, "Max Müller", VERDICT_LEGITIMATE,
+    stats_record_call_counters_only(NUM_A, "Max Müller", NULL, VERDICT_LEGITIMATE,
                                     PB_ASSESS_LEGITIMATE);
     stats_snapshot_counters(&after);
     stats_call_t calls[2];
@@ -157,13 +157,13 @@ static void test_call_listener(void)
     s_heard_count = 0;
     stats_set_call_listener(hear);
 
-    stats_record_call(NUM_A, "Max", VERDICT_LEGITIMATE);
+    stats_record_call(NUM_A, "Max", NULL, VERDICT_LEGITIMATE);
     CHECK(s_heard_count == 1 && s_heard[0] == stats_last_call_seq(),
           "a legitimate call is notified when recorded");
     record_checked(NUM_B, PB_ASSESS_SPAM, false);
     uint32_t spam_seq = stats_last_call_seq();
     CHECK(s_heard_count == 1, "an answered spam call is not notified yet");
-    stats_record_call_counters_only(NUM_A, "Max", VERDICT_LEGITIMATE,
+    stats_record_call_counters_only(NUM_A, "Max", NULL, VERDICT_LEGITIMATE,
                                     PB_ASSESS_LEGITIMATE);
     CHECK(stats_last_call_seq() == spam_seq,
           "a counters-only call gets no sequence number");
@@ -184,11 +184,11 @@ static void test_call_listener(void)
           "a call the dongle did not answer has no duration");
 
     // A caller who hangs up at once, and a call that would overflow the field.
-    stats_record_call(NUM_B, "", VERDICT_SPAM);
+    stats_record_call(NUM_B, "", NULL, VERDICT_SPAM);
     stats_call_ended(stats_last_call_seq(), 400000);
     CHECK(stats_get_call(stats_last_call_seq(), &c) && c.duration_s == 0,
           "under half a second rounds to 0");
-    stats_record_call(NUM_B, "", VERDICT_SPAM);
+    stats_record_call(NUM_B, "", NULL, VERDICT_SPAM);
     stats_call_ended(stats_last_call_seq(), (int64_t)100000 * 1000000);
     CHECK(stats_get_call(stats_last_call_seq(), &c) && c.duration_s == UINT16_MAX,
           "a duration beyond the field is clamped");
@@ -202,7 +202,7 @@ static void test_call_listener(void)
     // calls came in, the first one is gone.
     uint32_t first = s_heard[0];
     for (int i = 0; i < STATS_CALL_CAPACITY - 3; i++)
-        stats_record_call(NUM_B, "", VERDICT_LEGITIMATE);
+        stats_record_call(NUM_B, "", NULL, VERDICT_LEGITIMATE);
     CHECK(!stats_get_call(first, &c), "overwritten call is gone");
     CHECK(stats_get_call(first + 1, &c) && strcmp(c.number, NUM_B) == 0,
           "the next call is still listed");
@@ -212,7 +212,7 @@ static void test_call_listener(void)
 
     stats_set_call_listener(NULL);
     s_heard_count = 0;
-    stats_record_call(NUM_A, "", VERDICT_LEGITIMATE);
+    stats_record_call(NUM_A, "", NULL, VERDICT_LEGITIMATE);
     CHECK(s_heard_count == 0, "removed listener hears nothing");
 }
 
@@ -331,11 +331,11 @@ static void test_reopen(void)
     r.wildcard = true;
     snprintf(r.label, sizeof(r.label), "%s", "(DE) 030 1234567x");
     snprintf(r.location, sizeof(r.location), "%s", "Berlin");
-    stats_record_call_checked(NUM_C, "", &r);
-    stats_record_call(NUM_D, "Max Mustermann", VERDICT_LEGITIMATE);
-    stats_record_call_assessed("**622", "", VERDICT_SPAM, PB_ASSESS_TEST);
-    stats_record_call(NUM_A, "", VERDICT_ERROR);
-    stats_record_call(NUM_B, "", VERDICT_LEGITIMATE);
+    stats_record_call_checked(NUM_C, "", NULL, &r);
+    stats_record_call(NUM_D, "Max Mustermann", NULL, VERDICT_LEGITIMATE);
+    stats_record_call_assessed("**622", "", NULL, VERDICT_SPAM, PB_ASSESS_TEST);
+    stats_record_call(NUM_A, "", NULL, VERDICT_ERROR);
+    stats_record_call(NUM_B, "", NULL, VERDICT_LEGITIMATE);
 
     stats_call_t before[5], after[5];
     int nb = stats_snapshot_calls(before, 5);
@@ -352,7 +352,7 @@ static void test_reopen(void)
           "a call of the earlier boot keeps its time");
     CHECK(s_log_warns == 0 && s_log_errors == 0, "a good file opens without a WARN");
     CHECK(stats_last_call_seq() == last, "last seq restored");
-    stats_record_call(NUM_A, "", VERDICT_LEGITIMATE);
+    stats_record_call(NUM_A, "", NULL, VERDICT_LEGITIMATE);
     CHECK(stats_last_call_seq() == last + 1 && call_at(0).this_boot,
           "sequence numbers go on after the reboot");
     stats_calls_info_t info;
@@ -370,7 +370,7 @@ static void test_wrap_around(void)
     int total = STATS_CALL_CAPACITY + 7;
     for (int i = 0; i < total; i++) {
         snprintf(num, sizeof(num), "+4930123%05d", i);
-        stats_record_call(num, "", VERDICT_LEGITIMATE);
+        stats_record_call(num, "", NULL, VERDICT_LEGITIMATE);
         if (i == 0) first = stats_last_call_seq();
     }
     for (int pass = 0; pass < 2; pass++) {
@@ -405,10 +405,10 @@ static void test_updates_persist(void)
 {
     printf("in-place updates persist:\n");
     stats_clear_calls();
-    stats_record_call(NUM_C, "", VERDICT_SPAM);
+    stats_record_call(NUM_C, "", NULL, VERDICT_SPAM);
     uint32_t spam = stats_last_call_seq();
-    stats_record_call(NUM_D, "", VERDICT_LEGITIMATE);
-    stats_record_call(NUM_A, "", VERDICT_LEGITIMATE);
+    stats_record_call(NUM_D, "", NULL, VERDICT_LEGITIMATE);
+    stats_record_call(NUM_A, "", NULL, VERDICT_LEGITIMATE);
     stats_call_ended(spam, 42400000);
     CHECK(stats_set_display(NUM_D, "Erika Musterfrau") == 1, "name set");
     CHECK(stats_set_assessment(NUM_A, PB_ASSESS_BLACKLIST) == 1, "assessment set");
@@ -453,7 +453,7 @@ static void check_discarded(const char *what)
     snprintf(line, sizeof(line), "%s: empty list, one WARN, file rewritten", what);
     CHECK(ok && info.count == 0 && s_log_warns == 1 && s_log_errors == 0
           && file_size() == STATS_CALLS_FILE_BYTES(STATS_CALL_CAPACITY), line);
-    stats_record_call(NUM_A, "", VERDICT_LEGITIMATE);
+    stats_record_call(NUM_A, "", NULL, VERDICT_LEGITIMATE);
     snprintf(line, sizeof(line), "%s: then works as usual", what);
     CHECK(stats_last_call_seq() == 1 && calls_test_reboot() && call_at(0).seq == 1
           && s_log_warns == 1, line);
@@ -473,7 +473,7 @@ static void test_damaged_file(void)
 
     // A good file, then damaged in different ways.
     stats_clear_calls();
-    stats_record_call(NUM_B, "", VERDICT_LEGITIMATE);
+    stats_record_call(NUM_B, "", NULL, VERDICT_LEGITIMATE);
     uint32_t want = stats_last_call_seq();
     FILE *f = fopen(s_calls_file, "rb");
     size_t good = f ? fread(buf, 1, sizeof(buf), f) : 0;
@@ -523,7 +523,7 @@ static void test_time_backfill(void)
     printf("call time back-fill:\n");
     stats_clear_calls();
     s_epoch = 0;                         // clock not set yet
-    stats_record_call(NUM_C, "", VERDICT_LEGITIMATE);
+    stats_record_call(NUM_C, "", NULL, VERDICT_LEGITIMATE);
     uint32_t early = stats_last_call_seq();
     stats_call_t c;
     CHECK(stats_get_call(early, &c) && c.epoch_s == 0 && c.this_boot,
@@ -542,12 +542,12 @@ static void test_time_backfill(void)
 
     // A call of this (new) boot before the clock, then a reboot before it
     // was set: that call keeps "time unknown" for good.
-    stats_record_call(NUM_D, "", VERDICT_LEGITIMATE);
+    stats_record_call(NUM_D, "", NULL, VERDICT_LEGITIMATE);
     uint32_t lost = stats_last_call_seq();
     CHECK(calls_test_reboot(), "reopened again");
     s_epoch = 1793200000;
     stats_time_synced();
-    stats_record_call(NUM_A, "", VERDICT_LEGITIMATE);
+    stats_record_call(NUM_A, "", NULL, VERDICT_LEGITIMATE);
     CHECK(stats_get_call(lost, &c) && c.epoch_s == 0 && !c.this_boot,
           "a call of an earlier boot without a time stays 0");
     CHECK(stats_get_call(stats_last_call_seq(), &c) && c.epoch_s == 1793200000,
@@ -555,10 +555,10 @@ static void test_time_backfill(void)
 
     // The lazy path: no "synced" event, the next write back-fills.
     s_epoch = 0;
-    stats_record_call(NUM_B, "", VERDICT_LEGITIMATE);
+    stats_record_call(NUM_B, "", NULL, VERDICT_LEGITIMATE);
     uint32_t lazy = stats_last_call_seq();
     s_epoch = 1793300000;
-    stats_record_call(NUM_A, "", VERDICT_LEGITIMATE);
+    stats_record_call(NUM_A, "", NULL, VERDICT_LEGITIMATE);
     s_epoch = 0;
     CHECK(calls_test_reboot() && stats_get_call(lazy, &c)
           && c.epoch_s >= 1793300000 - 1 && c.epoch_s <= 1793300000,
@@ -569,9 +569,9 @@ static void test_reset_counters(void)
 {
     printf("reset counters:\n");
     stats_clear_calls();
-    stats_record_call(NUM_A, "", VERDICT_SPAM);
-    stats_record_call(NUM_A, "", VERDICT_LEGITIMATE);
-    stats_record_call(NUM_A, "", VERDICT_ERROR);
+    stats_record_call(NUM_A, "", NULL, VERDICT_SPAM);
+    stats_record_call(NUM_A, "", NULL, VERDICT_LEGITIMATE);
+    stats_record_call(NUM_A, "", NULL, VERDICT_ERROR);
     stats_counters_t c;
     stats_snapshot_counters(&c);
     CHECK(c.total_calls >= 3 && c.spam_blocked >= 1 && c.legitimate >= 1
@@ -589,7 +589,7 @@ static void test_reset_counters(void)
     CHECK(call_at(0).verdict == VERDICT_ERROR && call_at(2).verdict == VERDICT_SPAM,
           "listed calls unchanged");
 
-    stats_record_call(NUM_A, "", VERDICT_SPAM);
+    stats_record_call(NUM_A, "", NULL, VERDICT_SPAM);
     stats_snapshot_counters(&c);
     CHECK(c.total_calls == 1 && c.spam_blocked == 1, "counting continues from zero");
 }
@@ -597,7 +597,7 @@ static void test_reset_counters(void)
 static void test_clear_persists(void)
 {
     printf("clear:\n");
-    stats_record_call(NUM_A, "", VERDICT_LEGITIMATE);
+    stats_record_call(NUM_A, "", NULL, VERDICT_LEGITIMATE);
     uint32_t last = stats_last_call_seq();
     stats_clear_calls();
     stats_calls_info_t info;
@@ -608,7 +608,7 @@ static void test_clear_persists(void)
     stats_calls_info(&info);
     stats_call_t c;
     CHECK(info.count == 0 && !stats_get_call(last, &c), "still empty after the reboot");
-    stats_record_call(NUM_A, "", VERDICT_LEGITIMATE);
+    stats_record_call(NUM_A, "", NULL, VERDICT_LEGITIMATE);
     CHECK(stats_last_call_seq() == last + 1, "sequence numbers go on after a clear");
 }
 
@@ -621,7 +621,7 @@ static void test_no_file(void)
     stats_snapshot_counters(&before);
     s_heard_count = 0;
     stats_set_call_listener(hear);
-    stats_record_call(NUM_A, "", VERDICT_LEGITIMATE);
+    stats_record_call(NUM_A, "", NULL, VERDICT_LEGITIMATE);
     stats_snapshot_counters(&after);
     stats_call_t c[1];
     CHECK(after.total_calls == before.total_calls + 1 && stats_snapshot_calls(c, 1) == 0
@@ -670,6 +670,145 @@ static void test_read_errors_paged(void)
     CHECK(stats_read_errors(stats_errors_mark(), 0, &e, 1) == 0, "empty after clearing");
 }
 
+// --- The called number (#916) --------------------------------------------
+
+#define OWN_1 "+493012345601"
+#define OWN_2 "+493012345678901"      // the longest: '+' and 15 digits
+
+static void test_called_number(void)
+{
+    printf("called number:\n");
+    stats_clear_calls();
+    pb_check_result_t r;
+    memset(&r, 0, sizeof(r));
+    stats_record_call(NUM_A, "Max", OWN_1, VERDICT_LEGITIMATE);
+    stats_record_call_assessed("", "", OWN_2, VERDICT_LEGITIMATE, PB_ASSESS_UNKNOWN);
+    stats_record_call_checked(NUM_B, "", OWN_1, &r);
+    stats_record_call(NUM_C, "", "", VERDICT_LEGITIMATE);
+    stats_record_call(NUM_D, "", OWN_2 "2", VERDICT_LEGITIMATE);
+    // A caller's number that needs the whole field, and the longest that
+    // leaves room (31 characters).
+#define LONG_31 "sip:0123456789012345678901@host"
+#define LONG_32 "sip:01234567890123456789012@host"
+    stats_record_call(LONG_32, "", OWN_1, VERDICT_ERROR);
+    stats_record_call(LONG_31, "", OWN_2, VERDICT_ERROR);
+    // Row updates write the record back as a whole.
+    CHECK(stats_set_display(NUM_B, "Erika") == 1
+          && stats_set_assessment(NUM_A, PB_ASSESS_BLACKLIST) == 1, "rows updated");
+    for (int pass = 0; pass < 2; pass++) {
+        CHECK(strcmp(call_at(6).called, OWN_1) == 0 && strcmp(call_at(6).number, NUM_A) == 0,
+              "phone book call");
+        CHECK(strcmp(call_at(5).called, OWN_2) == 0 && call_at(5).number[0] == '\0',
+              "anonymous call, longest called number");
+        CHECK(strcmp(call_at(4).called, OWN_1) == 0 && strcmp(call_at(4).display, "Erika") == 0,
+              "checked call");
+        CHECK(call_at(3).called[0] == '\0', "not known");
+        CHECK(call_at(2).called[0] == '\0', "too long: not known, not cut");
+        CHECK(strcmp(call_at(1).number, LONG_32) == 0 && call_at(1).called[0] == '\0',
+              "a long caller's number stays whole, without a called number");
+        CHECK(strcmp(call_at(0).number, LONG_31) == 0 && strcmp(call_at(0).called, OWN_2) == 0,
+              "31 characters leave room for the called number");
+        pb_assessment_t a;
+        CHECK(stats_assessment_for_number(LONG_31, &a) && stats_assessment_for_number(LONG_32, &a),
+              "both are found by number");
+        CHECK(!stats_assessment_for_number(LONG_31 OWN_2, &a), "the called number is no part of it");
+        if (pass == 0) CHECK(calls_test_reboot(), "reopened");
+    }
+}
+
+// The file as the firmware up to 2.0.3 wrote it, laid out here on its own
+// so that a change of the current record shows up: format version 1.
+typedef struct {
+    uint32_t magic;
+    uint16_t version, record_size, capacity, reserved0;
+    uint32_t floor_seq, mailed_seq;
+    uint8_t  reserved[12];
+} old_header_t;
+
+typedef struct {
+    uint32_t seq, uptime_s;
+    int64_t  epoch_s;
+    int32_t  direct_votes, range_votes;
+    uint16_t duration_s;
+    uint8_t  verdict, assessment, wildcard, source, reserved[2];
+    char     number[48];
+    char     display[48];
+    char     label[32];
+    char     location[80];
+} old_record_t;
+
+_Static_assert(sizeof(old_header_t) == 32 && sizeof(old_record_t) == 240, "2.0.3 layout");
+
+// 47 characters, the longest an old record holds; from the 33rd on these
+// digits would read as a called number.
+#define OLD_LONG "sip:0123456789012345678901234567012345678901234"
+#define OLD_32   "sip:0123456789012345678901234567"
+
+static void test_old_file(void)
+{
+    printf("call file of 2.0.3:\n");
+    static uint8_t buf[sizeof(old_header_t) + STATS_CALL_CAPACITY * sizeof(old_record_t)];
+    memset(buf, 0, sizeof(buf));
+    old_header_t h = { .magic = 0x4C434250u, .version = 1, .record_size = 240,
+                       .capacity = STATS_CALL_CAPACITY, .floor_seq = 1 };
+    memcpy(buf, &h, sizeof(h));
+    static const char *const numbers[] = { NUM_A, OLD_LONG, OLD_32, "" };
+    for (uint32_t seq = 1; seq <= 4; seq++) {
+        old_record_t rec = { .seq = seq, .epoch_s = 1793000000 + seq, .duration_s = 7,
+                             .verdict = VERDICT_ERROR, .assessment = PB_ASSESS_ERROR };
+        snprintf(rec.number, sizeof(rec.number), "%s", numbers[seq - 1]);
+        memcpy(buf + sizeof(h) + seq * sizeof(rec), &rec, sizeof(rec));
+    }
+    CHECK(strlen(OLD_LONG) == 47 && strlen(OLD_32) == 32, "fixture lengths");
+    stats_calls_close();
+    put_file(buf, sizeof(buf));
+    s_log_warns = s_log_errors = 0;
+    CHECK(stats_calls_open(s_calls_file) && s_log_warns == 0 && s_log_errors == 0,
+          "opened without a WARN");
+    stats_calls_info_t info;
+    stats_calls_info(&info);
+    CHECK(info.count == 4 && info.newest_seq == 4, "all calls kept");
+    bool same = true, unknown = true;
+    for (int i = 0; i < 4; i++) {
+        stats_call_t c = call_at(i);
+        same = same && strcmp(c.number, numbers[3 - i]) == 0
+            && c.epoch_s == 1793000004 - i && c.duration_s == 7;
+        unknown = unknown && c.called[0] == '\0';
+    }
+    CHECK(same, "numbers, times and durations as written");
+    CHECK(unknown, "no called number, also after a long caller's number");
+
+    // The row actions find the long numbers and leave them whole.
+    pb_assessment_t a;
+    char name[STATS_DISPLAY_LEN];
+    CHECK(stats_set_display(OLD_LONG, "Erika") == 1
+          && stats_set_assessment(OLD_LONG, PB_ASSESS_LEGITIMATE) == 1, "long number: updated");
+    CHECK(stats_assessment_for_number(OLD_LONG, &a) && a == PB_ASSESS_LEGITIMATE
+          && stats_display_for_number(OLD_LONG, name, sizeof(name))
+          && strcmp(name, "Erika") == 0, "long number: found");
+    CHECK(stats_set_assessment(OLD_32, PB_ASSESS_BLACKLIST) == 1
+          && stats_assessment_for_number(OLD_32, &a) && a == PB_ASSESS_BLACKLIST,
+          "32 characters: only that row, not the longer number with this start");
+    CHECK(strcmp(call_at(2).number, OLD_LONG) == 0 && call_at(2).called[0] == '\0'
+          && call_at(2).assessment == PB_ASSESS_LEGITIMATE, "long number: whole after the updates");
+
+    // New calls join the old ones.
+    stats_record_call(NUM_B, "", OWN_1, VERDICT_LEGITIMATE);
+    CHECK(calls_test_reboot() && call_at(0).seq == 5
+          && strcmp(call_at(0).called, OWN_1) == 0 && call_at(4).called[0] == '\0'
+          && strcmp(call_at(4).number, NUM_A) == 0, "a new call beside them");
+
+    // Read back by the old layout (a rollback): the number ends where it should.
+    FILE *f = fopen(s_calls_file, "rb");
+    old_record_t rec;
+    memset(&rec, 0, sizeof(rec));
+    bool ok = f && fseek(f, sizeof(h) + 5 * sizeof(rec), SEEK_SET) == 0
+           && fread(&rec, sizeof(rec), 1, f) == 1;
+    if (f) fclose(f);
+    CHECK(ok && rec.seq == 5 && strcmp(rec.number, NUM_B) == 0,
+          "2.0.3 reads the caller's number of a new record");
+}
+
 int main(void)
 {
     stats_setup();
@@ -691,6 +830,8 @@ int main(void)
     test_clear_persists();
     test_no_file();
     test_damaged_file();
+    test_called_number();
+    test_old_file();
     test_read_errors_paged();
     calls_test_cleanup();
     printf("\n%d checks, %d failed\n", tests_run, tests_failed);

@@ -42,7 +42,7 @@ static void record_checked(const char *number, verdict_t verdict,
     r.verdict      = verdict;
     r.assessment   = a;
     r.direct_votes = direct_votes;
-    stats_record_call_checked(number, "", &r);
+    stats_record_call_checked(number, "", NULL, &r);
 }
 
 static int badge(void)
@@ -62,10 +62,10 @@ static void test_badge(void)
     CHECK(badge() == 0, "empty list → no badge");
 
     record_checked("+4930111111", VERDICT_SPAM, PB_ASSESS_SPAM, 12);
-    stats_record_call("+4930222222", "Max Müller", VERDICT_LEGITIMATE);
-    stats_record_call_assessed("+4930333333", "tellows Score 9", VERDICT_SPAM,
+    stats_record_call("+4930222222", "Max Müller", NULL, VERDICT_LEGITIMATE);
+    stats_record_call_assessed("+4930333333", "tellows Score 9", NULL, VERDICT_SPAM,
                                PB_ASSESS_NAME_PATTERN);
-    stats_record_call_assessed("**622", "", VERDICT_SPAM, PB_ASSESS_TEST);
+    stats_record_call_assessed("**622", "", NULL, VERDICT_SPAM, PB_ASSESS_TEST);
     record_checked("+4930444444", VERDICT_LEGITIMATE, PB_ASSESS_SUSPECT, 2);
     CHECK(badge() == 2, "[SPAM, LEGIT, SPAM(name), TEST, SUSPECT] → 2");
 
@@ -81,7 +81,7 @@ static void test_badge(void)
     stats_clear_calls();
     CHECK(badge() == 0, "cleared list → badge gone");
 
-    stats_record_call_assessed("", "", VERDICT_SPAM, PB_ASSESS_ANONYMOUS);
+    stats_record_call_assessed("", "", NULL, VERDICT_SPAM, PB_ASSESS_ANONYMOUS);
     CHECK(badge() == 1, "anonymous answered calls remain in the blocked counter");
     stats_clear_calls();
 
@@ -91,7 +91,7 @@ static void test_badge(void)
         record_checked(num, VERDICT_SPAM, PB_ASSESS_SPAM, 3);
     }
     CHECK(badge() == DM_BADGE_CALLS, "12 spam calls → 10 (the newest counted)");
-    stats_record_call("+4930999999", "", VERDICT_LEGITIMATE);
+    stats_record_call("+4930999999", "", NULL, VERDICT_LEGITIMATE);
     CHECK(badge() == DM_BADGE_CALLS - 1, "oldest spam call dropped out of the count");
     stats_clear_calls();
 }

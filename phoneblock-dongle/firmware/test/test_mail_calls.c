@@ -106,7 +106,7 @@ static void record_mixed(void)
     stats_call_t calls[8];
     int n = mixed(calls);
     for (int i = n - 1; i >= 0; i--) {
-        stats_record_call_assessed(calls[i].number, "", calls[i].verdict,
+        stats_record_call_assessed(calls[i].number, "", NULL, calls[i].verdict,
                                    calls[i].assessment);
     }
 }
@@ -146,9 +146,9 @@ static void test_new_calls(void)
     mail_calls_window(false, false, &w);
     CHECK(w.new_calls == 0 && w.through_seq == 0, "after the mail nothing is new");
 
-    stats_record_call("+4930000011", "", VERDICT_LEGITIMATE);
-    stats_record_call("+4930000012", "", VERDICT_SPAM);
-    stats_record_call("+4930000013", "", VERDICT_LEGITIMATE);
+    stats_record_call("+4930000011", "", NULL, VERDICT_LEGITIMATE);
+    stats_record_call("+4930000012", "", NULL, VERDICT_SPAM);
+    stats_record_call("+4930000013", "", NULL, VERDICT_LEGITIMATE);
     mail_calls_window(false, false, &w);
     CHECK(w.new_calls == 3 && w.not_listed == 0, "three newer than the mark");
     CHECK(read_all(&w, 8, got, 8) == 3 && strcmp(got[0].number, "+4930000013") == 0
@@ -183,7 +183,7 @@ static void test_more_than_capacity(void)
     int total = STATS_CALL_CAPACITY + 5;
     for (int i = 0; i < total; i++) {
         snprintf(num, sizeof(num), "+4930123%05d", i);
-        stats_record_call(num, "", i % 2 ? VERDICT_SPAM : VERDICT_LEGITIMATE);
+        stats_record_call(num, "", NULL, i % 2 ? VERDICT_SPAM : VERDICT_LEGITIMATE);
     }
     mail_calls_window(false, false, &w);
     CHECK(w.new_calls == STATS_CALL_CAPACITY && w.not_listed == 5,
@@ -194,9 +194,9 @@ static void test_more_than_capacity(void)
     mail_calls_mark_sent(&w);
 
     // A cleared list: its calls are neither reported nor missing.
-    stats_record_call("+4930000021", "", VERDICT_LEGITIMATE);
+    stats_record_call("+4930000021", "", NULL, VERDICT_LEGITIMATE);
     stats_clear_calls();
-    stats_record_call("+4930000022", "", VERDICT_LEGITIMATE);
+    stats_record_call("+4930000022", "", NULL, VERDICT_LEGITIMATE);
     mail_calls_window(false, false, &w);
     CHECK(w.new_calls == 1 && w.not_listed == 0, "cleared calls are not counted as missing");
 }
