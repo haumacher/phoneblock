@@ -165,6 +165,18 @@ public class CreateAuthTokenServlet extends HttpServlet {
 				redirectUrl = ServletUtil.withParam(redirectUrl,
 					STATE, state);
 				break;
+			case "phony":
+				redirectUrl = ServletUtil.withParam("phony://phoneblock-auth",
+					TOKEN_PARAM, token);
+				redirectUrl = ServletUtil.withParam(redirectUrl,
+					STATE, state);
+				break;
+			case "SmartCallShield":
+				redirectUrl = ServletUtil.withParam("smartcallshield://auth",
+					TOKEN_PARAM, token);
+				redirectUrl = ServletUtil.withParam(redirectUrl,
+					STATE, state);
+				break;
 			case APP_ID_DONGLE:
 				redirectUrl = ServletUtil.withParam(callback,
 					TOKEN_PARAM, token);
