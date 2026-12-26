@@ -30,7 +30,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
+
+      # The key and the path are those of server-release.yml, which reads the cache of master.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
 
       - name: Test
         id: mvn-test
