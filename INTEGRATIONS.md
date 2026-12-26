@@ -105,6 +105,8 @@ Before integrating, you need to register your app with PhoneBlock to receive an 
 - `AntiScam` → Redirects to `de.antiscam.app://phoneblock-auth` (Android call screening, offline DE/AT list; `state` round-tripped for CSRF protection; User-Agent `AntiScam/…`)
 - `Telqivo` → Redirects to `telqivo://auth` (Android phone/messages/contacts app; `state` round-tripped for CSRF protection; User-Agent `Telqivo/…`)
 - `MySciFiPhoneApp` → Redirects to `myscifiphone://phoneblock-auth` (Android phone app MySci_Fi_Phone_App; `state` round-tripped for CSRF protection; User-Agent `MySciFiPhoneApp/…`)
+- `phony` → Redirects to `phony://phoneblock-auth` (iOS CallKit call blocker; `state` round-tripped for CSRF protection; User-Agent `Phony/…`)
+- `SmartCallShield` → Redirects to `smartcallshield://auth` (Android call screening; `state` round-tripped for CSRF protection; User-Agent `SmartCallShield/…`)
 
 ### Step 5: Token Reception
 

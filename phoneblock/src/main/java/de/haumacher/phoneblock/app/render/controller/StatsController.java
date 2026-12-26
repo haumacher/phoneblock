@@ -32,7 +32,9 @@ public class StatsController extends DefaultController {
 		Map.entry("Rufnummernsperre", "Rufnummernsperre"),
 		Map.entry("AntiScam", "Anti Scam"),
 		Map.entry("Telqivo", "Telqivo"),
-		Map.entry("MySciFiPhoneApp", "MySci_Fi_Phone_App"));
+		Map.entry("MySciFiPhoneApp", "MySci_Fi_Phone_App"),
+		Map.entry("Phony", "Phony"),
+		Map.entry("SmartCallShield", "Smart Call Shield"));
 
 
 	/**

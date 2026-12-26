@@ -19,6 +19,8 @@ public class TestStatsController {
 	void testRegisteredAgentLabels() {
 		assertEquals("MySci_Fi_Phone_App", StatsController.DEFAULT_VISIBLE_AGENTS.get("MySciFiPhoneApp"));
 		assertEquals("Telqivo", StatsController.DEFAULT_VISIBLE_AGENTS.get("Telqivo"));
+		assertEquals("Phony", StatsController.DEFAULT_VISIBLE_AGENTS.get("Phony"));
+		assertEquals("Smart Call Shield", StatsController.DEFAULT_VISIBLE_AGENTS.get("SmartCallShield"));
 	}
 
 }

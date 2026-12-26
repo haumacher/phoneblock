@@ -20,13 +20,27 @@ public class TestAppRegistration {
 
 	@Test
 	void testMySciFiPhoneApp() {
+		assertRedirect("MySciFiPhoneApp", "myscifiphone", "phoneblock-auth");
+	}
+
+	@Test
+	void testPhony() {
+		assertRedirect("phony", "phony", "phoneblock-auth");
+	}
+
+	@Test
+	void testSmartCallShield() {
+		assertRedirect("SmartCallShield", "smartcallshield", "auth");
+	}
+
+	private static void assertRedirect(String appId, String scheme, String host) {
 		// A state with characters that need encoding must arrive unchanged after decoding (#840).
 		String state = "a1/b2+c3=&x y";
-		String url = CreateAuthTokenServlet.redirectUrl("MySciFiPhoneApp", "token-A", state, null, "/phoneblock");
+		String url = CreateAuthTokenServlet.redirectUrl(appId, "token-A", state, null, "/phoneblock");
 
 		URI uri = URI.create(url);
-		assertEquals("myscifiphone", uri.getScheme());
-		assertEquals("phoneblock-auth", uri.getHost());
+		assertEquals(scheme, uri.getScheme());
+		assertEquals(host, uri.getHost());
 		assertEquals(Map.of("loginToken", "token-A", "state", state), query(uri));
 	}
 
