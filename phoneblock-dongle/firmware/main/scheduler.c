@@ -56,6 +56,10 @@ static const char *TAG = "scheduler";
 #define RETRY_MIN_S  (5 * 60)
 #define RETRY_MAX_S  DAY_S
 
+// Delay before the one retry of a self-test that did not reach the server:
+// long enough to outlast a server restart or a short outage.
+#define SELFTEST_RETRY_S  (10 * 60)
+
 // next_due_us of a RETRY job that has succeeded and has no recheck: it only
 // runs again on a manual trigger.
 #define NEVER_US     INT64_MAX
@@ -71,12 +75,14 @@ static pb_event_t *s_events;
 // RETRY: fire once after first_delay_s and repeat with backoff only until
 // an attempt succeeds; after that, recheck_s (±jitter_s) later if set, and
 // otherwise only on a manual trigger (sched_retry_delay_s()).
-typedef enum { SCHED_INTERVAL, SCHED_DAILY, SCHED_RETRY } sched_kind_t;
+// RETRY_ONCE: like INTERVAL, but a failed run is repeated once, retry_s
+// later (sched_retry_once_delay_s()).
+typedef enum { SCHED_INTERVAL, SCHED_DAILY, SCHED_RETRY, SCHED_RETRY_ONCE } sched_kind_t;
 
 typedef struct {
     const char  *name;
     sched_kind_t kind;
-    // INTERVAL jobs:
+    // INTERVAL / RETRY_ONCE jobs:
     uint32_t    interval_s;
     uint32_t    jitter_s;
     // First run delay in seconds: 0 = wait a full interval / until the
@@ -98,9 +104,14 @@ typedef struct {
     bool      (*attempt)(void);
     uint32_t    backoff_s;
     uint32_t    recheck_s;
+    // RETRY_ONCE jobs: returns whether the run succeeded; will_retry says
+    // whether a failure is followed by the retry. retrying: the next run is
+    // that retry.
+    bool      (*run_once)(bool will_retry);
+    uint32_t    retry_s;
+    bool        retrying;
 } sched_job_t;
 
-static void run_selftest(void)  { selftest_run(); }
 static void run_fw_update(void) { firmware_update_run(); }
 static void run_sync(void)      { sync_run(false); }   // scheduled: honour toggle
 // Send the one-shot firmware-update notice first (no-op unless an OTA just
@@ -148,7 +159,7 @@ static void run_blocklist(void) { blocklist_sync_run(); }
 // wants. Daily jobs fall back to a retry until the clock is set and keep
 // their boot-relative first run via first_delay_s.
 static sched_job_t s_jobs[] = {
-    { .name = "selftest",  .kind = SCHED_INTERVAL, .interval_s = DAY_S, .jitter_s = JITTER_S, .run = run_selftest },
+    { .name = "selftest",  .kind = SCHED_RETRY_ONCE, .interval_s = DAY_S, .jitter_s = JITTER_S, .run_once = selftest_run, .retry_s = SELFTEST_RETRY_S },
     { .name = "fw_update", .kind = SCHED_INTERVAL, .interval_s = DAY_S, .jitter_s = JITTER_S, .run = run_fw_update },
     { .name = "sync",      .kind = SCHED_INTERVAL, .interval_s = DAY_S, .jitter_s = JITTER_S, .run = run_sync },
     { .name = "mail",      .kind = SCHED_DAILY,    .at_hour = MAIL_DAILY_HOUR, .first_delay_s = MAIL_FIRST_DELAY_S, .run = run_mail },
@@ -190,6 +201,16 @@ static void run_retry(sched_job_t *j)
     j->next_due_us = delay == SCHED_NEVER_S
         ? NEVER_US
         : (int64_t)pb_monotonic_us() + (int64_t)delay * 1000000;
+}
+
+// Run a RETRY_ONCE job and schedule its next run (sched_retry_once_delay_s()).
+static void run_retry_once(sched_job_t *j)
+{
+    bool ok = j->run_once(!j->retrying);
+    uint32_t delay = sched_retry_once_delay_s(j->interval_s, j->jitter_s, j->retry_s,
+                                              ok, &j->retrying, pb_random_u32());
+    if (j->retrying) pb_log_info(TAG, "%s failed, retry in %u s", j->name, (unsigned)delay);
+    j->next_due_us = (int64_t)pb_monotonic_us() + (int64_t)delay * 1000000;
 }
 
 static int64_t next_due(const sched_job_t *j, int64_t now)
@@ -303,6 +324,8 @@ static void scheduler_task(void *arg)
             if (now >= s_jobs[i].next_due_us) {
                 if (s_jobs[i].kind == SCHED_RETRY) {
                     run_retry(&s_jobs[i]);
+                } else if (s_jobs[i].kind == SCHED_RETRY_ONCE) {
+                    run_retry_once(&s_jobs[i]);
                 } else {
                     s_jobs[i].run();
                     s_jobs[i].next_due_us = next_due(&s_jobs[i],

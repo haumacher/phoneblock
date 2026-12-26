@@ -173,10 +173,15 @@ typedef enum {
 // HTTP 200 body "ok"). Returns PB_SELFTEST_OK on success, otherwise the
 // kind of failure. Logs the outcome and records a stats error on failure.
 //
+// `will_retry` says that the caller tries again after
+// PB_SELFTEST_UNREACHABLE: a failed request is then recorded as a warning
+// instead of an error, including the lines of the ESP-IDF libraries. A
+// failure with an HTTP answer is recorded as an error either way.
+//
 // If `phases_opt` is non-NULL it receives the latency breakdown of the
 // /api/test call (see api_phases_t). Pass NULL when latency is not
 // measured.
-pb_selftest_t phoneblock_selftest(api_phases_t *phases_opt);
+pb_selftest_t phoneblock_selftest(api_phases_t *phases_opt, bool will_retry);
 
 // Reads the country dial prefix ("+49", "+44", …) of the PhoneBlock
 // account this dongle's token belongs to, via GET /api/account. On

@@ -24,6 +24,8 @@ static void log_sink(char level, const char *tag, const char *fmt,
     else if (level == 'W') ring_level = STATS_LOG_LEVEL_WARN;
     else if (level == 'I' && config_log_info()) ring_level = STATS_LOG_LEVEL_INFO;
     else return;
+    if (level == 'E' && log_capture_has_errors_as_warnings())
+        ring_level = STATS_LOG_LEVEL_WARN;
 
     // Linux threads have ample stack, so the line is formatted locally;
     // stats_record_error() copies it under the stats lock.
