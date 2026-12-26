@@ -32,7 +32,17 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-          cache: maven
+
+      # Not the cache of setup-java: it is found for the same pom.xml files only, so every release,
+      # which changes their version, would download everything again and fail when Maven Central
+      # limits the requests of the runner (429). Here the latest cache of master serves then.
+      # The workflow "test.yml" fills it: a tag cannot read the cache of another tag.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
 
       - uses: subosito/flutter-action@v2
         with:
