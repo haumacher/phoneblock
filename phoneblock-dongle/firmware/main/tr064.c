@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "config.h"
+#include "fb_contact.h"
 #include "http_util.h"
 #include "platform.h"
 #include "sip_client_pick.h"
@@ -35,6 +36,12 @@ static const char *TAG = "tr064";
 
 #define SOAP_ENVELOPE_CAP 2048
 #define SOAP_RESPONSE_CAP 4096
+// What an envelope holds besides the arguments: ~550 bytes of XML, the user
+// name, the challenge and a 2FA token.
+#define SOAP_ENVELOPE_ROOM 1024
+// Answer buffer for one phone book entry. Entries with a handful of numbers
+// are about 1 KB in their escaped form; one that does not fit is refused.
+#define PB_ENTRY_RESPONSE_CAP 6144
 
 // ---------------------------------------------------------------------------
 // MD5 → lowercase hex (mbedtls wrapper)
@@ -206,7 +213,10 @@ static int call_action(const char *url,
                              int *out_err_code,
                              char *out_err_msg, size_t err_msg_cap)
 {
-    char *env = malloc(SOAP_ENVELOPE_CAP);
+    // A whole phone book entry as the argument is longer than any other.
+    size_t env_cap = (args_xml ? strlen(args_xml) : 0) + SOAP_ENVELOPE_ROOM;
+    if (env_cap < SOAP_ENVELOPE_CAP) env_cap = SOAP_ENVELOPE_CAP;
+    char *env = malloc(env_cap);
     if (!env) return PB_ERR_NO_MEM;
 
     char soap_action[160];
@@ -224,7 +234,7 @@ static int call_action(const char *url,
     } while (0)
 
     // --- Step 1: InitChallenge ---
-    build_init_challenge(env, SOAP_ENVELOPE_CAP, service, action,
+    build_init_challenge(env, env_cap, service, action,
                          admin_user, args_xml, token_2fa);
     int status = 0;
     int err = post_soap(url, soap_action, env, resp, resp_cap, &status);
@@ -269,7 +279,7 @@ static int call_action(const char *url,
     char auth_hex[33];
     compute_auth_response(admin_user, realm, admin_pass, nonce, auth_hex);
 
-    build_client_auth(env, SOAP_ENVELOPE_CAP, service, action,
+    build_client_auth(env, env_cap, service, action,
                       admin_user, realm, nonce, auth_hex, args_xml, token_2fa);
     resp[0] = '\0';
     err = post_soap(url, soap_action, env, resp, resp_cap, &status);
@@ -856,6 +866,231 @@ int tr064_phonebook_add(const char *host, int port,
              phonebook_id, out_uid ? out_uid : "?");
     free(resp);
     return PB_OK;
+}
+
+// The download address of a phone book (GetPhonebook).
+static int phonebook_url(const char *host, int port,
+                         const char *user, const char *pass,
+                         int phonebook_id, char *out, size_t cap,
+                         int *out_err_code, char *out_err_msg, size_t err_msg_cap)
+{
+    char url[96];
+    snprintf(url, sizeof(url), "http://%s:%d" ONTEL_CONTROL, host, port);
+    char args[48];
+    snprintf(args, sizeof(args),
+             "<NewPhonebookID>%d</NewPhonebookID>", phonebook_id);
+
+    out[0] = '\0';
+    char *resp = malloc(SOAP_RESPONSE_CAP);
+    if (!resp) return PB_ERR_NO_MEM;
+    int err = call_action(url, ONTEL_SERVICE, user, pass,
+                          "GetPhonebook", args, NULL, resp, SOAP_RESPONSE_CAP,
+                          out_err_code, out_err_msg, err_msg_cap);
+    if (err == PB_OK) {
+        xml_find_text(resp, "NewPhonebookURL", out, cap);
+        xml_unescape_inplace(out);
+        if (!out[0]) {
+            pb_log_err(TAG, "GetPhonebook(%d): no phone book URL", phonebook_id);
+            err = PB_FAIL;
+        }
+    }
+    free(resp);
+    return err;
+}
+
+int tr064_phonebook_search(const char *host, int port,
+                           const char *user, const char *pass,
+                           int phonebook_id, const char *query,
+                           fb_contact_match_fn on_match, void *ctx,
+                           bool *out_more,
+                           int *out_err_code,
+                           char *out_err_msg, size_t err_msg_cap)
+{
+    // On the heap: the httpd stack is small.
+    struct search_work {
+        fb_contact_search_t search;
+        char url[256];
+        char buf[512];
+    } *w = malloc(sizeof(*w));
+    if (!w) return PB_ERR_NO_MEM;
+
+    int err = PB_ERR_INVALID_ARG;
+    pb_http_stream_t *stream = NULL;
+    if (!fb_contact_search_init(&w->search, query, on_match, ctx)) goto done;
+    err = phonebook_url(host, port, user, pass, phonebook_id, w->url, sizeof(w->url),
+                        out_err_code, out_err_msg, err_msg_cap);
+    if (err != PB_OK) goto done;
+
+    // The URL carries a session ID, so it is not logged.
+    const pb_http_header_t headers[] = {
+        { "User-Agent", http_util_user_agent() },
+        { "Accept", "application/xml" },
+    };
+    int status = 0;
+    int64_t length = 0;
+    err = PB_FAIL;
+    int rc = pb_http_stream_open(w->url, headers, sizeof(headers) / sizeof(headers[0]),
+                                 5000, &stream, &status, &length);
+    if (rc != PB_HTTP_OK || status != 200) {
+        pb_log_err(TAG, "phone book %d download: %s, HTTP %d", phonebook_id,
+                   pb_http_err_name(rc), status);
+        goto done;
+    }
+    bool wanted = true;
+    int n = 0;
+    while (wanted && (n = pb_http_stream_read(stream, w->buf, sizeof(w->buf))) > 0) {
+        if (pb_watchdog_is_subscribed()) pb_watchdog_reset();
+        wanted = fb_contact_search_feed(&w->search, w->buf, (size_t)n);
+    }
+    if (wanted) {
+        // Without its end some contacts may be missing from the matches.
+        pb_log_err(TAG, "phone book %d download cut short", phonebook_id);
+        goto done;
+    }
+    if (out_more) *out_more = w->search.more;
+    err = PB_OK;
+done:
+    pb_http_stream_close(stream);
+    free(w);
+    return err;
+}
+
+// Fetches entry `uid` and builds the arguments that write it back with the
+// new number, in *out_args (to be freed). The answer buffer is freed again
+// before the write.
+static tr064_contact_result_t entry_with_number(
+    const char *url, const char *user, const char *pass,
+    int phonebook_id, const char *uid,
+    const char *number, const char *type, const char *dial_prefix,
+    char **out_args, char *out_name, size_t name_cap,
+    int *out_err_code, char *out_err_msg, size_t err_msg_cap)
+{
+    char args[128];
+    snprintf(args, sizeof(args),
+             "<NewPhonebookID>%d</NewPhonebookID>"
+             "<NewPhonebookEntryUniqueID>%s</NewPhonebookEntryUniqueID>",
+             phonebook_id, uid);
+    tr064_contact_result_t result = TR064_CONTACT_FAILED;
+    fb_contact_edit_t *edit = malloc(sizeof(*edit));
+    char *resp = malloc(PB_ENTRY_RESPONSE_CAP);
+    if (!edit || !resp) goto done;
+    resp[0] = '\0';
+
+    int code = 0;
+    int err = call_action(url, ONTEL_SERVICE, user, pass,
+                          "GetPhonebookEntryUID", args, NULL,
+                          resp, PB_ENTRY_RESPONSE_CAP,
+                          &code, out_err_msg, err_msg_cap);
+    if (out_err_code) *out_err_code = code;
+    if (err != PB_OK) {
+        // 713: no such entry, i.e. deleted since the search (which leaves out
+        // the box's internal contacts, the other case of a 713).
+        if (code == 713) result = TR064_CONTACT_GONE;
+        goto done;
+    }
+
+    // In place: a copy would cost another 6 KB block.
+    static const char OPEN[]  = "<NewPhonebookEntryData>";
+    static const char CLOSE[] = "</NewPhonebookEntryData>";
+    char *entry = strstr(resp, OPEN);
+    char *end = entry ? strstr(entry, CLOSE) : NULL;
+    if (!end) {
+        if (strlen(resp) >= PB_ENTRY_RESPONSE_CAP - 1) {
+            pb_log_warn(TAG, "contact %s is too large to edit", uid);
+            result = TR064_CONTACT_TOO_LARGE;
+        } else {
+            pb_log_err(TAG, "GetPhonebookEntryUID: no entry in the answer");
+        }
+        goto done;
+    }
+    entry += sizeof(OPEN) - 1;
+    size_t len = (size_t)(end - entry);
+
+    fb_contact_result_t found = fb_contact_add_number(entry, len, uid, number, type,
+                                                      dial_prefix, edit);
+    if (out_name && name_cap) fb_contact_copy_name(out_name, name_cap, edit->name);
+    if (found == FB_CONTACT_HAS_NUMBER) {
+        result = TR064_CONTACT_HAS_NUMBER;
+        goto done;
+    }
+    if (found != FB_CONTACT_EDIT) {
+        pb_log_err(TAG, "contact %s: unexpected entry, not changed", uid);
+        goto done;
+    }
+
+    size_t cap = len + strlen(edit->insert) + strlen(edit->nid) + 128;
+    char *out = malloc(cap);
+    if (!out) goto done;
+    strbuf_t sb = sb_init(out, (int)cap);
+    sb_appendf(&sb, "<NewPhonebookID>%d</NewPhonebookID><NewPhonebookEntryData>",
+               phonebook_id);
+    sb_appendf(&sb, "%.*s%s", (int)edit->nid_from, entry, edit->nid);
+    sb_appendf(&sb, "%.*s%s", (int)(edit->from - edit->nid_to),
+               entry + edit->nid_to, edit->insert);
+    sb_appendf(&sb, "%.*s</NewPhonebookEntryData>", (int)(len - edit->to),
+               entry + edit->to);
+    if (sb.truncated) {
+        free(out);
+        goto done;
+    }
+    *out_args = out;
+    result = TR064_CONTACT_OK;
+done:
+    free(resp);
+    free(edit);
+    return result;
+}
+
+tr064_contact_result_t tr064_phonebook_add_number(
+    const char *host, int port, const char *user, const char *pass,
+    int phonebook_id, const char *uid,
+    const char *number, const char *type, const char *dial_prefix,
+    char *out_name, size_t name_cap,
+    int *out_err_code, char *out_err_msg, size_t err_msg_cap)
+{
+    if (out_name && name_cap) out_name[0] = '\0';
+    size_t digits = strspn(uid, "0123456789");
+    if (digits == 0 || digits >= FB_CONTACT_UID_CAP || uid[digits]
+            || !tr064_number_plausible(number) || !tr064_number_type_valid(type)) {
+        return TR064_CONTACT_FAILED;
+    }
+
+    char url[96];
+    snprintf(url, sizeof(url), "http://%s:%d" ONTEL_CONTROL, host, port);
+    char *args = NULL;
+    tr064_contact_result_t result = entry_with_number(
+        url, user, pass, phonebook_id, uid, number, type, dial_prefix,
+        &args, out_name, name_cap, out_err_code, out_err_msg, err_msg_cap);
+    if (result != TR064_CONTACT_OK) return result;
+
+    char *resp = malloc(SOAP_RESPONSE_CAP);
+    if (!resp) { free(args); return TR064_CONTACT_FAILED; }
+    int code = 0;
+    int err = call_action(url, ONTEL_SERVICE, user, pass,
+                          "SetPhonebookEntryUID", args, NULL,
+                          resp, SOAP_RESPONSE_CAP,
+                          &code, out_err_msg, err_msg_cap);
+    free(args);
+    if (out_err_code) *out_err_code = code;
+    if (err != PB_OK) {
+        if (code == 713) {
+            pb_log_info(TAG, "phonebook %d is read-only (synced) - not written",
+                        phonebook_id);
+            result = TR064_CONTACT_READ_ONLY;
+        } else {
+            pb_log_err(TAG, "SetPhonebookEntryUID(%d) failed", phonebook_id);
+            result = TR064_CONTACT_FAILED;
+        }
+    } else {
+        char stored[FB_CONTACT_UID_CAP] = "";
+        xml_find_text(resp, "NewPhonebookEntryUniqueID", stored, sizeof(stored));
+        if (stored[0] && strcmp(stored, uid) != 0) {
+            pb_log_warn(TAG, "contact %s was stored as %s", uid, stored);
+        }
+        pb_log_info(TAG, "number added to contact %s in phonebook %d", uid, phonebook_id);
+    }
+    free(resp);
+    return result;
 }
 
 // --- 2FA (X_AVM-DE_Auth) -------------------------------------------

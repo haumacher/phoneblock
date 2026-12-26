@@ -547,6 +547,77 @@ process.on('unhandledRejection', (e) => { fail++; console.error('FAIL unhandled:
       check(!p.shown('pbBookRow') && !asked(p, 'api/phonebooks'), code + ' without a login: no choice offered');
     }
   }
+  // A caller added to an existing contact (#918).
+  {
+    const p = boot({status: status({phonebook: {available: true}}), calls: rows});
+    await settle();
+    const msg = () => p.$('pbDlgMsg').textContent;
+    const posted = () => p.env.requests.filter(r => r[0] === 'api/phonebook/add').map(r => String(r[2])).pop();
+    const option = (o) => p.$('pbContact').options.map(o);
+    const book = p.$('callsBody');
+    const add = book.querySelector('button[data-pbnum]');
+    add.dataset.pbnum = add.attrs['data-pbnum'];   // the stub DOM does not
+    book.onclick({target: add});
+    check(p.$('pbMode').value === 'new' && p.shown('pbNameRow') && p.shown('pbVipRow')
+      && !p.shown('pbFindRow') && !p.shown('pbContactRow'), 'dialog: a new contact by default');
+    p.$('pbMode').value = 'existing';
+    p.$('pbMode').onchange();
+    check(!p.shown('pbNameRow') && !p.shown('pbVipRow') && p.shown('pbFindRow') && !p.shown('pbContactRow')
+      && p.shown('pbType'), 'existing contact: search and number type');
+    check(p.$('pbTitle').textContent === 'pb.dialog.title.existing'
+      && p.$('pbSave').textContent === 'pb.dialog.add', 'existing contact: title and button');
+    await p.$('pbSave').click();
+    check(msg() === 'pb.dialog.error.contact' && !posted(), 'nothing chosen: nothing sent');
+    p.$('pbQuery').value = '  ';
+    await p.$('pbFind').click();
+    check(msg() === 'pb.dialog.error.query' && !p.env.requests.some(r => r[0].startsWith('api/phonebook/')),
+      'empty search text: nothing sent');
+    // No phone book chosen yet: asked for, and used for both requests.
+    p.$('pbQuery').value = 'Jä & <b>';
+    const url = 'api/phonebook/search?q=J%C3%A4+%26+%3Cb%3E';
+    p.env.answers[url] = [409, {ok: false, code: 'no_phonebook'}];
+    p.env.answers['api/phonebooks'] = [200, {ok: true, selected: '', phonebooks: [
+      {id: 1, name: 'Familie', writable: true}, {id: 2, name: 'Google', writable: false}]}];
+    await p.$('pbFind').click();
+    check(p.shown('pbBookRow') && msg() === 'pb.dialog.pick.existing', 'no phone book: asked for');
+    p.$('pbBook').value = '1';
+    p.$('pbBook').selectedIndex = 0;
+    p.env.answers[url + '&phonebook_id=1'] = [200, {ok: true, more: true,
+      contacts: [{uid: '7', name: 'Jä & <b>x</b>'}, {uid: '9', name: 'Jä & <b>'}]}];
+    let prevented = false;
+    await p.$('pbQuery').onkeydown({key: 'Enter', preventDefault(){ prevented = true; }});
+    check(prevented && p.shown('pbContactRow') && String(option(o => o.value)) === '7,9'
+      && option(o => o.textContent)[0] === 'Jä & <b>x</b>' && !p.$('pbFind').disabled, 'the contacts found are listed');
+    check(msg() === 'pb.dialog.search.more', 'more matches: said');
+    p.$('pbContact').value = '9';
+    p.$('pbType').value = 'mobile';
+    for (const [code, want] of [['has_number', 'has_number'], ['no_contact', 'no_contact'],
+                                ['contact_too_large', 'too_large']]){
+      p.env.answers['api/phonebook/add'] = [409, {ok: false, code}];
+      await p.$('pbSave').click();
+      check(msg() === 'pb.dialog.error.' + want && !p.$('pbSave').disabled, code + ': the dialog says so');
+    }
+    p.env.answers['api/phonebook/add'] = [200, {ok: true, name: 'Jä'}];
+    await p.$('pbSave').click();
+    check(msg() === 'pb.dialog.added', 'added: the dialog says so');
+    check(posted() === 'number=%2B4930001&type=mobile&uid=9&phonebook_id=1&phonebook_name=Familie',
+      'the contact, type and phone book are sent: ' + posted());
+    // Another phone book has other contacts.
+    p.$('pbBook').onchange();
+    check(!p.shown('pbContactRow') && !p.$('pbContact').options.length, 'other phone book: the contacts are gone');
+    p.env.answers[url + '&phonebook_id=1'] = [200, {ok: true, more: false, contacts: []}];
+    await p.$('pbFind').click();
+    check(msg() === 'pb.dialog.search.none' && !p.shown('pbContactRow'), 'no match: said');
+    // Without a login there is no choice of a phone book.
+    p.env.status = guestStatus(false);
+    await p.poll();
+    book.onclick({target: book.querySelector('button[data-pbnum]')});
+    p.$('pbMode').value = 'existing';
+    p.$('pbMode').onchange();
+    p.$('pbQuery').value = 'Jä & <b>';
+    await p.$('pbFind').click();
+    check(msg() === 'pb.dialog.error.login' && !p.shown('pbBookRow'), 'search without a login and phone book: said');
+  }
   // Access protection section: the three levels.
   {
     const p = boot({status: status({auth: {enabled: false, level: 'off', readonly: false, logged_in: false}}),

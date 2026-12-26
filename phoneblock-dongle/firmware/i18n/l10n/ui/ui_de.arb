@@ -2796,6 +2796,82 @@
     "description": "Allgemeine Fehlermeldung. {msg} ist die Meldung der Fritz!Box.",
     "x-translated": "3fa9d545"
   },
+  "pb.dialog.title.existing": "Nummer zu einem Kontakt hinzufügen",
+  "@pb.dialog.title.existing": {
+    "description": "Titel des Dialogs, wenn die Nummer zu einem bestehenden Kontakt hinzugefügt wird."
+  },
+  "pb.dialog.mode": "Speichern unter",
+  "@pb.dialog.mode": {
+    "description": "Auswahlfeld: neuen Kontakt anlegen oder die Nummer zu einem bestehenden hinzufügen."
+  },
+  "pb.dialog.mode.new": "Neuer Kontakt",
+  "@pb.dialog.mode.new": {
+    "description": "Auswahl: Für die Nummer wird ein neuer Kontakt angelegt."
+  },
+  "pb.dialog.mode.existing": "Bestehender Kontakt",
+  "@pb.dialog.mode.existing": {
+    "description": "Auswahl: Die Nummer wird zu einem Kontakt hinzugefügt, der schon im Telefonbuch steht."
+  },
+  "pb.dialog.search": "Name enthält",
+  "@pb.dialog.search": {
+    "description": "Eingabefeld für einen Teil des Namens, nach dem im Telefonbuch gesucht wird."
+  },
+  "pb.dialog.search.go": "Suchen",
+  "@pb.dialog.search.go": {
+    "description": "Knopf, der die Suche nach einem Kontakt startet."
+  },
+  "pb.dialog.search.working": "Wird gesucht…",
+  "@pb.dialog.search.working": {
+    "description": "Statusmeldung während der Suche nach einem Kontakt."
+  },
+  "pb.dialog.search.none": "Kein Kontakt gefunden.",
+  "@pb.dialog.search.none": {
+    "description": "Meldung, wenn die Suche keinen Kontakt gefunden hat."
+  },
+  "pb.dialog.search.more": "Es gibt weitere Treffer. Gib mehr vom Namen ein, um sie einzugrenzen.",
+  "@pb.dialog.search.more": {
+    "description": "Hinweis, wenn mehr Kontakte passen, als angezeigt werden."
+  },
+  "pb.dialog.contact": "Kontakt",
+  "@pb.dialog.contact": {
+    "description": "Auswahlfeld mit den gefundenen Kontakten."
+  },
+  "pb.dialog.add": "Hinzufügen",
+  "@pb.dialog.add": {
+    "description": "Knopf, der die Nummer zum ausgewählten Kontakt hinzufügt."
+  },
+  "pb.dialog.adding": "Wird hinzugefügt…",
+  "@pb.dialog.adding": {
+    "description": "Statusmeldung, während die Nummer zum Kontakt hinzugefügt wird."
+  },
+  "pb.dialog.added": "Nummer zu {name} hinzugefügt.",
+  "@pb.dialog.added": {
+    "description": "Bestätigung, dass die Nummer hinzugefügt wurde. {name} ist der Name des Kontakts."
+  },
+  "pb.dialog.pick.existing": "In welchem Telefonbuch steht der Kontakt?",
+  "@pb.dialog.pick.existing": {
+    "description": "Frage nach dem Telefonbuch, in dem ein bestehender Kontakt gesucht wird."
+  },
+  "pb.dialog.error.query": "Bitte einen Teil des Namens eingeben.",
+  "@pb.dialog.error.query": {
+    "description": "Fehlermeldung, wenn das Suchfeld leer oder der Suchtext zu lang ist."
+  },
+  "pb.dialog.error.contact": "Bitte zuerst einen Kontakt suchen und auswählen.",
+  "@pb.dialog.error.contact": {
+    "description": "Fehlermeldung, wenn noch kein Kontakt ausgewählt ist."
+  },
+  "pb.dialog.error.has_number": "Der Kontakt hat diese Nummer schon. Es wurde nichts geändert.",
+  "@pb.dialog.error.has_number": {
+    "description": "Meldung, wenn die Nummer beim ausgewählten Kontakt schon eingetragen ist."
+  },
+  "pb.dialog.error.no_contact": "Diesen Kontakt gibt es nicht mehr. Bitte erneut suchen.",
+  "@pb.dialog.error.no_contact": {
+    "description": "Fehlermeldung, wenn der ausgewählte Kontakt inzwischen gelöscht wurde."
+  },
+  "pb.dialog.error.too_large": "Dieser Kontakt hat zu viele Einträge, um ihn hier zu ändern. Bitte füge die Nummer in der Fritz!Box hinzu.",
+  "@pb.dialog.error.too_large": {
+    "description": "Fehlermeldung, wenn der Kontakt nicht in den Speicher des Dongles passt. Es wurde nichts geändert."
+  },
   "status.calls.add_contact.help": "Anrufer als Kontakt im Telefonbuch der Fritz!Box anlegen",
   "@status.calls.add_contact.help": {
     "description": "Tooltip des Kontakt-Knopfes in der Anrufliste.",
