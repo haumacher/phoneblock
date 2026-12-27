@@ -9,6 +9,19 @@ Clients, die das deutlich häufiger als einmal pro Tag tun.
 
 Dieser Plan dokumentiert die Diagnose und priorisiert die Optimierungs-Hebel.
 
+## Messung vom 2026-11-24 (ein Tag Apache-Log, 2,0 Mio. Requests)
+
+- Fritz!Box: 1,49 Mio. Requests am Tag (93 % von CardDAV) von rund 19.900 Konten, nachts von 0 bis
+  5 Uhr 80–100 Requests/s.
+- Jeder Sync einer Fritz!Box lädt das ganze Buch: 2 PROPFIND mit Depth 1 (rund 527 KB) und rund 25
+  REPORT (rund 515 KB). Keiner von 22.926 Syncs ließ das aus, `If-None-Match` kommt nie: Weitere
+  Arbeit an ETags bringt dort nichts.
+- Vor jedem Request der Fritz!Box steht ein 401 auf einer eigenen TLS-Verbindung.
+- iOS holt rund 7-mal am Tag und Nutzer die volle Liste (1,26 MB), unabhängig vom ctag.
+
+Folgerung: vorgerenderte Antworten je `ListType` (Hebel C), ein Cache für die Anmeldung und ein 401
+schon im Apache.
+
 ## Status nach Hebel A (Rollout am 2026-05-02)
 
 PR [#304](https://github.com/haumacher/phoneblock/pull/304) ist gemergt und

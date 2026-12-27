@@ -231,7 +231,7 @@ def hash_phone_number(phone):
     Hash a phone number for privacy-preserving lookup.
 
     Args:
-        phone: Phone number in international format (e.g., '+4917650642602')
+        phone: Phone number in international format (e.g., '+4917604069012')
 
     Returns:
         Uppercase hex string (40 characters)
@@ -240,13 +240,13 @@ def hash_phone_number(phone):
     return hashlib.sha1(phone_bytes).hexdigest().upper()
 
 # Example
-hash_phone_number('+4917650642602')
-# Returns: '3D1D76F0C3664E1E818C6ECCFD8843AD1F4091CC'
+hash_phone_number('+4917604069012')
+# Returns: '904D63955C6AB7BE30E45A8E1A842DB302A31D25'
 ```
 
 **Request Example:**
 ```http
-GET /phoneblock/api/check?sha1=3D1D76F0C3664E1E818C6ECCFD8843AD1F4091CC&prefix10=A1B2...&prefix100=C3D4...&format=json HTTP/1.1
+GET /phoneblock/api/check?sha1=904D63955C6AB7BE30E45A8E1A842DB302A31D25&prefix10=A1B2...&prefix100=C3D4...&format=json HTTP/1.1
 Host: phoneblock.net
 Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 User-Agent: MyApp/1.0.0
@@ -255,7 +255,7 @@ User-Agent: MyApp/1.0.0
 **Response:**
 ```json
 {
-  "phone": "+4917650642602",
+  "phone": "+4917604069012",
   "votes": 42,
   "votesWildcard": 15,
   "rating": "E_ADVERTISING",
@@ -264,7 +264,7 @@ User-Agent: MyApp/1.0.0
   "archived": false,
   "dateAdded": 1704067200000,
   "lastUpdate": 1704153600000,
-  "label": "(DE) 0176 50642602",
+  "label": "(DE) 0176 04069012",
   "location": "Mobilfunk"
 }
 ```
@@ -297,9 +297,9 @@ The `prefix10` and `prefix100` parameters enable detection of spam ranges — gr
 
 To compute the prefix hashes:
 ```python
-number = "+4917650642602"
-prefix10 = number[:-1]   # "+491765064260" — last digit removed
-prefix100 = number[:-2]  # "+49176506426"  — last two digits removed
+number = "+4917604069012"
+prefix10 = number[:-1]   # "+491760406901" — last digit removed
+prefix100 = number[:-2]  # "+49176040690"  — last two digits removed
 
 sha1_prefix10 = hashlib.sha1(prefix10.encode()).hexdigest().upper()
 sha1_prefix100 = hashlib.sha1(prefix100.encode()).hexdigest().upper()
@@ -314,12 +314,12 @@ sha1_prefix100 = hashlib.sha1(prefix100.encode()).hexdigest().upper()
 Check a phone number directly (less private than hash-based lookup).
 
 **Parameters:**
-- `phone` (path): Phone number in any format (e.g., `+4917650642602`, `017650642602`, `0176 506 426 02`)
+- `phone` (path): Phone number in any format (e.g., `+4917604069012`, `017604069012`, `0176 040 690 12`)
 - `format` (query, optional): Response format - `json` (default) or `xml`
 
 **Request Example:**
 ```http
-GET /phoneblock/api/num/+4917650642602?format=json HTTP/1.1
+GET /phoneblock/api/num/+4917604069012?format=json HTTP/1.1
 Host: phoneblock.net
 Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 User-Agent: MyApp/1.0.0
@@ -338,7 +338,7 @@ Submit a spam report or mark a number as legitimate.
 **Request Body:**
 ```json
 {
-  "phone": "+4917650642602",
+  "phone": "+4917604069012",
   "rating": "E_ADVERTISING",
   "comment": "Called multiple times offering insurance products."
 }
@@ -358,7 +358,7 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 User-Agent: MyApp/1.0.0
 
 {
-  "phone": "+4917650642602",
+  "phone": "+4917604069012",
   "rating": "E_ADVERTISING",
   "comment": "Persistent telemarketing, called 3 times today."
 }
@@ -393,8 +393,8 @@ User-Agent: MyApp/1.0.0
 {
   "numbers": [
     {
-      "phone": "+4917650642602",
-      "label": "0176 506 426 02",
+      "phone": "+4917604069012",
+      "label": "0176 040 690 12",
       "comment": "Telemarketing - insurance",
       "rating": "E_ADVERTISING"
     },
@@ -414,7 +414,7 @@ Remove a number from the blacklist.
 
 **Request Example:**
 ```http
-DELETE /phoneblock/api/blacklist/+4917650642602 HTTP/1.1
+DELETE /phoneblock/api/blacklist/+4917604069012 HTTP/1.1
 Host: phoneblock.net
 Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 ```
@@ -802,9 +802,9 @@ function normalizeToE164(phone, defaultDialPrefix):
     else:                        return defaultDialPrefix + cleaned      // no prefix
 
 // Examples:
-// normalizeToE164("0176 506 426 02", "+49") → "+4917650642602"
-// normalizeToE164("+49 176 506 426 02", "+49") → "+4917650642602"
-// normalizeToE164("17650642602", "+49") → "+4917650642602"
+// normalizeToE164("0176 040 690 12", "+49") → "+4917604069012"
+// normalizeToE164("+49 176 040 690 12", "+49") → "+4917604069012"
+// normalizeToE164("17604069012", "+49") → "+4917604069012"
 ```
 
 ### 8. Battery and Performance

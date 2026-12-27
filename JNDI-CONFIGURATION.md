@@ -38,6 +38,10 @@ Configuration for the embedded H2 database used by PhoneBlock.
 | `db/sendWelcomeMails` | Boolean | `false` | Send welcome emails after first blocklist synchronization |
 | `db/monitorIntervalMinutes` | Integer | `5` | Interval for logging H2 store health metrics (file size, fill rate, pinning sessions). Set to `0` to disable |
 
+**Compaction:** append `;AUTO_COMPACT_FILL_RATE=50` to `db/url` on a server with a large database.
+With H2's default (90), rewriting live pages took most of the CPU time of the database threads. In
+use on the live server since December 2026; the file may grow to about twice the live data.
+
 ### Example Configuration
 
 **Tomcat context.xml:**
