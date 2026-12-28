@@ -232,6 +232,21 @@ class TestDeleteFadedNumbers {
 	}
 
 	/**
+	 * A run ends at its limit, also within a batch, and the next one continues: the first run on the
+	 * live database filled the disk.
+	 */
+	@Test
+	void testLimitPerRun() throws Exception {
+		for (int n = 0; n < 10; n++) {
+			_db.processVotes(NumberAnalyzer.analyze("+4930111222" + n, "+49"), "+49", 1, T);
+		}
+
+		assertEquals(6, _db.deleteFadedNumbers(T + 400 * DAY, 4, 6));
+		assertEquals(4, _db.deleteFadedNumbers(T + 400 * DAY, 4, 6));
+		assertEquals(0, _db.deleteFadedNumbers(T + 400 * DAY, 4, 6));
+	}
+
+	/**
 	 * More numbers than fit into one batch, interleaved with numbers that are kept, so that the
 	 * scan has to step over them.
 	 */
@@ -254,7 +269,7 @@ class TestDeleteFadedNumbers {
 			session.commit();
 		}
 
-		assertEquals(faded.size(), _db.deleteFadedNumbers(T + 400 * DAY, 4));
+		assertEquals(faded.size(), _db.deleteFadedNumbers(T + 400 * DAY, 4, 1000));
 		for (String phone : faded) {
 			assertFalse(exists(phone), phone);
 		}
@@ -262,7 +277,7 @@ class TestDeleteFadedNumbers {
 			assertTrue(exists(phone), phone);
 		}
 
-		assertEquals(0, _db.deleteFadedNumbers(T + 400 * DAY, 4), "Nothing left to delete.");
+		assertEquals(0, _db.deleteFadedNumbers(T + 400 * DAY, 4, 1000), "Nothing left to delete.");
 	}
 
 	/**

@@ -339,6 +339,37 @@ public class TestDB {
 		}
 	}
 	
+	/**
+	 * A rating arriving while the same rating of the same user is not committed yet waited for it
+	 * and then failed with a violated primary key (#520). It must count as repeated rating.
+	 */
+	@Test
+	void testRatingDuringUncommittedDuplicate() throws Exception {
+		_db.createUser("u1", "u1", "de", "+49");
+		PhoneNumer number = NumberAnalyzer.analyze("030111222333", "+49");
+		String phone = NumberAnalyzer.getPhoneId(number);
+
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		try (SqlSession session = _db.openSession()) {
+			long userId = session.getMapper(Users.class).getUserId("u1");
+			session.getMapper(BlockList.class).addPersonalization(userId, phone, NumberAnalyzer.getPhoneHash(number), 1000);
+
+			Future<?> second = executor.submit(
+				() -> _db.addRating("u1", number, "+49", Rating.G_FRAUD, null, "de", 2000));
+
+			// Let it run into the row that is not committed yet.
+			Thread.sleep(300);
+			assertFalse(second.isDone());
+			session.commit();
+
+			second.get(10, TimeUnit.SECONDS);
+			assertEquals(List.of(phone), session.getMapper(BlockList.class).getPersonalizations(userId));
+			assertEquals(0, _db.getVotesFor(phone), "the vote belongs to the first submission");
+		} finally {
+			executor.shutdownNow();
+		}
+	}
+
 	@Test
 	void testUserManagement() throws IOException {
 		_db.addUser("foo@bar.com", "Mr. X", "de", "+49", "012300000");

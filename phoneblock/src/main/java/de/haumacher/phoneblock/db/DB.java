@@ -45,6 +45,7 @@ import java.util.stream.Collectors;
 
 import javax.sql.DataSource;
 
+import org.apache.ibatis.exceptions.PersistenceException;
 import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.SqlSession;
@@ -1498,6 +1499,41 @@ public class DB {
 	 * @param now The current time in milliseconds since epoch.
 	 */
 	public void addRating(String userName, PhoneNumer number, String dialPrefix, Rating rating, String comment, String lang, long now) {
+		retryOnDuplicate(() -> tryAddRating(userName, number, dialPrefix, rating, comment, lang, now));
+	}
+
+	/**
+	 * Runs the given transaction once more, if a concurrent one has just inserted the same row
+	 * (#520).
+	 *
+	 * <p>A conditional insert does not see a row that is not committed yet, waits for it and then
+	 * violates the unique key. The second run finds the row. It needs a new transaction, because
+	 * PostgreSQL does not continue one after an error.</p>
+	 *
+	 * @param transaction Must open its own session and have no effect if it fails.
+	 */
+	public static void retryOnDuplicate(Runnable transaction) {
+		try {
+			transaction.run();
+		} catch (PersistenceException ex) {
+			if (!isDuplicateKey(ex)) {
+				throw ex;
+			}
+			LOG.info("Repeating a transaction that collided with a concurrent insert.");
+			transaction.run();
+		}
+	}
+
+	private static boolean isDuplicateKey(Throwable ex) {
+		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+			if (cause instanceof SQLException sql && UNIQUE_VIOLATION.equals(sql.getSQLState())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private void tryAddRating(String userName, PhoneNumer number, String dialPrefix, Rating rating, String comment, String lang, long now) {
 		String phone = NumberAnalyzer.getPhoneId(number);
 		
 		boolean updateRequired;
@@ -2049,6 +2085,9 @@ public class DB {
 	 */
 	static final double FADED_EVIDENCE = 0.25;
 
+	/** SQL state of a violated unique key, the same in H2 and PostgreSQL. */
+	private static final String UNIQUE_VIOLATION = "23505";
+
 	/**
 	 * Decoded {@code HEAT} below which a number counts as inactive (#341). A single search
 	 * (weight 0.2) gets there after one Heat half-life (two weeks), a single vote after about
@@ -2062,6 +2101,16 @@ public class DB {
 	 * timeout.
 	 */
 	static final int FADED_DELETE_BATCH = 1000;
+
+	/**
+	 * Numbers deleted at most per run of {@link #deleteFadedNumbers(long)}.
+	 *
+	 * <p>The numbers of a batch are scattered over all indexes, so each batch rewrites thousands of
+	 * pages, and H2 reuses the space of their old versions only minutes later. With the limit,
+	 * each run finds the space of the previous one. The first run without it let the database grow
+	 * from 600 MB to over 3 GB within minutes and filled the disk.</p>
+	 */
+	static final int FADED_DELETE_LIMIT = 20_000;
 
 	/**
 	 * Hard-deletes numbers whose rating and activity have faded (#341).
@@ -2080,21 +2129,22 @@ public class DB {
 	 * long been tombstoned by {@link #publishBlocklist(long)}, and tombstones have their own
 	 * retention. A number that is reported or searched for again is created anew.</p>
 	 *
-	 * <p>Deletes in batches of {@link #FADED_DELETE_BATCH} with a commit after each, so that the
-	 * first run (hundreds of thousands of numbers) does not block concurrent requests. A failing
-	 * batch is rolled back and skipped, its numbers are retried on the next run.</p>
+	 * <p>Deletes in batches of {@link #FADED_DELETE_BATCH} with a commit after each, so that it
+	 * does not block concurrent requests. A failing batch is rolled back and skipped, its numbers
+	 * are retried on the next run. A run ends after {@link #FADED_DELETE_LIMIT} numbers, the next
+	 * one continues.</p>
 	 *
 	 * @param now The current time, determines the projected thresholds.
 	 * @return The number of deleted numbers.
 	 */
 	public int deleteFadedNumbers(long now) {
-		return deleteFadedNumbers(now, FADED_DELETE_BATCH);
+		return deleteFadedNumbers(now, FADED_DELETE_BATCH, FADED_DELETE_LIMIT);
 	}
 
 	/**
-	 * Implementation of {@link #deleteFadedNumbers(long)} with a given batch size.
+	 * Implementation of {@link #deleteFadedNumbers(long)} with a given batch size and limit.
 	 */
-	int deleteFadedNumbers(long now, int batchSize) {
+	int deleteFadedNumbers(long now, int batchSize, int limit) {
 		double maxEvidence = Ema.projectedThreshold(FADED_EVIDENCE, now, Ema.CLASSIFICATION_TAU_MILLIS);
 		double maxHeat = Ema.projectedThreshold(FADED_HEAT, now, Ema.HEAT_TAU_MILLIS);
 
@@ -2104,8 +2154,9 @@ public class DB {
 			SpamReports reports = session.getMapper(SpamReports.class);
 
 			String after = "";
-			while (true) {
-				List<String> candidates = reports.getFadedNumbers(after, maxEvidence, maxHeat, batchSize);
+			while (numbers < limit) {
+				int size = Math.min(batchSize, limit - numbers);
+				List<String> candidates = reports.getFadedNumbers(after, maxEvidence, maxHeat, size);
 				if (candidates.isEmpty()) {
 					break;
 				}
@@ -2140,7 +2191,7 @@ public class DB {
 						candidates.size(), ex);
 				}
 
-				if (candidates.size() < batchSize) {
+				if (candidates.size() < size) {
 					break;
 				}
 			}

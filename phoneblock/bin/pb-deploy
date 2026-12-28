@@ -19,12 +19,14 @@
 # scripts did with `ssh ... tail -f`. --no-tail skips that for scripted use.
 #
 # A deployment runs these steps, and stops at the first failure:
-#   1. fetch the WAR and verify its SHA-256 (release) or just read it (--war)
+#   1. fetch the WAR and verify its SHA-256 (release) or just read it (--war), and check that the
+#      disk has room for the backup (nothing is stopped if not)
 #   2. stop the context through the Tomcat manager (the app closes its database on stop)
 #   3. back up the H2 database files and the current WAR to $BACKUP_DIR/<context>/<timestamp>-<version>/
 #   4. exchange the WAR in Tomcat's appBase (atomic rename)
 #   5. wait until Tomcat's autoDeploy has redeployed and started the context from the new WAR,
 #      then check that the running application reports the new version
+#   6. delete old backups of the context, the latest $BACKUP_KEEP stay
 # If step 5 times out, the log tail and the rollback command are printed.
 #
 # The context is never undeployed, because the manager's undeploy also deletes the context
@@ -46,6 +48,11 @@ MANAGER_PASSWORD="${MANAGER_PASSWORD:-}"
 WEBAPPS="${WEBAPPS:-/var/lib/tomcat10/webapps}"
 TOMCAT_LOG_DIR="${TOMCAT_LOG_DIR:-/var/log/tomcat10}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/phoneblock}"
+# Number of backups to keep per context after a successful deployment; 0 keeps all.
+BACKUP_KEEP="${BACKUP_KEEP:-3}"
+# Space in MB that must stay free on the backup and the database disk after the backup: the running
+# database needs room to grow.
+MIN_FREE_MB="${MIN_FREE_MB:-4096}"
 # Directory with the H2 files (h2.mv.db, ...) of a context; %s is replaced by the context name.
 # This is the default of the db/url JNDI setting; adjust if the context descriptor points elsewhere.
 DB_DIR_TEMPLATE="${DB_DIR_TEMPLATE:-/var/lib/tomcat10/work/%s}"
@@ -130,6 +137,53 @@ stop_context() {
             log "Context /$context is not deployed yet"
             ;;
     esac
+}
+
+# free_mb <directory> -> free space in MB of the disk with the (maybe not yet existing) directory
+free_mb() {
+    local dir="$1"
+    while [[ ! -d "$dir" ]]; do dir="$(dirname "$dir")"; done
+    df -Pm "$dir" | awk 'NR == 2 { print $4 }'
+}
+
+# check_space <context>: fail unless the disks have room for a backup of the context
+check_space() {
+    local context="$1" db size free
+    [[ "$BACKUP_KEEP" =~ ^[0-9]+$ ]] || die "BACKUP_KEEP is not a number: $BACKUP_KEEP"
+    [[ "$MIN_FREE_MB" =~ ^[0-9]+$ ]] || die "MIN_FREE_MB is not a number: $MIN_FREE_MB"
+    db="$(db_dir "$context")"
+    size="$( { find "$db" -maxdepth 1 -name 'h2*.db' -printf '%s\n' 2>/dev/null || true
+               stat -c '%s' "$WEBAPPS/$context.war" 2>/dev/null || true
+             } | awk '{ sum += $1 } END { printf "%d", sum / 1048576 + 1 }')"
+    free="$(free_mb "$BACKUP_DIR")"
+    if (( free < size + MIN_FREE_MB )); then
+        log "Backups of /$context:"
+        cmd_list "$context" >&2
+        die "not enough disk space for $BACKUP_DIR: $free MB free, $size MB needed for the backup plus $MIN_FREE_MB MB reserve (MIN_FREE_MB). /$context was not touched."
+    fi
+    if [[ -d "$db" ]]; then
+        free="$(free_mb "$db")"
+        (( free >= MIN_FREE_MB )) || die "not enough disk space for the database in $db: $free MB free, $MIN_FREE_MB MB needed (MIN_FREE_MB). /$context was not touched."
+    fi
+}
+
+# list_backups <context> -> the backups of the context, oldest first. Only directories named by
+# backup_state: others in there do not belong to this script.
+list_backups() {
+    [[ -d "$BACKUP_DIR/$1" ]] || return 0
+    find "$BACKUP_DIR/$1" -mindepth 1 -maxdepth 1 -type d -regextype posix-extended \
+        -regex '.*/[0-9]{8}-[0-9]{6}-[^/]*' | sort
+}
+
+# prune_backups <context>: delete all but the latest $BACKUP_KEEP backups of the context.
+prune_backups() {
+    local context="$1" dir
+    (( BACKUP_KEEP > 0 )) || return 0
+    list_backups "$context" | head -n "-$BACKUP_KEEP" |
+        while IFS= read -r dir; do
+            log "Deleting old backup $dir ($(du -sh "$dir" | cut -f1))"
+            rm -rf -- "$dir"
+        done
 }
 
 # backup_state <context> <label> -> prints the backup directory
@@ -217,7 +271,7 @@ follow_log() {
 
 latest_backup() {
     local context="$1"
-    ls -1d "$BACKUP_DIR/$context"/*/ 2>/dev/null | sort | tail -n 1 | sed 's:/$::'
+    list_backups "$context" | tail -n 1
 }
 
 # ---- commands ---------------------------------------------------------------------------------
@@ -231,6 +285,7 @@ cmd_deploy() {
     local version
     version="$(war_version "$war")"
     log "Deploying $war (version $version) as /$context"
+    check_space "$context"
 
     stop_context "$context"
     local backup
@@ -239,6 +294,7 @@ cmd_deploy() {
 
     if wait_deployed "$context" "$version"; then
         log "Deployment of $version as /$context done. Backup: $backup"
+        prune_backups "$context"
         follow_log "$context"
     else
         log "Roll back with: $0 --rollback $context    (add --with-db if the new version migrated the database)"
@@ -277,6 +333,7 @@ cmd_rollback() {
     [[ -n "$backup" && -f "$backup/$context.war" ]] || die "no backup with a WAR for /$context in $BACKUP_DIR/$context"
     version="$(war_version "$backup/$context.war")"
     log "Rolling /$context back to $backup (version $version)"
+    check_space "$context"
 
     stop_context "$context"
     local undo

@@ -100,6 +100,13 @@ public class ReportCallServlet extends HttpServlet {
 		int today = (int) LocalDate.ofInstant(Instant.ofEpochMilli(now), ZoneOffset.UTC).toEpochDay();
 
 		DB db = DBService.getInstance();
+		DB.retryOnDuplicate(() -> recordCall(db, auth, number, phoneId, dialPrefix, wildcardTriggered, now, today));
+
+		resp.setStatus(HttpServletResponse.SC_NO_CONTENT);
+	}
+
+	private static void recordCall(DB db, AuthToken auth, de.haumacher.phoneblock.app.api.model.PhoneNumer number,
+			String phoneId, String dialPrefix, boolean wildcardTriggered, long now, int today) {
 		try (SqlSession session = db.openSession()) {
 			SpamReports reports = session.getMapper(SpamReports.class);
 			Users users = session.getMapper(Users.class);
@@ -127,8 +134,6 @@ public class ReportCallServlet extends HttpServlet {
 
 			session.commit();
 		}
-
-		resp.setStatus(HttpServletResponse.SC_NO_CONTENT);
 	}
 
 }

@@ -75,7 +75,8 @@ runs on the server (install once to `/usr/local/bin`, settings in `/etc/phoneblo
 see `pb-deploy.conf.template`, needs a manager user with the `manager-script` role). Only the one
 context is stopped through the Tomcat manager; the exchanged WAR is redeployed by Tomcat's
 autoDeploy, and the script then follows the context's log until Ctrl-C (`--no-tail` for scripts).
-`pb-deploy --rollback <context> [--with-db]` restores the previous state. The context is never
+`pb-deploy --rollback <context> [--with-db]` restores the previous state. The latest three backups
+per context stay (`BACKUP_KEEP`), and without enough disk space nothing is stopped (`MIN_FREE_MB`). The context is never
 undeployed, because that would delete its descriptor with the JNDI settings.
 
 ### Answer Bot

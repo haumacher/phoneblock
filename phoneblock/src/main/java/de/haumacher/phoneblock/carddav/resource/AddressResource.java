@@ -148,6 +148,13 @@ public class AddressResource extends Resource {
 			return;
 		}
 
+		DB.retryOnDuplicate(() -> addToBlockList(card));
+
+		resp.setStatus(HttpServletResponse.SC_NO_CONTENT);
+	}
+
+	/** Puts the number of the given card on the owner's block list. */
+	private void addToBlockList(VCard card) {
 		DB db = DBService.getInstance();
 		try (SqlSession session = db.openSession()) {
 			SpamReports spamreport = session.getMapper(SpamReports.class);
@@ -198,8 +205,6 @@ public class AddressResource extends Resource {
 				AddressBookCache.getInstance().flushUserCache(_principal);
 			}
 		}
-
-		resp.setStatus(HttpServletResponse.SC_NO_CONTENT);
 	}
 
 	@Override
