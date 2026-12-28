@@ -1,0 +1,76 @@
+name: Dongle firmware
+
+# Builds the dongle firmware for every chip and runs the host tests, for every
+# pull request that touches it and on master. Together with the Linux tests in
+# dongle-linux.yml, this is what a change has to pass locally: `make test` in
+# phoneblock-dongle/firmware/test and the three firmware builds.
+#
+# Nothing is published here: the released firmware is built and signed by
+# phoneblock-dongle/firmware/scripts/release.sh.
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'phoneblock-dongle/**'
+      - '.github/workflows/dongle-firmware.yml'
+  pull_request:
+    paths:
+      - 'phoneblock-dongle/**'
+      - '.github/workflows/dongle-firmware.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: phoneblock-dongle/firmware
+
+# The ESP-IDF version of phoneblock-dongle/firmware/README.md. The `env` context
+# is not available for `container`, so it is there twice.
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v5.5.6
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [esp32, esp32c3, esp32s3]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0   # the version comes from git describe --tags
+
+      # Fails also if the image does not fit into the app partition.
+      - name: Build
+        run: |
+          git config --global --add safe.directory '*'
+          . "$IDF_PATH/export.sh" >/dev/null
+          idf.py -B build-${{ matrix.target }} -DIDF_TARGET=${{ matrix.target }} \
+            -DSDKCONFIG=build-${{ matrix.target }}/sdkconfig build
+
+  test:
+    name: host tests
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v5.5.6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      # nodejs: the checks of the web interface are skipped without it.
+      - name: Install the test tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends gcc libc6-dev make nodejs openssl jq >/dev/null
+
+      # The tests use sources of ESP-IDF and of the managed components, which
+      # the reconfigure downloads.
+      - name: Test
+        run: |
+          git config --global --add safe.directory '*'
+          (. "$IDF_PATH/export.sh" && idf.py reconfigure) >/dev/null
+          make -j4 -C test test-host IDF_PATH="$IDF_PATH"
