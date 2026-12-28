@@ -13,6 +13,12 @@ Repository einträgt, welche Suite zu welchem System gehört und welche Version 
 den Kanälen `stable` und `beta` liegt. Sie entsteht beim Veröffentlichen aus
 `debian/apt-index.html` (`debian/apt-publish.sh`).
 
+Das armhf-Paket läuft ab ARMv6, also auch auf Raspberry Pi 1, Zero und Zero W.
+Debians Compiler für armhf setzt ARMv7 voraus; deshalb entsteht dieses Paket in
+einem Raspbian-Image, das derselbe Workflow mit der Eingabe `raspbian_images`
+baut (`debian/raspbian-root.sh`). Nötig ist das nur für eine neue Suite und
+nach einer Änderung an `Build-Depends`.
+
 ## Einrichtung
 
 ```sh
@@ -84,7 +90,7 @@ journalctl -u phoneblock-dongle -f       # laufend mitlesen
 
 Für NAS und andere Docker-Hosts gibt es den Dienst als Image
 [`phoneblock/answerbot2`](https://hub.docker.com/r/phoneblock/answerbot2) auf
-Docker Hub (amd64, arm64, armhf). Es enthält genau das Paket aus dem
+Docker Hub (amd64, arm64, arm/v7). Es enthält genau das Paket aus dem
 APT-Repository und entsteht bei jedem Release im selben Workflow
 (`phoneblock-dongle/docker`). Tags: die Firmware-Version (z. B. `1.7.0-beta7`),
 `beta` für die jeweils neueste Version und `latest` für das neueste stabile

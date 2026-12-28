@@ -18,7 +18,7 @@ exactly the Debian package from the
 | `beta` | the newest release, including pre-releases |
 | `1.7.0`, `1.7.0-beta7`, … | a specific firmware version |
 
-Platforms: `linux/amd64`, `linux/arm64`, `linux/arm/v7` (e.g. Raspberry Pi, most NAS).
+Platforms: `linux/amd64`, `linux/arm64`, `linux/arm/v7` (e.g. Raspberry Pi 2 and newer, most NAS).
 
 ## Quick start
 
