@@ -11,8 +11,8 @@
 # builds each release in it: under emulation, creating this root takes longer
 # than building the package.
 #
-# Usage, as root on a throwaway machine with mmdebstrap and an emulation of
-# ARM (binfmt), as the workflow has them:
+# Usage, as root on a throwaway machine with mmdebstrap, arch-test and an
+# emulation of ARM (binfmt), as the workflow has them:
 #   debian/raspbian-root.sh SUITE ROOTFS.tar
 set -eu
 

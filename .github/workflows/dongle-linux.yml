@@ -68,7 +68,7 @@ jobs:
       - name: Create the root file system
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends mmdebstrap >/dev/null
+          sudo apt-get install -y -qq --no-install-recommends mmdebstrap arch-test >/dev/null
           sudo phoneblock-dongle/debian/raspbian-root.sh ${{ matrix.suite }} "$RUNNER_TEMP/root.tar"
 
       - uses: docker/login-action@v3
