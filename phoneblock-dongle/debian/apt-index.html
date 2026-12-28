@@ -41,7 +41,8 @@ echo "deb [signed-by=/usr/share/keyrings/phoneblock-dongle.gpg] @SITE_URL@ bookw
   | sudo tee /etc/apt/sources.list.d/phoneblock-dongle.list
 sudo apt update
 sudo apt install phoneblock-dongle</code></pre>
-<p>APT wählt die Architektur selbst (amd64, arm64 und armhf werden veröffentlicht).
+<p>APT wählt die Architektur selbst (amd64, arm64 und armhf werden veröffentlicht;
+armhf ab ARMv6, also auch für Raspberry Pi 1 und Zero).
 Welche Version in welchem Kanal liegt, zeigt die Tabelle unten.</p>
 
 <h2>Einrichtung</h2>
