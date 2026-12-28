@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 
 import javax.sql.DataSource;
 
@@ -66,10 +68,14 @@ public class TestDongleSilence {
 	}
 
 	private DongleSilenceDetector.Stats runSilence(long now) {
+		return runSilence(now, new NoopNotifier());
+	}
+
+	private DongleSilenceDetector.Stats runSilence(long now, Notifier notifier) {
 		DongleSilenceDetector detector = new DongleSilenceDetector(5); // 5-day silence window
 		try (SqlSession s = _db.openSession()) {
 			DongleSilenceDetector.Stats stats = detector.run(
-				s.getMapper(DiagnosticsMapper.class), s.getMapper(Users.class), new NoopNotifier(), now);
+				s.getMapper(DiagnosticsMapper.class), s.getMapper(Users.class), notifier, now);
 			s.commit();
 			return stats;
 		}
@@ -124,5 +130,27 @@ public class TestDongleSilence {
 		}
 		runSilence(NOW);
 		assertEquals("CLEARED", text("SELECT STATE FROM DIAG_NOTIFICATION"));
+	}
+
+	/**
+	 * A silent device recorded in SHADOW gets its mail, once, after the rule was set to LIVE (#937).
+	 */
+	@Test
+	public void testRecordedCaseDoesNotBlockMail() throws Exception {
+		String uuid = "11111111-1111-1111-1111-111111111111";
+		dongleToken("silent@x.de", uuid, NOW - 10 * DAY);
+		runSilence(NOW);
+
+		List<String> mails = new ArrayList<>();
+		Notifier notifier = new Notifier() {
+			@Override public boolean notifyUser(DiagRule r, String s, String o, String u) { return mails.add(o); }
+			@Override public void notifyDev(DiagRule r, String s, String o, String u) {}
+		};
+		try (Connection c = _dataSource.getConnection(); Statement s = c.createStatement()) {
+			s.executeUpdate("UPDATE DIAG_RULE SET STATE = 'LIVE' WHERE NAME = '" + DongleSilenceDetector.RULE_NAME + "'");
+		}
+		runSilence(NOW + DAY, notifier);
+		runSilence(NOW + 2 * DAY, notifier);
+		assertEquals(List.of(uuid), mails);
 	}
 }

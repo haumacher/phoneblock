@@ -270,4 +270,122 @@ public class TestDiagnosticsMatcher {
 		runMatcher(new CapturingNotifier(), T0 + 5 * DAY_MS);           // quiet -> cleared
 		assertEquals("CLEARED", text("SELECT STATE FROM DIAG_NOTIFICATION"));
 	}
+
+	/**
+	 * A rule matches two messages of a dongle, one long over and one recent: the case stays open,
+	 * whichever of them is evaluated first (#937).
+	 */
+	@Test
+	public void testOldSignatureDoesNotCloseCase() throws Exception {
+		insertRule(rule("sip", "REGISTER rejected", DiagRule.ACTOR_USER, DiagRule.LIVE, 2));
+		// Signatures are evaluated by number of events: dev-a has the old one first, dev-b the recent one.
+		ingest("sip", "sip: REGISTER rejected: 400", "dev-a", 9, T0);
+		ingest("sip", "sip: REGISTER rejected by the proxy", "dev-b", 5, T0);
+		CapturingNotifier notifier = new CapturingNotifier();
+		notifier.userResult = true;
+		runMatcher(notifier, T0 + 1000);
+		assertEquals(2, notifier.userCalls.size());
+
+		long later = T0 + 5 * DAY_MS;
+		ingest("sip", "sip: REGISTER rejected by the proxy", "dev-a", 2, later);
+		ingest("sip", "sip: REGISTER rejected: 400", "dev-b", 2, later);
+		for (int hour = 0; hour < 5; hour++) {
+			runMatcher(notifier, later + 1000 + hour * 3_600_000L);
+		}
+		assertEquals(2, notifier.userCalls.size(), "no further mail while the problem lasts");
+		assertEquals(2, scalar("SELECT COUNT(*) FROM DIAG_NOTIFICATION WHERE STATE = 'SENT'"));
+		assertEquals(2, scalar("SELECT COUNT(*) FROM DIAG_NOTIFICATION"));
+
+		// Both messages are over: closed, and a recurrence is a new case.
+		runMatcher(notifier, later + 5 * DAY_MS);
+		assertEquals(2, scalar("SELECT COUNT(*) FROM DIAG_NOTIFICATION WHERE STATE = 'CLEARED'"));
+		ingest("sip", "sip: REGISTER rejected: 400", "dev-a", 1, later + 6 * DAY_MS);
+		runMatcher(notifier, later + 6 * DAY_MS + 1000);
+		assertEquals(List.of("dev-a"), notifier.userCalls.subList(2, notifier.userCalls.size()));
+	}
+
+	/**
+	 * After a change of the rule, the cases of dongles it no longer matches are closed; a dongle it
+	 * still matches keeps its case and gets no second mail (#937).
+	 */
+	@Test
+	public void testChangedRuleClosesCasesItNoLongerMatches() throws Exception {
+		DiagRule rule = rule("sip", "rejected|timeout", DiagRule.ACTOR_USER, DiagRule.LIVE, 1);
+		insertRule(rule);
+		ingest("sip", "sip: REGISTER rejected: 400", "dev-old", 1, T0);
+		ingest("sip", "sip: REGISTER timeout", "dev-both", 1, T0);
+		CapturingNotifier notifier = new CapturingNotifier();
+		notifier.userResult = true;
+		runMatcher(notifier, T0 + 1000);
+		assertEquals(2, notifier.userCalls.size());
+
+		try (SqlSession s = _db.openSession()) {
+			DiagnosticsMapper m = s.getMapper(DiagnosticsMapper.class);
+			DiagRule stored = m.getRuleByName(rule.getName());
+			stored.setMatchRegex("timeout");
+			m.updateRule(stored);
+			s.commit();
+		}
+		runMatcher(notifier, T0 + 2000);
+		assertEquals("CLEARED", text("SELECT STATE FROM DIAG_NOTIFICATION WHERE ORIGIN_ID = 'dev-old'"));
+		assertEquals("SENT", text("SELECT STATE FROM DIAG_NOTIFICATION WHERE ORIGIN_ID = 'dev-both'"));
+		assertEquals(2, notifier.userCalls.size());
+
+		ingest("sip", "sip: REGISTER timeout", "dev-old", 1, T0 + 3000);
+		runMatcher(notifier, T0 + 4000);
+		assertEquals(1, scalar("SELECT COUNT(*) FROM DIAG_NOTIFICATION WHERE ORIGIN_ID = 'dev-old' AND STATE = 'SENT'"));
+		assertEquals(3, notifier.userCalls.size());
+	}
+
+	/**
+	 * A case only recorded in SHADOW does not keep the user from getting the mail, once, after the
+	 * rule was set to LIVE. Back in SHADOW, the mail sent still counts (#937).
+	 */
+	@Test
+	public void testRecordedCaseDoesNotBlockMail() throws Exception {
+		DiagRule rule = rule("sip", "REGISTER rejected", DiagRule.ACTOR_USER, DiagRule.SHADOW, 1);
+		insertRule(rule);
+		ingest("sip", "sip: REGISTER rejected: 400", "dev-a", 1, T0);
+		CapturingNotifier notifier = new CapturingNotifier();
+		notifier.userResult = true;
+		runMatcher(notifier, T0 + 1000);
+		assertEquals(0, notifier.userCalls.size());
+
+		String[] states = {DiagRule.LIVE, DiagRule.LIVE, DiagRule.SHADOW, DiagRule.LIVE};
+		for (int n = 0; n < states.length; n++) {
+			execute("UPDATE DIAG_RULE SET STATE = '" + states[n] + "'");
+			runMatcher(notifier, T0 + 2000 + n);
+			assertEquals(1, notifier.userCalls.size(), "after run " + n);
+		}
+		assertEquals("SENT", text("SELECT STATE FROM DIAG_NOTIFICATION WHERE NOT DRY_RUN"));
+		assertEquals("CLEARED", text("SELECT STATE FROM DIAG_NOTIFICATION WHERE DRY_RUN"));
+	}
+
+	/**
+	 * The cases of the silence rule belong to {@link DongleSilenceDetector}: no message matches that
+	 * rule, which must not close them.
+	 */
+	@Test
+	public void testSilenceCasesAreLeftAlone() throws Exception {
+		DiagRule rule = rule("x", "(?!)", DiagRule.ACTOR_USER, DiagRule.LIVE, 1);
+		rule.setName(DongleSilenceDetector.RULE_NAME);
+		rule.setSource("DONGLE-LIVENESS");
+		rule.setMatchTag(null);
+		insertRule(rule);
+		try (SqlSession s = _db.openSession()) {
+			DiagnosticsMapper m = s.getMapper(DiagnosticsMapper.class);
+			long id = m.getRuleByName(rule.getName()).getId();
+			m.insertNotification("DONGLE-LIVENESS", "dev-a", "user-1", id, "SENT", false, T0, T0);
+			m.insertNotification("DONGLE-LIVENESS", "dev-b", "user-1", id, "PENDING", true, T0, null);
+			s.commit();
+		}
+		runMatcher(new CapturingNotifier(), T0 + 30 * DAY_MS);
+		assertEquals(0, scalar("SELECT COUNT(*) FROM DIAG_NOTIFICATION WHERE STATE = 'CLEARED'"));
+	}
+
+	private void execute(String sql) throws Exception {
+		try (Connection c = _dataSource.getConnection(); Statement s = c.createStatement()) {
+			s.execute(sql);
+		}
+	}
 }

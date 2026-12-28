@@ -188,6 +188,16 @@ public interface DiagnosticsMapper {
 			+ "WHERE RULE_ID = #{ruleId} AND ORIGIN_ID = #{originId} AND STATE IN ('PENDING', 'SENT')")
 	int countActiveNotifications(@Param("ruleId") long ruleId, @Param("originId") String originId);
 
+	/** The origins with an open case of the given rule. */
+	@Select("SELECT DISTINCT ORIGIN_ID FROM DIAG_NOTIFICATION "
+			+ "WHERE RULE_ID = #{ruleId} AND STATE IN ('PENDING', 'SENT')")
+	List<String> activeNotificationOrigins(long ruleId);
+
+	/** Closes the cases that were only recorded while the rule was in SHADOW. */
+	@Update("UPDATE DIAG_NOTIFICATION SET STATE='CLEARED', CLEARED_AT=#{clearedAt} "
+			+ "WHERE RULE_ID=#{ruleId} AND DRY_RUN=TRUE AND STATE IN ('PENDING', 'SENT')")
+	int clearDryRunNotifications(@Param("ruleId") long ruleId, @Param("clearedAt") long clearedAt);
+
 	@Insert("INSERT INTO DIAG_NOTIFICATION (SOURCE, ORIGIN_ID, USER_ID, RULE_ID, STATE, DRY_RUN, FIRST_MATCHED, SENT_AT) "
 			+ "VALUES (#{source}, #{originId}, #{userId, jdbcType=VARCHAR}, #{ruleId}, #{state}, #{dryRun}, "
 			+ "#{firstMatched}, #{sentAt, jdbcType=BIGINT})")
