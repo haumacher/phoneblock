@@ -94,12 +94,12 @@ int main(void)
     memset(display, '"', sizeof(display) - 1);
     display[sizeof(display) - 1] = '\0';
     for (int i = 0; i < STATS_CALL_CAPACITY - 1; i++)
-        stats_record_call(number, display, VERDICT_SPAM);
+        stats_record_call(number, display, NULL, VERDICT_SPAM);
     pb_check_result_t checked = { .verdict = VERDICT_SPAM,
                                   .assessment = PB_ASSESS_SPAM };
     memset(checked.label, '"', sizeof(checked.label) - 1);
     memset(checked.location, '"', sizeof(checked.location) - 1);
-    stats_record_call_checked(number, "", &checked);
+    stats_record_call_checked(number, "", NULL, &checked);
 
     for (int i = 0; i < STATS_MAX_ERRORS; i++)
         stats_record_error(STATS_LOG_LEVEL_WARN, "smtp_test", "SMTP command failed");
@@ -154,7 +154,7 @@ int main(void)
            "%d log entries, max SMTP line %zu bytes\n",
            calls.new_calls, rows, nerr, s_max_line);
 
-    stats_record_call_assessed("", "", VERDICT_SPAM, PB_ASSESS_ANONYMOUS);
+    stats_record_call_assessed("", "", NULL, VERDICT_SPAM, PB_ASSESS_ANONYMOUS);
     mail_calls_window(false, true, &calls);
     body_len = mail_status_build_html(body, sizeof(body), &counters,
         &calls, false, NULL, 0, 0, &newest_us, true);
@@ -165,7 +165,7 @@ int main(void)
     char *end_row = strstr(anon_row, "</tr>");
     REQUIRE(verdict != NULL && end_row != NULL && verdict < end_row);
 
-    stats_record_call_assessed("0301234567", "", VERDICT_SPAM, PB_ASSESS_ANONYMOUS);
+    stats_record_call_assessed("0301234567", "", NULL, VERDICT_SPAM, PB_ASSESS_ANONYMOUS);
     mail_calls_window(false, true, &calls);
     body_len = mail_status_build_html(body, sizeof(body), &counters,
         &calls, false, NULL, 0, 0, &newest_us, true);

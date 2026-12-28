@@ -17,7 +17,7 @@ static void record(int i, verdict_t v)
 {
     char n[32];
     number(n, sizeof(n), i);
-    stats_record_call(n, "", v);
+    stats_record_call(n, "", NULL, v);
 }
 
 // A spam call's end (webhook/duration path) arrives after the call has left
@@ -127,10 +127,54 @@ static void test_damaged_record(void)
     printf("  ok: a damaged record does not break the list\n");
 }
 
+static int64_t s_epoch;                      // the injected wall clock
+static int64_t test_clock(void) { return s_epoch; }
+
+// The called number (#916) stays with its call while the row is rewritten by
+// the call's end, the clock back-fill and a rating, and a slot reused after
+// the ring wrapped keeps nothing of the earlier call's.
+static void test_called_number_in_rewritten_rows(void)
+{
+    calls_test_open();
+    s_epoch = 0;                                 // clock not set yet
+    stats_set_clock(test_clock);
+    char n[32], own[STATS_CALLED_LEN];
+    for (int i = 0; i < 2 * STATS_CALL_CAPACITY; i++) {
+        number(n, sizeof(n), i);
+        snprintf(own, sizeof(own), "+4930123456%02d", i % 100);
+        // Second round: only every other call names the called number.
+        bool known = i < STATS_CALL_CAPACITY || i % 2 == 0;
+        stats_record_call(n, "", known ? own : NULL, VERDICT_SPAM);
+        stats_call_ended(stats_last_call_seq(), 3000000);
+        assert(stats_set_assessment(n, PB_ASSESS_BLACKLIST) == 1);
+    }
+    s_epoch = 1793000000;
+    stats_time_synced();
+    uint32_t last = stats_last_call_seq();
+    for (int pass = 0; pass < 2; pass++) {
+        for (int k = 0; k < STATS_CALL_CAPACITY; k++) {
+            int i = 2 * STATS_CALL_CAPACITY - 1 - k;
+            stats_call_t c;
+            assert(stats_get_call(last - k, &c));
+            number(n, sizeof(n), i);
+            snprintf(own, sizeof(own), "+4930123456%02d", i % 100);
+            assert(strcmp(c.number, n) == 0);
+            assert(strcmp(c.called, i % 2 == 0 ? own : "") == 0);
+            assert(c.duration_s == 3 && c.epoch_s != 0 && c.assessment == PB_ASSESS_BLACKLIST);
+        }
+        if (pass == 0) assert(calls_test_reboot());
+    }
+    assert(s_log_errors == 0);
+    stats_set_clock(NULL);
+    calls_test_cleanup();
+    printf("  ok: called number in rewritten rows and reused slots\n");
+}
+
 int main(void)
 {
     printf("test_calls_probe\n");
     test_late_updates_after_wrap();
+    test_called_number_in_rewritten_rows();
     test_mail_after_clear_and_reboot();
     test_damaged_record();
     printf("test_calls_probe: all tests passed\n");

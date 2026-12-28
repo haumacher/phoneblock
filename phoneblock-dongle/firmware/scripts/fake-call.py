@@ -8,7 +8,7 @@ and logs a call. Inspect the result on the web UI's "Letzte Anrufe" panel
 or via GET http://<host>/api/calls.
 
 Usage:
-    scripts/fake-call.py [--hang | --audio] <caller-number> [host] [sip-port]
+    scripts/fake-call.py [--hang | --audio] [--called NUMBER] <caller-number> [host] [sip-port]
 
     scripts/fake-call.py 030330755602
     scripts/fake-call.py 030330755602 192.168.178.68
@@ -16,6 +16,11 @@ Usage:
     scripts/fake-call.py --hang 030330755602     # leave the call hanging
     scripts/fake-call.py --audio 030330755602    # receive the announcement
     scripts/fake-call.py --audio --bye-after 3 '*123'   # caller hangs up early
+
+--called NUMBER: add a P-Called-Party-ID header, with which the Fritz!Box
+names the number the caller dialled (#916). The call list shows it, except
+for an internal code such as '**9':
+    scripts/fake-call.py --called +493012345601 030330755602
 
 --hang: send only the INVITE and deliberately withhold the teardown (no
 ACK, no CANCEL), leaving the dongle in its answered/ringing dialog. Use it
@@ -75,7 +80,7 @@ if "--bye-after" in args:
     del args[i:i + 2]
     if not audio:
         sys.exit("--bye-after needs --audio")
-def take_opt(name, conv):
+def take_opt(name, conv, needs_audio=True):
     if name not in args:
         return None
     i = args.index(name)
@@ -84,7 +89,7 @@ def take_opt(name, conv):
     except (IndexError, ValueError):
         sys.exit(f"{name} needs a value")
     del args[i:i + 2]
-    if not audio:
+    if needs_audio and not audio:
         sys.exit(f"{name} needs --audio")
     return v
 
@@ -95,6 +100,7 @@ def parse_talk(spec):
         out.append((float(a), float(b)))
     return out
 
+called = take_opt("--called", str, needs_audio=False)
 talk = take_opt("--talk", parse_talk)
 mute_after = take_opt("--mute-after", float)
 max_secs = take_opt("--max", float) or 120.0
@@ -136,6 +142,8 @@ def msg(method, cseq=1, body=""):
         f"Call-ID: fakecall-{tag}@{my_ip}\r\n"
         f"CSeq: {cseq} {method}\r\n"
         f"Contact: <sip:{caller}@{my_ip}:{my_port}>\r\n"
+        + (f"P-Called-Party-ID: <sip:{called}@{host}>\r\n"
+           if called and method == "INVITE" else "")
         + ("Content-Type: application/sdp\r\n" if body else "")
         + f"Content-Length: {len(body)}\r\n\r\n{body}"
     ).encode()

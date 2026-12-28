@@ -1042,6 +1042,8 @@ cJSON *web_call_json(const stats_call_t *call, int64_t now_us,
     cJSON_AddNumberToObject(o, "age_s",   (double)web_call_age_s(call, now_us, now_epoch));
     cJSON_AddNumberToObject(o, "epoch_s", (double)call->epoch_s);
     cJSON_AddStringToObject(o, "number",      call->number);
+    // Additive (#916): the user's own number that was called, only when known.
+    if (call->called[0]) cJSON_AddStringToObject(o, "called", call->called);
     cJSON_AddStringToObject(o, "display",     call->display);
     cJSON_AddStringToObject(o, "label",       call->label);
     cJSON_AddStringToObject(o, "location",    call->location);

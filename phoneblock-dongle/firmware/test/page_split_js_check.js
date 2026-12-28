@@ -450,6 +450,22 @@ process.on('unhandledRejection', (e) => { fail++; console.error('FAIL unhandled:
     {age_s: 6, number: '+4930002', assessment: 'spam', direct_votes: 9},
     {age_s: 7, number: '+4930003', assessment: 'name_pattern', display: 'Umfrage'},
   ];
+  // The user's own number that was called (#916): under the caller's number,
+  // escaped, and nothing where it is not known.
+  {
+    const p = boot({status: guestStatus(false), calls: [
+      Object.assign({called: '+493012345601'}, rows[0]),
+      Object.assign({called: '<b>1</b>'}, rows[1]), rows[2]]});
+    await settle();
+    await p.poll();
+    const cells = p.$('callsBody').children.map(tr => tr.children[1]);
+    check(cells[0].textContent.includes('030 001') && cells[0].textContent.includes('→ +493012345601'),
+      'called number: shown under the caller\'s number');
+    // (The stub DOM keeps entities as they are.)
+    check(cells[1].textContent.includes('&lt;b&gt;1&lt;/b&gt;') && cells[1].querySelectorAll('b').length === 0,
+      'called number: escaped');
+    check(cells[2].textContent === '+4930003', 'called number: nothing when not known');
+  }
   const asked = (p, url) => p.env.requests.some(r => r[0] === url);
   const buttons = (p, attr) => p.$('callsBody').querySelectorAll('button[' + attr + ']').length;
   {

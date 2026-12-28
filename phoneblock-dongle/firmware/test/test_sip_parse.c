@@ -527,6 +527,64 @@ static void test_user_from_uri(void)
     expect_user_from_uri("",                "");
 }
 
+// `header` is the whole P-Called-Party-ID line, "" for none.
+static void expect_called(const char *expected, const char *header)
+{
+    char msg[512], out[17];
+    int len = snprintf(msg, sizeof(msg),
+        "INVITE sip:answerbot@192.168.178.22:5061 SIP/2.0\r\n"
+        "From: <sip:030123456@fritz.box>;tag=x\r\n"
+        "To: <sip:answerbot@192.168.178.22:5061>\r\n"
+        "%s"
+        "Content-Length: 0\r\n\r\n", header);
+    memset(out, 'x', sizeof(out));
+    int n = parse_called_number(msg, len, out, sizeof(out));
+    report_str("parse_called_number", header, expected, out);
+    report_int("parse_called_number length", header, (long)strlen(expected), n);
+}
+
+static void test_parse_called_number(void)
+{
+    // A call from outside, in the forms a number can have; copied as sent.
+    expect_called("+493012345601", "P-Called-Party-ID: <sip:+493012345601@fritz.box>\r\n");
+    expect_called("03012345601",   "P-Called-Party-ID: <sip:03012345601@fritz.box;user=phone>\r\n");
+    expect_called("12345601",      "P-Called-Party-ID: sip:12345601@fritz.box\r\n");
+    expect_called("12345601",      "p-called-party-id: \"Home\" <sip:12345601@fritz.box>;x=y\r\n");
+    expect_called("+493012345601", "P-Called-Party-ID: <tel:+493012345601>\r\n");
+    expect_called("+493012345601",
+                  "P-Called-Party-ID: <sip:+493012345601;phone-context=x@fritz.box>\r\n");
+    // Internal calls.
+    expect_called("", "P-Called-Party-ID: <sip:**9@fritz.box>\r\n");
+    expect_called("", "P-Called-Party-ID: <sip:*21#@fritz.box>\r\n");
+    // Missing (the To header above is not used instead).
+    expect_called("", "");
+    // Malformed, or not a number.
+    expect_called("", "P-Called-Party-ID:\r\n");
+    expect_called("", "P-Called-Party-ID: \r\n");
+    expect_called("", "P-Called-Party-ID: <>\r\n");
+    expect_called("", "P-Called-Party-ID: <sip:>\r\n");
+    expect_called("", "P-Called-Party-ID: <sip:@fritz.box>\r\n");
+    expect_called("", "P-Called-Party-ID: <sip:+@fritz.box>\r\n");
+    expect_called("", "P-Called-Party-ID: <sip:+49301234\r\n");
+    expect_called("", "P-Called-Party-ID: <sip:12345>\r\n");
+    expect_called("", "P-Called-Party-ID: 03012345601\r\n");
+    expect_called("", "P-Called-Party-ID: <sip:answerbot@fritz.box>\r\n");
+    expect_called("", "P-Called-Party-ID: <sip:030<b>1@fritz.box>\r\n");
+    expect_called("", "P-Called-Party-ID: <sip:030-123@fritz.box>\r\n");
+    // 15 digits and '+' are the longest that fits; longer is not cut.
+    expect_called("+493012345678901", "P-Called-Party-ID: <sip:+493012345678901@fritz.box>\r\n");
+    expect_called("", "P-Called-Party-ID: <sip:+4930123456789012@fritz.box>\r\n");
+    expect_called("", "P-Called-Party-ID: <sip:"
+                  "01234567890123456789012345678901234567890123456789"
+                  "01234567890123456789012345678901234567890123456789@fritz.box>\r\n");
+    // A message that ends inside the header.
+    static const char cut[] = "INVITE sip:a SIP/2.0\r\nP-Called-Party-ID: <sip:+4930123";
+    char out[17] = "x";
+    report_int("parse_called_number", cut, 0,
+               parse_called_number(cut, sizeof(cut) - 1, out, sizeof(out)));
+    report_str("parse_called_number", cut, "", out);
+}
+
 static void test_parse_display_name(void)
 {
     expect_display_name("Haui Mobil", "\"Haui Mobil\" <sip:**622@fritz.box>;tag=xyz");
@@ -842,6 +900,7 @@ int main(void)
     test_parse_tag();
     test_parse_uri();
     test_user_from_uri();
+    test_parse_called_number();
     test_anonymous_caller();
     test_parse_display_name();
     test_is_phone_number_like();

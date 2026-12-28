@@ -214,7 +214,7 @@ static uint32_t new_spam_call(int i)
 {
     char number[24];
     snprintf(number, sizeof(number), "03012345%02d", i % 100);
-    stats_record_call(number, "", VERDICT_SPAM);
+    stats_record_call(number, "", NULL, VERDICT_SPAM);
     return stats_last_call_seq();
 }
 
@@ -391,7 +391,7 @@ static void test_linkage(void)
     for (int i = 0; i < STATS_CALL_CAPACITY; i++) {
         char number[24];
         snprintf(number, sizeof(number), "030123%04d", i);
-        stats_record_call(number, "", VERDICT_LEGITIMATE);
+        stats_record_call(number, "", NULL, VERDICT_LEGITIMATE);
     }
     CHECK(call_rec_seconds(a) == 0 && call_rec_seconds(b) == 0 && dir_entries() == 0,
           "ring wrap past %d calls deletes the recordings of the dropped calls",

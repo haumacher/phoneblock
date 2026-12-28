@@ -189,7 +189,7 @@ int main(void)
 
     // A call recorded by the real writer task: 3 s, fed at about real pace
     // so the 2 s ring never fills.
-    stats_record_call("0301234560", "", VERDICT_SPAM);
+    stats_record_call("0301234560", "", NULL, VERDICT_SPAM);
     uint32_t seq = stats_last_call_seq();
     call_rec_t *r = call_rec_begin(seq);
     REQUIRE(r != NULL);
@@ -208,7 +208,7 @@ int main(void)
 
     // /api/calls: the call's seq and the recording's length; a call without
     // one has rec_s 0. The existing fields stay.
-    stats_record_call("0301234561", "", VERDICT_LEGITIMATE);
+    stats_record_call("0301234561", "", NULL, VERDICT_LEGITIMATE);
     uint32_t plain = stats_last_call_seq();
     cJSON *root;
     cJSON *c = listed_call(port, seq, &root);
@@ -253,7 +253,7 @@ int main(void)
     // A recording larger than the server buffers a response (2 MB) streams
     // from its file: a 3 MB one, put there as a crash-free earlier run would
     // have left it, picked up at start.
-    stats_record_call("0301234562", "", VERDICT_SPAM);
+    stats_record_call("0301234562", "", NULL, VERDICT_SPAM);
     uint32_t big = stats_last_call_seq();
     {
         char path[512];

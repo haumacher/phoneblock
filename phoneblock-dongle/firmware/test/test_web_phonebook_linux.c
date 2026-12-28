@@ -375,7 +375,7 @@ int main(void)
     web_start();
     s_port = web_listening_port();
     REQUIRE(s_port != 0);
-    stats_record_call("+491715550", "", VERDICT_LEGITIMATE);
+    stats_record_call("+491715550", "", "", VERDICT_LEGITIMATE);
 
     test_search();
     test_add();

@@ -344,6 +344,26 @@ bool sip_is_anonymous_caller(const char *uri, const char *user)
     return true;
 }
 
+int parse_called_number(const char *msg, int msg_len, char *out, int cap)
+{
+    out[0] = '\0';
+    const char *hdr = find_header(msg, msg_len, "P-Called-Party-ID");
+    if (!hdr) return 0;
+    const char *end = msg + msg_len;
+    const char *eol = hdr;
+    while (eol < end && *eol != '\r' && *eol != '\n') eol++;
+
+    char uri[64], user[64];
+    parse_uri(hdr, (int)(eol - hdr), uri, sizeof(uri));
+    // Without its host, a SIP URI has no user part (or was cut).
+    if (strncasecmp(uri, "tel:", 4) != 0 && !memchr(hdr, '@', eol - hdr)) return 0;
+    int n = user_from_uri(uri, user, sizeof(user));
+    if (n >= cap || !looks_dialable(user)) return 0;
+    if (strspn(user + 1, "0123456789") != (size_t)n - 1) return 0;
+    memcpy(out, user, n + 1);
+    return n;
+}
+
 int parse_display_name(const char *hdr_val, int val_len, char *out, int cap)
 {
     const char *end = hdr_val + val_len;

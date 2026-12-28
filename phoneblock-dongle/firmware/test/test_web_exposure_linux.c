@@ -517,7 +517,7 @@ static void check_levels(uint16_t port)
     check_level(port, "settings only, read-only", true, SERVED, LOGIN);
 
     // Read-only: list and recordings stay available, nothing is deleted.
-    stats_record_call("0301234560", "", VERDICT_SPAM);
+    stats_record_call("0301234560", "", NULL, VERDICT_SPAM);
     uint32_t seq = stats_last_call_seq();
     call_rec_t *rec = call_rec_begin(seq);
     REQUIRE(rec != NULL);

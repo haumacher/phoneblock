@@ -53,7 +53,7 @@ static void checked(const char *number, const char *display,
                  || a == PB_ASSESS_BLACKLIST) ? VERDICT_SPAM : VERDICT_LEGITIMATE;
     r.assessment = a;
     r.direct_votes = votes;
-    stats_record_call_checked(number, display, &r);
+    stats_record_call_checked(number, display, NULL, &r);
 }
 
 static void number_as_name(const char *display)
@@ -85,7 +85,7 @@ int main(void)
     printf("phone-book name on a blocked call\n");
     {
         stats_clear_calls();
-        stats_record_call_assessed("+4930333444", "Werbung Gewinnspiel",
+        stats_record_call_assessed("+4930333444", "Werbung Gewinnspiel", NULL,
                                    VERDICT_SPAM, PB_ASSESS_NAME_PATTERN);
         dm_call_screen_t s;
         newest_screen(&s);
@@ -103,13 +103,13 @@ int main(void)
     printf("names the font cannot draw, anonymous caller\n");
     {
         stats_clear_calls();
-        stats_record_call("+4930555666", "Oma \xF0\x9F\x91\xB5", VERDICT_LEGITIMATE);
+        stats_record_call("+4930555666", "Oma \xF0\x9F\x91\xB5", NULL, VERDICT_LEGITIMATE);
         dm_call_screen_t s;
         newest_screen(&s);
         CHECK(!s.named, "emoji name falls back to the number");
         CHECK(strcmp(s.main.text, "+4930555666") == 0, "number shown instead");
 
-        stats_record_call("anonymous", "", VERDICT_LEGITIMATE);
+        stats_record_call("anonymous", "", NULL, VERDICT_LEGITIMATE);
         newest_screen(&s);
         CHECK(s.main.font != NULL && s.main.text[0] != '\0',
               "anonymous caller shows something");

@@ -83,7 +83,7 @@ int main(void)
     REQUIRE(has("\"logged_in\":false") && !has("owner@example.org") && !has("fritz.example"));
 
     // Read-only restricts visitors, not the signed-in user.
-    stats_record_call("0301234567", "", VERDICT_SPAM);
+    stats_record_call("0301234567", "", NULL, VERDICT_SPAM);
     REQUIRE(call("POST", "/api/calls/clear", "", "") == 401);
     REQUIRE(call("GET", "/api/calls", "", "") == 200 && has("0301234567"));
     REQUIRE(call("POST", "/api/calls/clear", COOKIE, "") == 200);
