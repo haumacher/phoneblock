@@ -1370,8 +1370,12 @@ static void send_bye(sip_ctx_t *c)
 // this the calls those lists identify would sail straight through. Only the
 // user's personal whitelist beats a pattern: a decision about one number is
 // more specific than a rule about names.
+//
+// A spam call is not listed here, but returned in *spam (filled only for
+// VERDICT_SPAM): the caller answers first, because the phones keep ringing
+// until then (#950). Every other call is listed at once.
 static verdict_t check_invite_caller(const char *req, int req_len,
-                                     bool media_ok,
+                                     bool media_ok, stats_call_t *spam,
                                      bool *anonymous_announcement,
                                      announcement_src_t *anonymous_source,
                                      bool *anonymous_source_open)
@@ -1419,8 +1423,8 @@ static verdict_t check_invite_caller(const char *req, int req_len,
     // CONFIG_SIP_TEST_FORCE_SPAM_STAR_NUMBERS until the user changes it.
     if (config_accept_test_calls() && raw_user[0] == '*') {
         pb_log_warn(TAG, "TEST MODE: caller '%s' forced to SPAM", raw_user);
-        stats_record_call_assessed(raw_user, display, called, VERDICT_SPAM,
-                                   PB_ASSESS_TEST);
+        stats_prepare_assessed(spam, raw_user, display, called, VERDICT_SPAM,
+                               PB_ASSESS_TEST);
         return VERDICT_SPAM;
     }
 
@@ -1457,8 +1461,8 @@ static verdict_t check_invite_caller(const char *req, int req_len,
         if (hit) {
             pb_log_info(TAG, "caller name '%s' matches spam pattern '%s' → SPAM",
                      display, hit);
-            stats_record_call_assessed(dialable ? number : raw_user, display, called,
-                                       VERDICT_SPAM, PB_ASSESS_NAME_PATTERN);
+            stats_prepare_assessed(spam, dialable ? number : raw_user, display, called,
+                                   VERDICT_SPAM, PB_ASSESS_NAME_PATTERN);
             if (dialable) report_queue_enqueue(number);
             return VERDICT_SPAM;
         }
@@ -1477,8 +1481,8 @@ static verdict_t check_invite_caller(const char *req, int req_len,
             int open_err = announcement_anon_open(anonymous_source);
             if (open_err == PB_OK && anonymous_source->len > 0) {
                 pb_log_info(TAG, "anonymous caller → answer with suppressed-number announcement");
-                stats_record_call_assessed("", display, called, VERDICT_SPAM,
-                                           PB_ASSESS_ANONYMOUS);
+                stats_prepare_assessed(spam, "", display, called, VERDICT_SPAM,
+                                       PB_ASSESS_ANONYMOUS);
                 *anonymous_announcement = true;
                 *anonymous_source_open = true;
                 return VERDICT_SPAM;
@@ -1581,7 +1585,11 @@ static verdict_t check_invite_caller(const char *req, int req_len,
     } else {
         v = phoneblock_check(number, &result, NULL);
     }
-    stats_record_call_checked(number, display, called, &result);
+    if (v != VERDICT_SPAM) {
+        stats_record_call_checked(number, display, called, &result);
+        return v;
+    }
+    stats_prepare_checked(spam, number, display, called, &result);
 
     // Fair-use contribution required by /api/check-prefix: when our
     // privacy-preserving lookup hides which number we queried, the
@@ -1594,10 +1602,8 @@ static verdict_t check_invite_caller(const char *req, int req_len,
     // the critical path between verdict and the 200 OK, exactly
     // the window where the Fritz!Box decides whether to escalate to
     // ringing the real phones.
-    if (v == VERDICT_SPAM) {
-        report_queue_enqueue(number);
-    }
-    return v;
+    report_queue_enqueue(number);
+    return VERDICT_SPAM;
 }
 
 // Resend our most recent response for the active dialog — needed when the
@@ -1670,7 +1676,17 @@ static void handle_invite(sip_ctx_t *c, const char *req, int req_len,
     // Leaving the old branch without a final response keeps the real phones
     // ringing; the box CANCELs it when that call ends (handle_cancel still
     // 200-OKs the CANCEL).
+    //
+    // The end of an answered call is written to the call list only after the
+    // new one is answered, like a new entry (#950).
+    uint32_t ended_seq = 0;
+    int64_t  ended_duration_us = 0;
     if (d->state != DIALOG_IDLE) {
+        if (d->call_seq) {
+            ended_seq = d->call_seq;
+            ended_duration_us = (int64_t)pb_monotonic_us() - d->answered_at_us;
+            d->call_seq = 0;
+        }
         if (d->state == DIALOG_STREAMING) {
             rtp_request_abort();
             send_bye(c);
@@ -1697,16 +1713,15 @@ static void handle_invite(sip_ctx_t *c, const char *req, int req_len,
 
     // Synchronous API check. Budget is ~500 ms–1 s; Fritz!Box waits longer
     // than that. Later this can move to a worker task if needed.
-    uint32_t seq_before = stats_last_call_seq();
-    d->verdict = check_invite_caller(req, req_len, d->rtp_dest_valid,
+    // Static, because the TLS request of the check needs the stack; only the
+    // SIP task gets here.
+    static stats_call_t spam;
+    d->verdict = check_invite_caller(req, req_len, d->rtp_dest_valid, &spam,
                                      &d->anonymous_announcement,
                                      &d->anonymous_source,
                                      &d->anonymous_source_open);
-    uint32_t seq = stats_last_call_seq();
 
     if (d->verdict == VERDICT_SPAM) {
-        // Listed by check_invite_caller() iff the newest entry changed.
-        d->call_seq = seq != seq_before ? seq : 0;
         char sdp[384];
         // Resolve the public media endpoint (STUN) before answering, so the
         // SDP carries the post-NAT IP:port the announcement is sent from.
@@ -1720,6 +1735,10 @@ static void handle_invite(sip_ctx_t *c, const char *req, int req_len,
         // real post-tone BYE deadline; if no ACK ever arrives the main loop
         // BYEs and frees the slot instead of wedging it forever.
         d->bye_at_us = (int64_t)pb_monotonic_us() + SIP_ACK_TIMEOUT_US;
+        // Only now, with the phones silent, list the call: this writes to the
+        // flash and updates the display. Still before the ACK is read, which
+        // starts the recording under this number.
+        d->call_seq = stats_record_prepared(&spam);
         pb_log_info(TAG, "SPAM → 200 OK sent, waiting for ACK to hang up");
     } else {
         // VERDICT_LEGITIMATE or VERDICT_ERROR → don't take the call, but don't
@@ -1735,6 +1754,7 @@ static void handle_invite(sip_ctx_t *c, const char *req, int req_len,
                  d->verdict == VERDICT_LEGITIMATE ? "LEGITIMATE" : "ERROR",
                  (long long)(SIP_DECLINE_DELAY_US / 1000));
     }
+    stats_call_ended(ended_seq, ended_duration_us);   // ignores 0
 }
 
 static void handle_ack(sip_ctx_t *c, const char *req, int req_len,

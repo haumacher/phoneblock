@@ -387,7 +387,7 @@ test_platform_linux_net: test_platform_linux_net.c linux_test_util.h \
 # The library of the firmware modules that the Linux tests link, and the
 # service itself, come from ../linux/Makefile, shared with debian/rules
 # (#624). Its dependency check applies to these goals.
-LINUX_GOALS := test linux-firmware phoneblock_linux test-linux test_sip_digest_linux test_api_linux test_link_linux test_web_http_linux test_web_calls_linux test_web_wifi_linux test_webhook_linux test_web_dialog_linux test_web_rec_linux test_web_i18n_linux test_mail_status_linux test_web_exposure_linux test_web_phonebook_linux test_auth_level_probe_linux test_rtp_linux
+LINUX_GOALS := test linux-firmware phoneblock_linux test-linux test_sip_digest_linux test_api_linux test_link_linux test_web_http_linux test_web_calls_linux test_web_wifi_linux test_webhook_linux test_web_dialog_linux test_web_rec_linux test_web_i18n_linux test_mail_status_linux test_web_exposure_linux test_web_phonebook_linux test_auth_level_probe_linux test_rtp_linux test_invite_linux
 include ../linux/Makefile
 
 # The SIP digest response (sip_register.c) against RFC 2617 and long nonces.
@@ -405,6 +405,14 @@ test_rtp_linux: test_rtp_linux.c linux_test_util.h ../main/sip_register.c ../mai
 	$(CC) $(CFLAGS) -pthread -DSTORAGE_HOSTFS $(LINUX_PKG_CFLAGS) \
 	  -DPHONEBLOCK_DATA_DIR='getenv("PB_RTP_TEST_DIR")' \
 	  $< ../main/dialog_store.c \
+	  $(LINUX_BUILD_DIR)/libphoneblock_firmware_linux.a \
+	  $(LINUX_NET_LIBS) -o $@
+
+# A blocked call is answered before it is listed (#950). Includes
+# sip_register.c for its static handle_invite().
+test_invite_linux: test_invite_linux.c linux_test_util.h ../main/sip_register.c \
+                   $(LINUX_BUILD_DIR)/libphoneblock_firmware_linux.a
+	$(CC) $(CFLAGS) -pthread $(LINUX_PKG_CFLAGS) $< \
 	  $(LINUX_BUILD_DIR)/libphoneblock_firmware_linux.a \
 	  $(LINUX_NET_LIBS) -o $@
 
@@ -564,7 +572,7 @@ test-host: $(BINS)
 
 # Linux build of the firmware modules plus its network tests; needs the
 # extra prerequisites listed in ../linux/Makefile.
-LINUX_BINS = test_platform_linux_net test_sip_digest_linux test_api_linux test_link_linux test_web_http_linux test_web_exposure_linux test_web_phonebook_linux test_auth_level_probe_linux test_web_calls_linux test_web_wifi_linux test_webhook_linux test_web_dialog_linux test_web_rec_linux test_web_i18n_linux test_mail_status_linux test_rtp_linux
+LINUX_BINS = test_platform_linux_net test_sip_digest_linux test_api_linux test_link_linux test_web_http_linux test_web_exposure_linux test_web_phonebook_linux test_auth_level_probe_linux test_web_calls_linux test_web_wifi_linux test_webhook_linux test_web_dialog_linux test_web_rec_linux test_web_i18n_linux test_mail_status_linux test_rtp_linux test_invite_linux
 
 test-linux: linux-firmware phoneblock_linux $(LINUX_BINS)
 	@set -e; for b in $(LINUX_BINS); do echo "→ $$b"; ./$$b; done

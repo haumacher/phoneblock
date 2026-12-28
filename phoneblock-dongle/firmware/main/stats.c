@@ -417,8 +417,9 @@ void stats_record_call(const char *number, const char *display, const char *call
                              :                              PB_ASSESS_LEGITIMATE);
 }
 
-static void fill_call(stats_call_t *c, const char *number, const char *display,
-                      const char *called, verdict_t verdict, pb_assessment_t assessment)
+void stats_prepare_assessed(stats_call_t *c, const char *number, const char *display,
+                            const char *called, verdict_t verdict,
+                            pb_assessment_t assessment)
 {
     memset(c, 0, sizeof(*c));
     c->at_us      = (int64_t)pb_monotonic_us();
@@ -526,13 +527,13 @@ static void notify_dropped(uint32_t keep_from)
 // Lists `call` (seq and time are filled in here) and bumps the counters
 // unless it is a test call. Returns its sequence number, 0 if it could not
 // be listed. Logs (outside the lock) and notifies.
-static uint32_t list_call(stats_call_t *call, bool count)
+uint32_t stats_record_prepared(stats_call_t *call)
 {
     bool write_failed = false;
     int err = 0;
     uint32_t seq = 0;
     lock();
-    if (count) bump_counters(call->verdict);
+    if (call->assessment != PB_ASSESS_TEST) bump_counters(call->verdict);
     if (s_calls_open) {
         call->seq     = s_next_seq;
         call->epoch_s = now_epoch();
@@ -570,22 +571,28 @@ void stats_record_call_assessed(const char *number, const char *display,
                                 pb_assessment_t assessment)
 {
     stats_call_t call;
-    fill_call(&call, number, display, called, verdict, assessment);
-    list_call(&call, assessment != PB_ASSESS_TEST);
+    stats_prepare_assessed(&call, number, display, called, verdict, assessment);
+    stats_record_prepared(&call);
+}
+
+void stats_prepare_checked(stats_call_t *call, const char *number, const char *display,
+                           const char *called, const pb_check_result_t *result)
+{
+    stats_prepare_assessed(call, number, display, called, result->verdict, result->assessment);
+    call->direct_votes = result->direct_votes;
+    call->range_votes  = result->range_votes;
+    call->wildcard     = result->wildcard;
+    call->source       = result->source;
+    copy_trim(call->label,    sizeof(call->label),    result->label);
+    copy_trim(call->location, sizeof(call->location), result->location);
 }
 
 void stats_record_call_checked(const char *number, const char *display,
                                const char *called, const pb_check_result_t *result)
 {
     stats_call_t call;
-    fill_call(&call, number, display, called, result->verdict, result->assessment);
-    call.direct_votes = result->direct_votes;
-    call.range_votes  = result->range_votes;
-    call.wildcard     = result->wildcard;
-    call.source       = result->source;
-    copy_trim(call.label,    sizeof(call.label),    result->label);
-    copy_trim(call.location, sizeof(call.location), result->location);
-    list_call(&call, true);
+    stats_prepare_checked(&call, number, display, called, result);
+    stats_record_prepared(&call);
 }
 
 void stats_record_call_counters_only(const char *number, const char *display,
@@ -599,7 +606,7 @@ void stats_record_call_counters_only(const char *number, const char *display,
     // it shows every call.
     if (DISPLAY_PRESENT) {
         stats_call_t shown;
-        fill_call(&shown, number, display, called, verdict, assessment);
+        stats_prepare_assessed(&shown, number, display, called, verdict, assessment);
         display_call_started(&shown);
     }
 }
