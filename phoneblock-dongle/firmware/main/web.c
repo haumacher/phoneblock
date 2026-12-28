@@ -3698,6 +3698,20 @@ static bool fritzbox_reachable(void)
         && config_fritzbox_app_pass()[0] != '\0';
 }
 
+// Answers a failed TR-064 call with the `code` and `msg` it reported. A box
+// that rejects our app login gets a code of its own: it did answer, and only
+// running the Fritz!Box setup again helps.
+static void send_box_error(web_http_request_t *req, int code, const char *msg)
+{
+    if (code == TR064_ERR_AUTH) {
+        send_fail_code(req, "502 Bad Gateway", "box_login",
+                       "The Fritz!Box rejected the dongle's login — run the Fritz!Box setup again.");
+    } else {
+        send_fail_code(req, "502 Bad Gateway", "tr064",
+                       msg[0] ? msg : "Fritz!Box did not answer.");
+    }
+}
+
 // GET /api/phonebooks
 // Enumerates the box's phonebooks so the UI can offer a target for new
 // contacts. Costs a handful of SOAP calls, so it is only fetched when the
@@ -3728,8 +3742,7 @@ static web_http_error_t handle_phonebooks(web_http_request_t *req)
                                          &code, msg, sizeof(msg));
     if (err != PB_OK) {
         free(books);
-        send_fail_code(req, "502 Bad Gateway", "tr064",
-                       msg[0] ? msg : "Fritz!Box did not answer.");
+        send_box_error(req, code, msg);
         return WEB_HTTP_OK;
     }
 
@@ -3780,15 +3793,16 @@ static bool phonebook_target(web_http_request_t *req, const char *pick,
     if (*have_pick || !want[0]) return true;
 
     char actual[TR064_PB_NAME_CAP] = "";
+    int  code = 0;
+    char msg[128] = "";
     int nerr = tr064_phonebook_name(config_sip_host(), 49000,
                                     config_fritzbox_app_user(),
                                     config_fritzbox_app_pass(),
                                     (int)strtol(out, NULL, 10),
                                     actual, sizeof(actual),
-                                    NULL, NULL, 0);
+                                    &code, msg, sizeof(msg));
     if (nerr != PB_OK) {
-        send_fail_code(req, "502 Bad Gateway", "tr064",
-                       "Fritz!Box did not answer.");
+        send_box_error(req, code, msg);
         return false;
     }
     if (strcmp(actual, want) == 0) return true;
@@ -3873,17 +3887,17 @@ static web_http_error_t handle_phonebook_search(web_http_request_t *req)
     cJSON_AddBoolToObject(root, "ok", true);
     cJSON *arr = cJSON_AddArrayToObject(root, "contacts");
     bool more = false;
+    int  code = 0;
     char msg[128] = "";
     int err = tr064_phonebook_search(config_sip_host(), 49000,
                                      config_fritzbox_app_user(),
                                      config_fritzbox_app_pass(),
                                      (int)strtol(target, NULL, 10), query,
                                      add_match, arr, &more,
-                                     NULL, msg, sizeof(msg));
+                                     &code, msg, sizeof(msg));
     if (err != PB_OK) {
         cJSON_Delete(root);
-        send_fail_code(req, "502 Bad Gateway", "tr064",
-                       msg[0] ? msg : "Fritz!Box did not answer.");
+        send_box_error(req, code, msg);
         return WEB_HTTP_OK;
     }
     cJSON_AddBoolToObject(root, "more", more);
@@ -4034,8 +4048,7 @@ static web_http_error_t handle_phonebook_add(web_http_request_t *req)
             send_fail_code(req, "409 Conflict", "not_writable",
                            "This phone book cannot be written to.");
         } else {
-            send_fail_code(req, "502 Bad Gateway", "tr064",
-                           msg[0] ? msg : "Fritz!Box did not answer.");
+            send_box_error(req, code, msg);
         }
         return WEB_HTTP_OK;
     }

@@ -2786,6 +2786,11 @@
     "description": "Fehlermeldung, wenn keine Fritz!Box-Zugangsdaten hinterlegt sind.",
     "x-translated": "334c73e9"
   },
+  "pb.dialog.error.box_login": "Die Fritz!Box hat die Anmeldung des Dongles abgelehnt. Bitte führe die Fritz!Box-Einrichtung erneut aus.",
+  "@pb.dialog.error.box_login": {
+    "description": "Fehlermeldung, wenn die Fritz!Box die gespeicherten Zugangsdaten des Dongles nicht mehr annimmt.",
+    "x-translated": "dcb5f036"
+  },
   "pb.dialog.error.unreachable": "Fritz!Box antwortet nicht.",
   "@pb.dialog.error.unreachable": {
     "description": "Fehlermeldung, wenn die Fritz!Box nicht erreichbar ist.",

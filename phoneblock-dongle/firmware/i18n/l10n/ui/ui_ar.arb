@@ -549,6 +549,7 @@
   "pb.dialog.error.number": "لا يمكن حفظ هذا الرقم كجهة اتصال.",
   "pb.dialog.error.not_writable": "يتم مزامنة دفتر الهاتف هذا ولا يمكن كتابة أي بيانات فيه. يرجى اختيار دفتر هاتف آخر.",
   "pb.dialog.error.no_fritzbox": "لا يمكن ذلك إلا من خلال إعداد جهاز Fritz!Box.",
+  "pb.dialog.error.box_login": "رفض جهاز Fritz!Box تسجيل دخول جهاز الدونجل. يرجى إعادة إجراء إعداد جهاز Fritz!Box.",
   "pb.dialog.error.unreachable": "جهاز Fritz!Box لا يستجيب.",
   "pb.dialog.error.generic": "فشل: {msg}",
   "pb.dialog.title.existing": "إضافة رقم إلى جهة اتصال",

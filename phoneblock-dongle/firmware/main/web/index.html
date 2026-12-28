@@ -885,6 +885,7 @@ function pbErrorText(d){
   if (d && d.reason === 'login_required') return t('login.required');
   const code = d && d.code;
   if (code === 'no_fritzbox')   return t('pb.dialog.error.no_fritzbox');
+  if (code === 'box_login')     return t('pb.dialog.error.box_login');
   if (code === 'not_writable')  return t('pb.dialog.error.not_writable');
   if (code === 'invalid_name')  return t('pb.dialog.error.name');
   if (code === 'invalid_number') return t('pb.dialog.error.number');

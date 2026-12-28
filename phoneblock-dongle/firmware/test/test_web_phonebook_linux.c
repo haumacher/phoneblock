@@ -35,6 +35,7 @@ static char s_written[32768];        // the last body of an accepted SetPhoneboo
 static int  s_writes;                // authenticated SetPhonebookEntryUID calls
 static char s_book_id[8];            // <NewPhonebookID> of the last call
 static const char *s_first_book = "Telefonbuch";  // name of phone book 0
+static const char *s_reject;         // the action whose login the box rejects, NULL: none
 
 static void answer(int client, const char *status, const char *body)
 {
@@ -79,6 +80,18 @@ static void soap_call(int client, const char *message, const char *body)
                "<s:Envelope><s:Header><h:Challenge><Status>Unauthenticated</Status>"
                "<Nonce>ABCDEF</Nonce><Realm>F!Box SOAP-Auth</Realm></h:Challenge></s:Header>"
                "<s:Body></s:Body></s:Envelope>");
+        return;
+    }
+    // A FRITZ!Box answers a wrong user or password with HTTP 200.
+    char rejected[64];
+    snprintf(rejected, sizeof(rejected), "#%s\r\n", s_reject ? s_reject : "");
+    if (s_reject && strcasestr(message, rejected)) {
+        answer(client, "200 OK",
+               "<s:Envelope><s:Header><h:Challenge><Status>Unauthenticated</Status>"
+               "<Nonce>FEDCBA</Nonce><Realm>F!Box SOAP-Auth</Realm></h:Challenge></s:Header>"
+               "<s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring>"
+               "<detail><UPnPError><errorCode>503</errorCode><errorDescription>Auth. failed"
+               "</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>");
         return;
     }
     // The envelope arrived whole, whatever its size.
@@ -357,6 +370,32 @@ static void test_add(void)
     REQUIRE(strcmp(config_fritzbox_phonebook_name(), "Telefonbuch") == 0);
 }
 
+// The box answers, but no longer accepts the dongle's login: "does not answer"
+// would send the user looking for a network problem.
+static void test_login_rejected(void)
+{
+    make_book(3, true);
+    make_entry(s_entry, sizeof(s_entry), "", 20);
+    s_writes = 0;
+    // The first call of each request, the check of the stored phone book's name.
+    s_reject = "GetPhonebook";
+    refused("GET", "/api/phonebook/search?q=j", "", 502, "box_login");
+    refused("POST", ADD, "number=%2B491715550&uid=42", 502, "box_login");
+    refused("POST", ADD, "number=%2B491715550&name=Jane", 502, "box_login");
+    // A later one, with a phone book picked in the dialog.
+    refused("GET", "/api/phonebook/search?q=j&phonebook_id=1", "", 502, "box_login");
+    s_reject = "GetPhonebookEntryUID";
+    refused("POST", ADD, "number=%2B491715550&uid=42", 502, "box_login");
+    s_reject = "GetPhonebookList";
+    refused("GET", "/api/phonebooks", "", 502, "box_login");
+    REQUIRE(s_writes == 0);
+    s_reject = "SetPhonebookEntryUID";
+    refused("POST", ADD, "number=%2B491715550&uid=42", 502, "box_login");
+    refused("POST", ADD, "number=%2B491715550&name=Jane", 502, "box_login");
+    REQUIRE(s_writes == 0);
+    s_reject = NULL;
+}
+
 int main(void)
 {
     char config_path[256], calls_dir[256], calls_path[300];
@@ -378,6 +417,7 @@ int main(void)
     stats_record_call("+491715550", "", "", VERDICT_LEGITIMATE);
 
     test_search();
+    test_login_rejected();
     test_add();
 
     unlink(calls_path);

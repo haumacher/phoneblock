@@ -549,6 +549,7 @@
   "pb.dialog.error.number": "Questo numero non può essere salvato come contatto.",
   "pb.dialog.error.not_writable": "Questa rubrica è sincronizzata e non è possibile inserirvi nuovi contatti. Scegliere un'altra rubrica.",
   "pb.dialog.error.no_fritzbox": "Possibile solo con la configurazione di Fritz!Box.",
+  "pb.dialog.error.box_login": "Il Fritz!Box ha rifiutato la registrazione del dongle. Si prega di eseguire nuovamente la configurazione del Fritz!Box.",
   "pb.dialog.error.unreachable": "Il Fritz!Box non risponde.",
   "pb.dialog.error.generic": "Operazione non riuscita: {msg}",
   "pb.dialog.title.existing": "Aggiungi numero a un contatto",
