@@ -122,6 +122,14 @@ int main(void)
     REQUIRE(body[body_len] == '\0');
     REQUIRE(strstr(body, "<table") != NULL);
     REQUIRE(strstr(body, "<pre") != NULL);
+    // The device ID only as long as the dongle has no name.
+    REQUIRE(strstr(body, config_device_id()) != NULL);
+    config_update_t named = { .device_name = "Oma <Keller>" };
+    REQUIRE(config_update(&named) == PB_KV_OK);
+    body_len = mail_status_build_html(body, sizeof(body), &counters,
+        &calls, false, errors, nerr, 0, &newest_us, true);
+    REQUIRE(strstr(body, " <b>Oma &lt;Keller&gt;</b><br>") != NULL);
+    REQUIRE(strstr(body, config_device_id()) == NULL);
     REQUIRE(count_rows(body) > 0);
     char escaped_location[STATS_LOCATION_LEN * 6];
     size_t location_len = append_html_escaped(escaped_location,

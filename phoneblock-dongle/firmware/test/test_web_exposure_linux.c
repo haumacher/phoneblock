@@ -107,6 +107,7 @@ static const struct { const char *method, *uri; int kind; const char *body; } k_
     { "POST", "/api/phonebook/add",        ACTION,  "number=x&name=Jane" },
     { "POST", "/api/calls/clear",          ACTION,  "" },
     { "POST", "/api/recording/delete",     ACTION,  "" },
+    { "POST", "/api/device-name",          SETTING, "name=x" },
     { "GET",  "/api/errors",               SETTING, NULL },
     { "GET",  "/api/log/stream",           STICK,   NULL },
     { "POST", "/api/errors/clear",         SETTING, "" },

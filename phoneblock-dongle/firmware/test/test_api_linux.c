@@ -44,15 +44,24 @@ typedef struct {
 } exchange_t;
 
 static const exchange_t EXCHANGES[] = {
-    { "GET /api/test ", NULL, "200 OK", "text/plain", "ok" },
+    // The name in the account comes with the self-test. An older server
+    // still answers "ok", which leaves the stored name alone.
+    { "GET /api/test?format=json ", NULL, "200 OK", "application/json",
+      "{\"name\":\"Oma \\\"K\xC3\xB6ln\\\"\"}" },
+    { "GET /api/test?format=json ", NULL, "200 OK", "text/plain", "ok" },
+    // Renamed: the server's version counts. Refused: nothing changes.
+    { "PUT /api/device ", "{\"name\":\" \\\"Garage\\\" \"}", "200 OK", "application/json",
+      "{\"name\":\"\\\"Garage\\\"\"}" },
+    { "PUT /api/device ", NULL, "404 Not Found", "text/html", "<html></html>" },
+    { "GET /api/test?format=json ", NULL, "200 OK", "application/json", "{\"name\":\"\"}" },
     { "GET /api/check-prefix?sha1=", NULL, "200 OK", "application/json",
       "{\"numbers\":[{\"phone\":\"+49301234567\",\"votes\":4,\"label\":\"Loopback\",\"location\":\"Test\"}],\"range10\":[],\"range100\":[]}" },
     { "POST /api/report-call/0049301234567 ", NULL, "204 No Content", "text/plain", "" },
     { "POST /api/rate ", "\"comment\":\"say \\\"hi\\\"\"", "200 OK", "application/json", "{}" },
     { "POST /api/dongle/log ", "W (1) sip: test line", "200 OK", "text/plain", "" },
-    { "GET /api/test ", NULL, "401 Unauthorized", "text/plain", "bad token" },
+    { "GET /api/test?format=json ", NULL, "401 Unauthorized", "text/plain", "bad token" },
     // A proxy's error page instead of the server (#532).
-    { "GET /api/test ", NULL, "502 Bad Gateway", "text/html",
+    { "GET /api/test?format=json ", NULL, "502 Bad Gateway", "text/html",
       "<!doctype html><html lang=\"en\"><head><title>HTTP Status 502 \xE2\x80\x93 "
       "Bad Gateway</title><style type=\"text/css\">body {font-family:Tahoma,"
       "Arial,sans-serif;}</style></head><body><h1>HTTP Status 502</h1></body></html>" },
@@ -123,6 +132,18 @@ int main(void)
     REQUIRE(phoneblock_selftest(&phases, false) == PB_SELFTEST_OK);
     REQUIRE(phases.valid);
     REQUIRE(phases.total_us > 0);
+    static const char oma[] = "Oma \"K\xC3\xB6ln\"";
+    REQUIRE(strcmp(config_device_name(), oma) == 0);
+    config_load();
+    REQUIRE(strcmp(config_device_name(), oma) == 0);
+    REQUIRE(phoneblock_selftest(NULL, false) == PB_SELFTEST_OK);
+    REQUIRE(strcmp(config_device_name(), oma) == 0);
+    REQUIRE(phoneblock_set_device_name(" \"Garage\" "));
+    REQUIRE(strcmp(config_device_name(), "\"Garage\"") == 0);
+    REQUIRE(!phoneblock_set_device_name("Keller"));
+    REQUIRE(strcmp(config_device_name(), "\"Garage\"") == 0);
+    REQUIRE(phoneblock_selftest(NULL, false) == PB_SELFTEST_OK);
+    REQUIRE(config_device_name()[0] == '\0');
     pb_check_result_t result;
     REQUIRE(phoneblock_check("+49301234567", &result, NULL) == VERDICT_SPAM);
     REQUIRE(result.direct_votes == 4);

@@ -143,11 +143,14 @@ static size_t append_summary_html(char *body, size_t cap, size_t len,
     mail_render(counts, sizeof(counts), mail_i18n_str("sum.calls"),
                 "total", total, "blocked", blocked, "passed", passed,
                 (const char *)NULL);
-    char line[400];
-    snprintf(line, sizeof(line),
-        "<p style=\"font-size:14px;line-height:1.5\">"
-        "%s <b>%s</b><br>%s<br>%s</p>",
-        mail_i18n_str("sum.device"), config_device_id(), uptime, counts);
+    // The name the user gave the dongle; the ID only as long as it has none.
+    const char *name = config_device_name();
+    len = append_str(body, cap, len, "<p style=\"font-size:14px;line-height:1.5\">");
+    len = append_str(body, cap, len, mail_i18n_str("sum.device"));
+    len = append_str(body, cap, len, " <b>");
+    len = append_html_escaped(body, cap, len, name[0] ? name : config_device_id());
+    char line[320];
+    snprintf(line, sizeof(line), "</b><br>%s<br>%s</p>", uptime, counts);
     len = append_str(body, cap, len, line);
     return append_str(body, cap, len, "\n");
 }

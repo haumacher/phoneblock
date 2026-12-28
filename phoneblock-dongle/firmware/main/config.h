@@ -124,6 +124,14 @@ bool        config_led_quiet(void);
 // satisfies hostname_valid(), so both users can take it as is.
 const char *config_hostname(void);
 
+// The name the user gave this dongle in the PhoneBlock account (the label of
+// its API token), "" without one. The server owns it: the self-test stores
+// what the server reports (api.h), so it is only as fresh as the last one.
+// UTF-8 free text: escape it for HTML. The server allows 64 UTF-16 units,
+// at most 3 bytes each.
+#define DEVICE_NAME_CAP (64 * 3 + 1)
+const char *config_device_name(void);
+
 // Maximum Wi-Fi transmit power in dBm. Defaults to 15 dBm and is clamped to
 // the supported user range.
 #define CONFIG_WIFI_TX_POWER_MIN_DBM 8
@@ -612,6 +620,9 @@ typedef struct {
     // leave unchanged. The caller passes only a hostname_normalize() result
     // (web.c); the getter clamps defensively on read.
     const char *hostname;
+    // Name of the dongle in the account, "" = none. NULL = leave unchanged.
+    // Only api.c sets it, to what the server reports.
+    const char *device_name;
     // Answer-bot mode: "announcement" | "dialog". NULL = leave unchanged.
     // The caller passes only a config_ab_mode_valid() value (web.c).
     const char *ab_mode;

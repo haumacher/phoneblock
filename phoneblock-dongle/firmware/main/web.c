@@ -887,6 +887,9 @@ static web_http_error_t handle_status(web_http_request_t *req)
     // IP and host name changes. API clients (Home Assistant) use it to
     // recognize the same device; the System section shows it.
     cJSON_AddStringToObject(root, "device_id", config_device_id());
+    // The name the user gave the dongle in the account, "" without one:
+    // shown in the header and the title of the page.
+    cJSON_AddStringToObject(root, "device_name", config_device_name());
 #ifdef ESP_PLATFORM
     // The host name on the LAN (#714, DHCP + mDNS). Only the stick has one
     // of its own: its absence tells the UI to hide the setting (the Linux
@@ -4267,6 +4270,43 @@ static web_http_error_t handle_whitelist(web_http_request_t *req)
     return WEB_HTTP_OK;
 }
 
+// POST /api/device-name  name=<text>
+//
+// Renames the dongle in the PhoneBlock account, "" = back to the default. The
+// answer carries the name as the server stored it.
+static web_http_error_t handle_device_name(web_http_request_t *req)
+{
+    REQUIRE_AUTH_API(req);
+    if (strlen(config_phoneblock_token()) == 0) {
+        send_fail_code(req, "409 Conflict", "no_token",
+                       "No PhoneBlock token — the name is kept in the account.");
+        return WEB_HTTP_OK;
+    }
+    // Every byte of the name percent-encoded. On the heap: the stack also has
+    // to carry the TLS handshake below.
+    enum { BODY_CAP = 3 * DEVICE_NAME_CAP + 16 };
+    char *body = malloc(BODY_CAP);
+    char name[DEVICE_NAME_CAP] = "";
+    bool given = body && recv_body(req, body, BODY_CAP) >= 0
+              && form_get(body, "name", name, sizeof(name));
+    free(body);
+    if (!given) {
+        send_fail_code(req, "400 Bad Request", "invalid",
+                       "Body missing or too large, or no name given.");
+        return WEB_HTTP_OK;
+    }
+    if (!phoneblock_set_device_name(name)) {
+        send_fail_code(req, "502 Bad Gateway", "failed",
+                       "PhoneBlock did not accept the name.");
+        return WEB_HTTP_OK;
+    }
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddBoolToObject  (root, "ok", true);
+    cJSON_AddStringToObject(root, "name", config_device_name());
+    send_json(req, root);
+    return WEB_HTTP_OK;
+}
+
 // --- dev resource-bundle upload --------------------------------------
 
 // POST /api/dev/i18n?kind=ui|mail|dialog&lang=<locale>[&speaker=<id>]
@@ -4883,6 +4923,7 @@ static const web_http_route_t URIS[] = {
     { .uri = "/api/phonebook/add",      .method = WEB_HTTP_POST, .handler = handle_phonebook_add },
     { .uri = "/api/rate",               .method = WEB_HTTP_POST, .handler = handle_rate },
     { .uri = "/api/whitelist",          .method = WEB_HTTP_POST, .handler = handle_whitelist },
+    { .uri = "/api/device-name",        .method = WEB_HTTP_POST, .handler = handle_device_name },
     { .uri = "/api/blocklist-sync/run", .method = WEB_HTTP_POST, .handler = handle_blocklist_sync_run },
     { .uri = "/api/carddav/book",       .method = WEB_HTTP_POST, .handler = handle_carddav_book },
     { .uri = "/api/mail/test",          .method = WEB_HTTP_POST, .handler = handle_mail_test },
