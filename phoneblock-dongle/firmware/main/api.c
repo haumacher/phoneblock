@@ -18,6 +18,7 @@
 #include "config.h"
 #include "heap_guard.h"
 #include "http_util.h"
+#include "log_capture.h"
 #include "stats.h"
 #include "platform.h"
 
@@ -758,7 +759,7 @@ bool phoneblock_rate(const char *phone, const char *rating, const char *comment)
     return true;
 }
 
-pb_selftest_t phoneblock_selftest(api_phases_t *phases_opt)
+pb_selftest_t phoneblock_selftest(api_phases_t *phases_opt, bool will_retry)
 {
     char url[160];
     snprintf(url, sizeof(url), "%s/api/test", config_phoneblock_base_url());
@@ -804,14 +805,22 @@ pb_selftest_t phoneblock_selftest(api_phases_t *phases_opt)
 
     int status;
     pb_mutex_lock(s_check_mutex);
+    // On the ESP32, esp-tls and esp_http_client log a failed connection at
+    // ERROR themselves.
+    log_capture_errors_as_warnings(will_retry);
     int err = shared_request(url, headers, sizeof(headers) / sizeof(headers[0]),
                              NULL, 0, &sink, "test", phases_opt, &status);
+    log_capture_errors_as_warnings(false);
     pb_mutex_unlock(s_check_mutex);
     note_api_response(err, status);
 
     pb_selftest_t result;
     if (err != PB_HTTP_OK) {
-        pb_log_err(TAG, "self-test transport: %s", pb_http_err_name(err));
+        if (will_retry) {
+            pb_log_warn(TAG, "self-test transport: %s", pb_http_err_name(err));
+        } else {
+            pb_log_err(TAG, "self-test transport: %s", pb_http_err_name(err));
+        }
         result = PB_SELFTEST_UNREACHABLE;
     } else if (status == 200) {
         pb_log_info(TAG, "self-test: HTTP 200, token accepted");
@@ -913,7 +922,7 @@ bool phoneblock_adopt_token(const char *token, const char *origin)
 
     // Exercise the new token at once, so the dashboard has an API latency
     // to show on the first poll instead of an empty "–".
-    phoneblock_selftest(NULL);
+    phoneblock_selftest(NULL, false);
 
     // Seed the country from the account, riding the TLS session the
     // self-test just primed — once only, see api.h.
