@@ -1676,7 +1676,17 @@ static void handle_invite(sip_ctx_t *c, const char *req, int req_len,
     // Leaving the old branch without a final response keeps the real phones
     // ringing; the box CANCELs it when that call ends (handle_cancel still
     // 200-OKs the CANCEL).
+    //
+    // The end of an answered call is written to the call list only after the
+    // new one is answered, like a new entry (#950).
+    uint32_t ended_seq = 0;
+    int64_t  ended_duration_us = 0;
     if (d->state != DIALOG_IDLE) {
+        if (d->call_seq) {
+            ended_seq = d->call_seq;
+            ended_duration_us = (int64_t)pb_monotonic_us() - d->answered_at_us;
+            d->call_seq = 0;
+        }
         if (d->state == DIALOG_STREAMING) {
             rtp_request_abort();
             send_bye(c);
@@ -1744,6 +1754,7 @@ static void handle_invite(sip_ctx_t *c, const char *req, int req_len,
                  d->verdict == VERDICT_LEGITIMATE ? "LEGITIMATE" : "ERROR",
                  (long long)(SIP_DECLINE_DELAY_US / 1000));
     }
+    stats_call_ended(ended_seq, ended_duration_us);   // ignores 0
 }
 
 static void handle_ack(sip_ctx_t *c, const char *req, int req_len,

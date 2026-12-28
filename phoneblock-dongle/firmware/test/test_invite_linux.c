@@ -7,6 +7,8 @@
 //  * The call is listed with its data and under the number that the recording
 //    and the duration use, before handle_invite() returns to the receive loop.
 //  * A call that is let through is listed as before and not answered.
+//  * A blocked call that comes during another one does not wait for the
+//    duration of the first to be written either.
 
 #include <errno.h>
 #include <poll.h>
@@ -41,6 +43,16 @@ static void on_listed(uint32_t keep_from)
     (void)keep_from;
     s_listed++;
     s_answered_when_listed = got_200();
+}
+
+static uint32_t s_ended;                   // the call that ended last
+static bool     s_answered_when_ended;
+
+// Runs on the recording task when the duration of a blocked call was written.
+static void on_ended(uint32_t seq)
+{
+    s_ended = seq;
+    s_answered_when_ended = s_answered_when_listed || got_200();
 }
 
 // Returns whether the call was answered.
@@ -124,6 +136,21 @@ int main(void)
                   "Gewinnspiel Nord", PB_ASSESS_NAME_PATTERN);
     stats_snapshot_counters(&counters);
     REQUIRE(counters.total_calls == 1 && counters.spam_blocked == 1);
+
+    // A second blocked call while the first is still answered.
+    REQUIRE(place_call(&ctx, "<sip:*124@127.0.0.1>"));
+    uint32_t first = ctx.dialog.call_seq;
+    ctx.dialog.answered_at_us -= 9 * 1000000;
+    stats_set_call_listener(on_ended);
+    REQUIRE(place_call(&ctx, "<sip:*125@127.0.0.1>"));
+    REQUIRE(s_answered_when_listed);
+    REQUIRE(s_ended == first && s_answered_when_ended);
+    stats_set_call_listener(NULL);
+    REQUIRE(ctx.dialog.state == DIALOG_ANSWERED && ctx.dialog.call_seq == first + 1);
+    stats_call_t call;
+    REQUIRE(stats_get_call(first, &call) && call.duration_s == 9);
+    REQUIRE(stats_get_call(first + 1, &call) && call.duration_s == 0);
+    dialog_clear(&ctx.dialog);
 
     // A contact: listed at once, not answered, nothing to end later.
     REQUIRE(!place_call(&ctx, "\"Oma\" <sip:+4930702702@127.0.0.1>"));
