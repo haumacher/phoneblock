@@ -283,7 +283,7 @@
 				"properties": {
 					"checks": { "type": "array", "items": { "$ref": "#/components/schemas/CheckResult" } },
 					"mails": { "type": "integer", "description": "The number of mails the run would send." },
-					"waiting": { "type": "integer", "description": "The number of further mails that would wait for the next day because of the limit." },
+					"waiting": { "type": "integer", "description": "The number of further mails that would wait for the next day because of the limit, which applies to each check on its own." },
 					"withheld": { "type": "array", "description": "The users with a problem who would get no mail.", "items": { "$ref": "#/components/schemas/WithheldMail" } },
 					"samplesSent": { "type": "integer", "description": "The number of sample mails sent to the calling account." },
 					"preview": {

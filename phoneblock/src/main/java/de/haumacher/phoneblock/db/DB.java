@@ -3679,11 +3679,6 @@ public class DB {
 		}
 	}
 
-	/** Whether users are told that their Fritz!Box no longer fetches the address book. */
-	public boolean isSendHelpMails() {
-		return _config.isSendHelpMails();
-	}
-
 	/** Days of per-day activity kept in {@code NUMBER_ACTIVITY} before retention prunes them. */
 	private static final int ACTIVITY_RETENTION_DAYS = 30;
 

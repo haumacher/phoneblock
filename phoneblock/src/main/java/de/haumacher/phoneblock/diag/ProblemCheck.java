@@ -23,7 +23,7 @@ public interface ProblemCheck {
 	/** Where the problem was observed, for the audit of the cases. */
 	String source();
 
-	/** Whether mails about this kind of problem are switched on. */
+	/** Whether mails about this kind of problem are switched on: {@code diagnostics/mails/<name>}. */
 	boolean enabled();
 
 	/** All current problems, also those the user was already told about. Changes nothing. */

@@ -34,7 +34,6 @@ Configuration for the embedded H2 database used by PhoneBlock.
 | `db/user` | String | `phone` | Database username |
 | `db/password` | String | `block` | Database password |
 | `db/port` | Integer | `9095` | TCP port for external database access. Set to `0` to disable DB server |
-| `db/sendHelpMails` | Boolean | `false` | Tell users by e-mail when their address book is no longer fetched. Part of the daily run of the [notification mails](#notification-mails). |
 | `db/sendWelcomeMails` | Boolean | `false` | Send welcome emails after first blocklist synchronization |
 | `db/monitorIntervalMinutes` | Integer | `5` | Interval for logging H2 store health metrics (file size, fill rate, pinning sessions) and for checking the free disk space (an error is logged if less is free than the database occupies, at least 1 GB). Set to `0` to disable |
 
@@ -51,7 +50,6 @@ use on the live server since December 2026; the file may grow to about twice the
   <Environment name="db/user" value="phoneblock_user" type="java.lang.String"/>
   <Environment name="db/password" value="secret123" type="java.lang.String"/>
   <Environment name="db/port" value="9095" type="java.lang.Integer"/>
-  <Environment name="db/sendHelpMails" value="true" type="java.lang.Boolean"/>
   <Environment name="db/sendWelcomeMails" value="true" type="java.lang.Boolean"/>
 </Context>
 ```
@@ -62,7 +60,6 @@ use on the live server since December 2026; the file may grow to about twice the
 -Ddb.user=phoneblock_user \
 -Ddb.password=secret123 \
 -Ddb.port=9095 \
--Ddb.sendHelpMails=true \
 -Ddb.sendWelcomeMails=true
 ```
 
@@ -807,14 +804,18 @@ Once a day at 18:00, the server looks for problems of its users' installations a
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `diagnostics/sendMails` | Boolean | `false` | Send mails about problems of dongles. Mails about the address book have the switch `db/sendHelpMails`; those about a disabled answerbot are always sent. |
-| `diagnostics/globalDailyCap` | Integer | `100` | Max notification mails of all kinds per run. The remaining users get theirs on the next day. |
+| `diagnostics/mails/dongle-exposed` | Boolean | `false` | Send mails about dongles that are reachable from the internet. |
+| `diagnostics/mails/dongle-rejected` | Boolean | `false` | Send mails about dongles that the Fritz!Box rejects. |
+| `diagnostics/mails/dongle-silent` | Boolean | `false` | Send mails about dongles without contact to the server, see `diagnostics/silenceDays`. |
+| `diagnostics/mails/address-book` | Boolean | `false` | Send mails about address books that the Fritz!Box no longer fetches. |
+| `diagnostics/mails/answerbot-disabled` | Boolean | `true` | Send mails about answerbots that the server has disabled. |
+| `diagnostics/mailsPerDay` | Integer | `100` | Max mails per run about each kind of problem. The remaining users get theirs on the next day. A mail about several problems counts for each of them; it is sent as soon as one of them is below its limit. |
 | `diagnostics/quietDays` | Integer | `3` | A problem from the dongle log counts as gone after this many days without a new event. |
 | `diagnostics/silenceDays` | Integer | `10` | A dongle whose auth token has not been used (daily self-test) for this many days is treated as silent. |
 
 If more than 50 users at once are newly found with an address book no longer fetched, none of them gets a mail and a warning is logged: this is a fault of the server.
 
-To see what the next run would do, call `POST /api/admin/diag/mail/dryrun` (see below); it works with the switches off, too.
+To see what the next run would do, call `POST /api/admin/diag/mail/dryrun` (see below); it reports each kind of problem on its own, also with its switch off. As a system property, a switch is written with dots: `-Ddiagnostics.mails.dongle-silent=true`.
 
 ### Introspection REST API & token capabilities
 
@@ -903,8 +904,10 @@ Here's a complete example Tomcat `context.xml` file with common production setti
   <Environment name="db/user" value="phoneblock" type="java.lang.String"/>
   <Environment name="db/password" value="secure_password" type="java.lang.String"/>
   <Environment name="db/port" value="9095" type="java.lang.Integer"/>
-  <Environment name="db/sendHelpMails" value="true" type="java.lang.Boolean"/>
   <Environment name="db/sendWelcomeMails" value="true" type="java.lang.Boolean"/>
+
+  <!-- Mails about problems -->
+  <Environment name="diagnostics/mails/address-book" value="true" type="java.lang.Boolean"/>
 
   <!-- SMTP Configuration -->
   <Environment name="smtp/user" value="noreply@phoneblock.net" type="java.lang.String"/>

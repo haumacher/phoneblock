@@ -12,7 +12,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Reads the settings {@code java:comp/env/diagnostics/*} from JNDI, or from {@code -Ddiagnostics.*}
- * system properties; see {@code JNDI-CONFIGURATION.md}.
+ * system properties (with a dot for each further slash of the name); see {@code JNDI-CONFIGURATION.md}.
  */
 class DiagnosticsConfig {
 
@@ -29,7 +29,7 @@ class DiagnosticsConfig {
 		} catch (NamingException ex) {
 			// Fall through to system property / default.
 		}
-		return System.getProperty("diagnostics." + name, defaultValue);
+		return System.getProperty("diagnostics." + name.replace('/', '.'), defaultValue);
 	}
 
 	static int intProp(String name, int defaultValue) {

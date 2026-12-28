@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import org.apache.ibatis.session.SqlSession;
@@ -80,7 +81,7 @@ public class NotificationService implements ServletContextListener {
 	 * The outcome of a run.
 	 *
 	 * @param mails The number of mails sent.
-	 * @param waiting The number of further mails that wait for the next run because of the limit.
+	 * @param waiting The number of further mails that wait for the next run because of the limit of their checks.
 	 * @param withheld The users with a problem that get no mail, by login name.
 	 * @param preview The mail for the user given to {@link NotificationService#dryRun(long, String)}.
 	 */
@@ -116,6 +117,8 @@ public class NotificationService implements ServletContextListener {
 	private final Supplier<MailService> _mail;
 
 	private List<ProblemCheck> _checks;
+
+	/** The number of mails of a run about the problems of each single check. */
 	private int _mailLimit;
 
 	/**
@@ -143,24 +146,35 @@ public class NotificationService implements ServletContextListener {
 	@Override
 	public void contextInitialized(ServletContextEvent sce) {
 		DB db = _db.db();
-		boolean dongleMails = boolProp("sendMails", false);
-		_checks = checks(db.isSendHelpMails(), dongleMails, intProp("quietDays", 3), intProp("silenceDays", 10));
-		_mailLimit = intProp("globalDailyCap", 100);
+		_checks = checks(NotificationService::mailsEnabled, intProp("quietDays", 3), intProp("silenceDays", 10));
+		_mailLimit = intProp("mailsPerDay", 100);
 
 		Date first = db.schedule(18, this::runDaily);
 		_instance = this;
-		LOG.info("Scheduled notification mails: {} (address book {}, dongles {}, at most {} per day).", first,
-			db.isSendHelpMails() ? "on" : "off", dongleMails ? "on" : "off", _mailLimit);
+		LOG.info("Scheduled notification mails: {} (switched on: {}, each at most {} per day).", first,
+			_checks.stream().filter(ProblemCheck::enabled).map(ProblemCheck::name).toList(), _mailLimit);
 	}
 
-	/** All checks, in the order in which their users get the mails. */
-	static List<ProblemCheck> checks(boolean addressBookMails, boolean dongleMails, int quietDays, int silenceDays) {
+	/**
+	 * The switch of the check with the given name. Only the mails about a disabled answerbot are on by
+	 * default: they have always been sent.
+	 */
+	static boolean mailsEnabled(String check) {
+		return boolProp("mails/" + check, check.equals(AnswerbotCheck.NAME));
+	}
+
+	/**
+	 * All checks, in the order in which their users get the mails.
+	 *
+	 * @param enabled Whether the mails of the check with the given name are switched on.
+	 */
+	static List<ProblemCheck> checks(Predicate<String> enabled, int quietDays, int silenceDays) {
 		return List.of(
-			DongleLogCheck.internetExposed(dongleMails, quietDays),
-			new AddressBookCheck(addressBookMails),
-			new AnswerbotCheck(),
-			DongleLogCheck.registrationRejected(dongleMails, quietDays),
-			new DongleSilenceCheck(dongleMails, silenceDays));
+			DongleLogCheck.internetExposed(enabled.test(DongleLogCheck.EXPOSED), quietDays),
+			new AddressBookCheck(enabled.test(AddressBookCheck.NAME)),
+			new AnswerbotCheck(enabled.test(AnswerbotCheck.NAME)),
+			DongleLogCheck.registrationRejected(enabled.test(DongleLogCheck.REJECTED), quietDays),
+			new DongleSilenceCheck(enabled.test(DongleSilenceCheck.NAME), silenceDays));
 	}
 
 	@Override
@@ -227,6 +241,7 @@ public class NotificationService implements ServletContextListener {
 				Users users = session.getMapper(Users.class);
 				int mails = 0;
 				int waiting = 0;
+				Map<ProblemCheck, Integer> mailsByCheck = new HashMap<>();
 				Map<String, Reason> withheld = new LinkedHashMap<>();
 				for (Map.Entry<String, UserProblems> entry : problemsByUser.entrySet()) {
 					String userId = entry.getKey();
@@ -235,11 +250,14 @@ public class NotificationService implements ServletContextListener {
 						Reason reason = withholdReason(user, entry.getValue());
 						if (reason != null) {
 							withheld.put(userId, reason);
-						} else if (mails >= _mailLimit) {
+						} else if (entry.getValue()._due.keySet().stream()
+								.allMatch(check -> mailsByCheck.getOrDefault(check, 0) >= _mailLimit)) {
+							// A single check below its limit is enough to send the mail, with all new problems.
 							waiting++;
 						} else if (delivery.deliver(session, user, compose(session, user, entry.getValue()._due),
 								entry.getValue()._due)) {
 							mails++;
+							entry.getValue()._due.keySet().forEach(check -> mailsByCheck.merge(check, 1, Integer::sum));
 							if (!dryRun) {
 								// The mail is out: whatever happens to the rest of the run, it must not be sent again.
 								session.commit();

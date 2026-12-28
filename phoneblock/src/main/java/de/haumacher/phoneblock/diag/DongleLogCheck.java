@@ -25,11 +25,17 @@ import org.apache.ibatis.session.SqlSession;
 public record DongleLogCheck(String name, boolean enabled, String tag, Pattern pattern, int minEvents, int minDays,
 		int quietDays) implements ProblemCheck {
 
+	/** See {@link #registrationRejected(boolean, int)}. */
+	public static final String REJECTED = "dongle-rejected";
+
+	/** See {@link #internetExposed(boolean, int)}. */
+	public static final String EXPOSED = "dongle-exposed";
+
 	private static final long DAY_MS = 86_400_000L;
 
 	/** The SIP registration at the box is rejected, e.g. because of a wrong user name. */
 	public static DongleLogCheck registrationRejected(boolean enabled, int quietDays) {
-		return new DongleLogCheck("dongle-rejected", enabled, "sip", Pattern.compile("REGISTER rejected"), 5, 2, quietDays);
+		return new DongleLogCheck(REJECTED, enabled, "sip", Pattern.compile("REGISTER rejected"), 5, 2, quietDays);
 	}
 
 	/**
@@ -37,7 +43,7 @@ public record DongleLogCheck(String name, boolean enabled, String tag, Pattern p
 	 * there. Reported on the first event.
 	 */
 	public static DongleLogCheck internetExposed(boolean enabled, int quietDays) {
-		return new DongleLogCheck("dongle-exposed", enabled, "web_auth",
+		return new DongleLogCheck(EXPOSED, enabled, "web_auth",
 			Pattern.compile("request from the internet refused"), 1, 1, quietDays);
 	}
 
