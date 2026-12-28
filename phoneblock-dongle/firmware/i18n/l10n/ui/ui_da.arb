@@ -549,6 +549,7 @@
   "pb.dialog.error.number": "Dette nummer kan ikke gemmes som kontakt.",
   "pb.dialog.error.not_writable": "Denne telefonbog synkroniseres og kan ikke redigeres. Vælg venligst en anden.",
   "pb.dialog.error.no_fritzbox": "Dette er kun muligt med Fritz!Box-opsætning.",
+  "pb.dialog.error.box_login": "Fritz!Box har afvist donglens tilmelding. Udfør venligst opsætningen af Fritz!Box igen.",
   "pb.dialog.error.unreachable": "Fritz!Box svarer ikke.",
   "pb.dialog.error.generic": "Mislykkedes: {msg}",
   "pb.dialog.title.existing": "Føj nummer til en kontakt",

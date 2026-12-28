@@ -549,6 +549,7 @@
   "pb.dialog.error.number": "This number cannot be saved as a contact.",
   "pb.dialog.error.not_writable": "This phone book is being synchronized and cannot be edited. Please select another one.",
   "pb.dialog.error.no_fritzbox": "This is only possible with Fritz!Box setup.",
+  "pb.dialog.error.box_login": "The Fritz!Box has rejected the dongle's login attempt. Please run the Fritz!Box setup again.",
   "pb.dialog.error.unreachable": "The Fritz!Box isn't responding.",
   "pb.dialog.error.generic": "Failed: {msg}",
   "pb.dialog.title.existing": "Add number to a contact",

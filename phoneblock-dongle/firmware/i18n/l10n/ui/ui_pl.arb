@@ -549,6 +549,7 @@
   "pb.dialog.error.number": "Tego numeru nie da się zapisać jako kontakt.",
   "pb.dialog.error.not_writable": "Ta książka telefoniczna jest synchronizowana i nie można w niej zapisywać wpisów. Proszę wybrać inną.",
   "pb.dialog.error.no_fritzbox": "Możliwe wyłącznie po skonfigurowaniu urządzenia Fritz!Box.",
+  "pb.dialog.error.box_login": "Router Fritz!Box odrzucił logowanie dongle. Proszę ponownie przeprowadzić konfigurację routera Fritz!Box.",
   "pb.dialog.error.unreachable": "Fritz!Box nie odpowiada.",
   "pb.dialog.error.generic": "Nie powiodło się: {msg}",
   "pb.dialog.title.existing": "Dodaj numer do kontaktu",

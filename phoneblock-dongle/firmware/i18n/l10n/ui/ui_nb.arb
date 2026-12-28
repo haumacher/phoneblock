@@ -549,6 +549,7 @@
   "pb.dialog.error.number": "Dette nummeret kan ikke lagres som kontakt.",
   "pb.dialog.error.not_writable": "Denne telefonboken er synkronisert og kan ikke skrives til. Vennligst velg en annen.",
   "pb.dialog.error.no_fritzbox": "Dette er kun mulig ved oppsett med Fritz!Box.",
+  "pb.dialog.error.box_login": "Fritz!Box har avvist påloggingen av dongelen. Vennligst utfør Fritz!Box-oppsettet på nytt.",
   "pb.dialog.error.unreachable": "Fritz!Box svarer ikke.",
   "pb.dialog.error.generic": "Mislykket: {msg}",
   "pb.dialog.title.existing": "Legg til nummer til en kontakt",

@@ -549,6 +549,7 @@
   "pb.dialog.error.number": "Det här numret går inte att spara som kontakt.",
   "pb.dialog.error.not_writable": "Denna telefonbok synkroniseras och kan inte skrivas till. Välj en annan.",
   "pb.dialog.error.no_fritzbox": "Detta är endast möjligt med Fritz!Box-konfiguration.",
+  "pb.dialog.error.box_login": "Fritz!Box har avvisat inloggningen av dongeln. Vänligen utför Fritz!Box-konfigurationen på nytt.",
   "pb.dialog.error.unreachable": "Fritz!Box svarar inte.",
   "pb.dialog.error.generic": "Misslyckades: {msg}",
   "pb.dialog.title.existing": "Lägg till nummer till en kontakt",

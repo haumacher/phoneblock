@@ -549,6 +549,7 @@
   "pb.dialog.error.number": "Ce numéro ne peut pas être enregistré comme contact.",
   "pb.dialog.error.not_writable": "Ce répertoire est synchronisé et ne peut pas être modifié. Veuillez en choisir un autre.",
   "pb.dialog.error.no_fritzbox": "Ceci n'est possible qu'avec la configuration d'une Fritz!Box.",
+  "pb.dialog.error.box_login": "La Fritz!Box a refusé la connexion du dongle. Veuillez répéter la configuration de la Fritz!Box.",
   "pb.dialog.error.unreachable": "La Fritz!Box ne répond pas.",
   "pb.dialog.error.generic": "Échec : {msg}",
   "pb.dialog.title.existing": "Ajouter un numéro à un contact",

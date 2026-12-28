@@ -549,6 +549,7 @@
   "pb.dialog.error.number": "Цей номер неможливо зберегти як контакт.",
   "pb.dialog.error.not_writable": "Ця телефонна книга синхронізується, тому записи в неї неможливі. Будь ласка, виберіть іншу.",
   "pb.dialog.error.no_fritzbox": "Можливо лише після налаштування Fritz!Box.",
+  "pb.dialog.error.box_login": "Fritz!Box відхилив реєстрацію донгла. Будь ласка, виконайте налаштування Fritz!Box заново.",
   "pb.dialog.error.unreachable": "Fritz!Box не відповідає.",
   "pb.dialog.error.generic": "Помилка: {msg}",
   "pb.dialog.title.existing": "Додати номер до контакту",

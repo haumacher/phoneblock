@@ -549,6 +549,7 @@
   "pb.dialog.error.number": "Este número no se puede guardar como contacto.",
   "pb.dialog.error.not_writable": "Esta agenda está sincronizada y no se puede escribir en ella. Por favor, elige otra.",
   "pb.dialog.error.no_fritzbox": "Solo es posible con la configuración de Fritz!Box.",
+  "pb.dialog.error.box_login": "El Fritz!Box ha rechazado el inicio de sesión del dongle. Por favor, vuelve a realizar la configuración del Fritz!Box.",
   "pb.dialog.error.unreachable": "El Fritz!Box no responde.",
   "pb.dialog.error.generic": "Error: {msg}",
   "pb.dialog.title.existing": "Añadir número a un contacto",

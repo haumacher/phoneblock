@@ -549,6 +549,7 @@
   "pb.dialog.error.number": "Αυτός ο αριθμός δεν μπορεί να αποθηκευτεί ως επαφή.",
   "pb.dialog.error.not_writable": "Αυτός ο τηλεφωνικός κατάλογος είναι συγχρονισμένος και δεν είναι δυνατή η εγγραφή σε αυτόν. Παρακαλώ, επιλέξτε έναν άλλο.",
   "pb.dialog.error.no_fritzbox": "Είναι δυνατό μόνο με ρύθμιση του Fritz!Box.",
+  "pb.dialog.error.box_login": "Το Fritz!Box απέρριψε τη σύνδεση του dongle. Παρακαλώ, εκτελέστε ξανά τη ρύθμιση του Fritz!Box.",
   "pb.dialog.error.unreachable": "Το Fritz!Box δεν ανταποκρίνεται.",
   "pb.dialog.error.generic": "Αποτυχία: {msg}",
   "pb.dialog.title.existing": "Προσθήκη αριθμού σε επαφή",

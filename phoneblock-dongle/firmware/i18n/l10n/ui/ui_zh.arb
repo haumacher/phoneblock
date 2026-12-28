@@ -549,6 +549,7 @@
   "pb.dialog.error.number": "无法将该号码保存为联系人。",
   "pb.dialog.error.not_writable": "该通讯录正在同步，无法进行编辑。请选择另一个。",
   "pb.dialog.error.no_fritzbox": "仅在完成 Fritz!Box 设置后方可使用。",
+  "pb.dialog.error.box_login": "Fritz!Box 拒绝了该 Dongle 的登录请求。请重新执行 Fritz!Box 的设置。",
   "pb.dialog.error.unreachable": "Fritz!Box 没有响应。",
   "pb.dialog.error.generic": "失败：{msg}",
   "pb.dialog.title.existing": "将号码添加到联系人中",

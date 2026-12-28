@@ -608,7 +608,7 @@ process.on('unhandledRejection', (e) => { fail++; console.error('FAIL unhandled:
     p.$('pbContact').value = '9';
     p.$('pbType').value = 'mobile';
     for (const [code, want] of [['has_number', 'has_number'], ['no_contact', 'no_contact'],
-                                ['contact_too_large', 'too_large']]){
+                                ['contact_too_large', 'too_large'], ['box_login', 'box_login']]){
       p.env.answers['api/phonebook/add'] = [409, {ok: false, code}];
       await p.$('pbSave').click();
       check(msg() === 'pb.dialog.error.' + want && !p.$('pbSave').disabled, code + ': the dialog says so');
