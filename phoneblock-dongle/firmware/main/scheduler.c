@@ -150,6 +150,12 @@ static void run_blocklist(void) { blocklist_sync_run(); }
 // one costs the two manifest GETs and no download.
 #define I18N_FIRST_DELAY_S       (3 * 60)
 
+// First automatic look for new firmware one hour after boot (#951): a dongle
+// that restarts at least once a day (a switched power strip, a crash) would
+// otherwise never update itself. An hour and not minutes, because the update
+// restarts the device, and the user may be in the middle of its setup.
+#define FW_UPDATE_FIRST_DELAY_S  (60 * 60)
+
 // The server-facing housekeeping jobs stay interval-based: they are
 // best-effort and deliberately spread across the fleet by boot time +
 // jitter, so a fleet-wide power blip doesn't align every dongle onto the
@@ -160,7 +166,7 @@ static void run_blocklist(void) { blocklist_sync_run(); }
 // their boot-relative first run via first_delay_s.
 static sched_job_t s_jobs[] = {
     { .name = "selftest",  .kind = SCHED_RETRY_ONCE, .interval_s = DAY_S, .jitter_s = JITTER_S, .run_once = selftest_run, .retry_s = SELFTEST_RETRY_S },
-    { .name = "fw_update", .kind = SCHED_INTERVAL, .interval_s = DAY_S, .jitter_s = JITTER_S, .run = run_fw_update },
+    { .name = "fw_update", .kind = SCHED_INTERVAL, .interval_s = DAY_S, .jitter_s = JITTER_S, .first_delay_s = FW_UPDATE_FIRST_DELAY_S, .run = run_fw_update },
     { .name = "sync",      .kind = SCHED_INTERVAL, .interval_s = DAY_S, .jitter_s = JITTER_S, .run = run_sync },
     { .name = "mail",      .kind = SCHED_DAILY,    .at_hour = MAIL_DAILY_HOUR, .first_delay_s = MAIL_FIRST_DELAY_S, .run = run_mail },
     { .name = "blocklist", .kind = SCHED_INTERVAL, .interval_s = DAY_S, .jitter_s = JITTER_S, .first_delay_s = BLOCKLIST_FIRST_DELAY_S, .run = run_blocklist },
@@ -227,7 +233,8 @@ static void scheduler_task(void *arg)
     // out — never at boot. Matches the old per-task behaviour: the user
     // may still be in the middle of setup, and the boot path already ran
     // the synchronous self-test / validated the running image. A job with
-    // first_delay_s set instead fires soon after boot (see the mail job).
+    // first_delay_s set instead fires that long after boot, for the reason
+    // given at its constant.
     int64_t now = (int64_t)pb_monotonic_us();
     for (size_t i = 0; i < JOB_COUNT; i++)
         s_jobs[i].next_due_us = s_jobs[i].first_delay_s

@@ -72,6 +72,8 @@ The devices, their addresses and the number for spam tests are in
 3. **Flash** the `.bin` by `POST /api/firmware` (`application/octet-stream`, no signature needed);
    check that `uptime_s` dropped. This switches auto-update off: switch it on again afterwards. An
    upload that breaks off after days of uptime needs a power cycle.
+   A build flashed over USB leaves auto-update as it is: with it on, the dongle replaces the build
+   an hour after the start if its channel has a newer version.
 4. **Push the language packs**: `scripts/dev-i18n-push.sh --host <ip> --langs <ui_lang>`. A dev build
    gets the packs of the last release and shows new texts as raw keys.
 5. **Call it**: `scripts/fake-call.py <bare number> <ip>` (a display name skips the blocklist check),

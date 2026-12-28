@@ -24,8 +24,8 @@
 // unless FW_UPDATE_ALLOW_DOWNGRADE is set: the user confirmed it.
 //
 // `firmware_update_run` performs one scheduled `firmware_try_update(
-// 0, ...)` pass and is invoked once every ~24 h by the shared
-// scheduler task (see scheduler.c). It skips while no PhoneBlock token
+// 0, ...)` pass and is invoked an hour after boot and then every ~24 h by
+// the shared scheduler task (see scheduler.c). It skips while no PhoneBlock token
 // is configured (a proxy for "device is provisioned and the user wants
 // automation") or while the user has frozen the build via the
 // auto-update toggle.
