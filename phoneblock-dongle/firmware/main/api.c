@@ -160,6 +160,12 @@ static void sink_feed(pb_sink_t *sink, const void *data, int len)
     }
 }
 
+// sink_feed() as the data callback of pb_http_request().
+static void sink_data(const void *data, size_t length, void *context)
+{
+    sink_feed(context, data, (int)length);
+}
+
 // Records the outcome of one timed request for the dashboard and — if
 // phases_out is non-NULL — copies its phase breakdown out. `what` tags the
 // log line. `result` is the transport result (PB_HTTP_OK or the native
@@ -411,11 +417,6 @@ static int shared_request(const char *url, const pb_http_header_t *headers,
 #else
 // The Linux port has no handshake budget to save: a fresh
 // pb_http_request() per call, timed by the platform layer.
-static void sink_data(const void *data, size_t length, void *context)
-{
-    sink_feed(context, data, (int)length);
-}
-
 static int shared_request(const char *url, const pb_http_header_t *headers,
                           size_t header_count, const char *body,
                           size_t body_len, pb_sink_t *sink, const char *what,
@@ -759,10 +760,97 @@ bool phoneblock_rate(const char *phone, const char *rating, const char *comment)
     return true;
 }
 
+// Stores the device name of a {"name": "..."} answer, if it is another one.
+// False if the answer has no name, e.g. the "ok" of an older server.
+static bool adopt_device_name(const char *json, int len)
+{
+    cJSON *root = cJSON_ParseWithLength(json, len > 0 ? (size_t)len : 0);
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, "name");
+    bool found = cJSON_IsString(item) && item->valuestring;
+    if (found) {
+        char name[DEVICE_NAME_CAP];
+        size_t n = strlen(item->valuestring);
+        if (n >= sizeof(name)) {
+            n = sizeof(name) - 1;
+            // Not within a UTF-8 character.
+            while (n > 0 && ((unsigned char)item->valuestring[n] & 0xC0) == 0x80) n--;
+        }
+        memcpy(name, item->valuestring, n);
+        name[n] = '\0';
+        if (strcmp(name, config_device_name()) != 0) {
+            config_update_t u = { .device_name = name };
+            if (config_update(&u) == PB_KV_OK) {
+                pb_log_info(TAG, "device name: \"%s\"", name);
+            } else {
+                pb_log_err(TAG, "could not store the device name");
+            }
+        }
+    }
+    cJSON_Delete(root);
+    return found;
+}
+
+bool phoneblock_set_device_name(const char *name)
+{
+    char url[160];
+    snprintf(url, sizeof(url), "%s/api/device", config_phoneblock_base_url());
+
+    char auth_header[128];
+    snprintf(auth_header, sizeof(auth_header), "Bearer %s", config_phoneblock_token());
+
+    // The answer has the name again, so both fit the same size. On the heap:
+    // the stack of the httpd task also has to carry the TLS handshake.
+    enum { NAME_BODY_CAP = 512 };
+    char *body = malloc(NAME_BODY_CAP);
+    response_buffer_t resp = { .data = calloc(1, NAME_BODY_CAP), .len = 0,
+                               .cap = NAME_BODY_CAP };
+    if (!body || !resp.data) {
+        pb_log_err(TAG, "device name: out of memory");
+        free(body);
+        free(resp.data);
+        return false;
+    }
+    strbuf_t sb = sb_init(body, NAME_BODY_CAP);
+    sb_appendf(&sb, "%s", "{\"name\":\"");
+    sb_append_json_escaped(&sb, name);
+    sb_appendf(&sb, "%s", "\"}");
+    bool ok = false;
+    if (sb.truncated) {
+        pb_log_err(TAG, "device name: too long");
+    } else {
+        const pb_http_header_t headers[] = {
+            { "User-Agent",    http_util_user_agent() },
+            { "Authorization", auth_header },
+            { "Content-Type",  "application/json; charset=utf-8" },
+            { "Accept",        "application/json" },
+        };
+        pb_sink_t sink = { .kind = PB_SINK_BUFFER, .buf = &resp };
+        int status;
+        heap_guard_note("api:device");
+        int err = pb_http_request("PUT", url, headers,
+                                  sizeof(headers) / sizeof(headers[0]),
+                                  body, (size_t)sb.len, 10000, NULL, 0, NULL,
+                                  &status, sink_data, &sink, NULL);
+        if (err != PB_HTTP_OK) status = 0;
+        note_api_response(err, status);
+        if (err != PB_HTTP_OK) {
+            pb_log_err(TAG, "device name transport: %s", pb_http_err_name(err));
+        } else if (status != 200) {
+            pb_log_err(TAG, "device name: HTTP %d", status);
+        } else {
+            ok = adopt_device_name(resp.data, resp.len);
+            if (!ok) pb_log_err(TAG, "device name: malformed response");
+        }
+    }
+    free(body);
+    free(resp.data);
+    return ok;
+}
+
 pb_selftest_t phoneblock_selftest(api_phases_t *phases_opt, bool will_retry)
 {
     char url[160];
-    snprintf(url, sizeof(url), "%s/api/test", config_phoneblock_base_url());
+    snprintf(url, sizeof(url), "%s/api/test?format=json", config_phoneblock_base_url());
 
     const char *token = config_phoneblock_token();
     char auth_header[128];
@@ -793,7 +881,7 @@ pb_selftest_t phoneblock_selftest(api_phases_t *phases_opt, bool will_retry)
     const pb_http_header_t headers[] = {
         { "User-Agent",    http_util_user_agent() },
         { "Authorization", auth_header },
-        { "Accept",        "text/plain" },
+        { "Accept",        "application/json, text/plain" },
     };
     pb_sink_t sink = { .kind = PB_SINK_BUFFER, .buf = &resp };
 
@@ -824,6 +912,7 @@ pb_selftest_t phoneblock_selftest(api_phases_t *phases_opt, bool will_retry)
         result = PB_SELFTEST_UNREACHABLE;
     } else if (status == 200) {
         pb_log_info(TAG, "self-test: HTTP 200, token accepted");
+        adopt_device_name(resp.data, resp.len);
         result = PB_SELFTEST_OK;
     } else {
         char problem[16];

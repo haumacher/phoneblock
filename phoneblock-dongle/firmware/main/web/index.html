@@ -43,7 +43,7 @@ if (!location.pathname.endsWith('/'))
   header{background:var(--brand);color:#fff;padding:.8rem 1rem;
          display:flex;align-items:center;gap:.6rem}
   header img{display:block;width:32px;height:32px}
-  header h1{margin:0;font-size:1.25rem;font-weight:600;flex:1}
+  header h1{margin:0;font-size:1.25rem;font-weight:600;flex:1;overflow-wrap:anywhere}
   header a{color:#cdeee7;text-decoration:none;font-size:.9rem}
   header a:hover{color:#fff}
   main{max-width:900px;margin:0 auto;padding:1rem}
@@ -257,7 +257,7 @@ if (!location.pathname.endsWith('/'))
 <body>
 <header>
   <img src="ab-logo-bot.svg" alt="" width="32" height="32">
-  <h1>PhoneBlock Dongle</h1>
+  <h1 id="deviceName">PhoneBlock Dongle</h1>
   <a href="#/" id="homeLink"></a>
   <a href="#/settings" id="settingsLink"></a>
 </header>
@@ -1597,6 +1597,20 @@ function renderStatus(){
     + '</details>'
     + '<details id="systemSection" class="adminsec" style="display:none">'
     + '<summary>' + esc(t('status.system.title')) + '</summary>'
+    // The name in the PhoneBlock account, so only with a token.
+    + '<div id="devNameRow" style="display:none">'
+    + '<div class="form">'
+    + '  <label>' + esc(t('status.system.name'))
+    +     '<input id="devNameInput" type="text" autocomplete="off" maxlength="64" '
+    +       'placeholder="PhoneBlock-Dongle"></label>'
+    + '</div>'
+    + '<p class="help">' + esc(t('status.system.name.help')) + '</p>'
+    + '<p class="actions">'
+    + '  <button id="devNameSave" class="btn-primary btn-sm">'
+    +   esc(t('status.system.hostname.save')) + '</button>'
+    + '  <span id="devNameMsg" class="muted after"></span>'
+    + '</p>'
+    + '</div>'
     + '<p id="systemDeviceId" class="muted info-line" style="display:none"></p>'
     + '<p id="systemHeap" class="muted info-line"></p>'
     + '<p id="systemFs" class="muted info-line"></p>'
@@ -3398,8 +3412,52 @@ function fillStatus(s, sipConfigured, tokenSet, tokenOk, tokenSignin){
   }
 }
 
+// The dongle's name in the header and the browser tab, so that several
+// dongles can be told apart. Without one, and for a guest, the product name.
+function showDeviceName(name){
+  $('deviceName').textContent = name || 'PhoneBlock Dongle';
+  document.title = name ? name + ' – PhoneBlock Dongle' : 'PhoneBlock Dongle';
+}
+
+// The field for the dongle's name. Prefilled once per rendered field, like
+// the host name.
+function fillDeviceName(s){
+  showDeviceName(s.device_name);
+  const input = $('devNameInput');
+  const save = $('devNameSave');
+  const editable = typeof s.device_name === 'string' && s.phoneblock.token_set;
+  $('devNameRow').style.display = editable ? '' : 'none';
+  if (!editable) return;
+  if (!input.dataset.filled){
+    input.value = s.device_name;
+    input.dataset.filled = '1';
+  }
+  save.onclick = async () => {
+    const m = $('devNameMsg');
+    save.disabled = true;
+    m.textContent = '';
+    let d = {};
+    try {
+      const r = await fetch('api/device-name', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: new URLSearchParams({name: input.value.trim()}).toString(),
+      });
+      d = await r.json().catch(() => ({}));
+    } catch (_){}
+    save.disabled = false;
+    if (d.ok){
+      input.value = d.name;
+      showDeviceName(d.name);
+    }
+    m.textContent = t(d.ok ? 'status.system.name.saved' : 'status.system.name.failed');
+    m.style.color = d.ok ? 'var(--ok)' : 'var(--err)';
+  };
+}
+
 // The system section of the settings.
 function fillSystem(s){
+  fillDeviceName(s);
   // Device id (#850): the stable id API clients such as Home Assistant
   // identify the device by. Both the stick and the Linux service have one,
   // so it alone makes the section visible on Linux, together with the

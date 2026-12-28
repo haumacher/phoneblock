@@ -113,6 +113,7 @@ static const char *NS   = "phoneblock";
 #define K_UI_LANG       "ui_lang"
 #define K_DIAL_PREFIX   "dial_prefix"
 #define K_HOSTNAME      "hostname"
+#define K_DEVICE_NAME   "device_name"
 #define K_AB_MODE       "ab_mode"
 #define K_VAD_SIL_DB    "vad_sil_db"
 #define K_VAD_MIN_SIL   "vad_min_sil_ms"
@@ -249,6 +250,7 @@ typedef struct {
     char dial_prefix[8];     // "+49", "+44", … Country of the line, used to
                              // expand national caller IDs to E.164. Empty or
                              // malformed reads back as DEFAULT_DIAL_PREFIX.
+    char device_name[DEVICE_NAME_CAP]; // name in the account; empty = none
     char hostname[HOSTNAME_CAP];   // DHCP + mDNS name (#714); empty or
                                    // malformed reads back as HOSTNAME_DEFAULT
     char ab_mode[16];        // "announcement" (default, also empty) | "dialog"
@@ -479,6 +481,7 @@ static void load_values(void)
         copy_default(s_config.timezone, sizeof(s_config.timezone), CONFIG_DONGLE_DEFAULT_TZ);
         s_config.ui_lang[0] = '\0';   // empty → default "en" (see getter)
         s_config.dial_prefix[0] = '\0';   // empty → DEFAULT_DIAL_PREFIX (see getter)
+        s_config.device_name[0] = '\0';
         s_config.hostname[0] = '\0';      // empty → HOSTNAME_DEFAULT (see getter)
         s_config.ab_mode[0] = '\0';       // empty → "announcement"
         s_config.vad_silence_db     = 0;  // 0 → defaults (see getters)
@@ -623,6 +626,8 @@ static void load_values(void)
              s_config.ui_lang, sizeof(s_config.ui_lang));
     load_str(h, K_DIAL_PREFIX, "",
              s_config.dial_prefix, sizeof(s_config.dial_prefix));
+    load_str(h, K_DEVICE_NAME, "",
+             s_config.device_name, sizeof(s_config.device_name));
     load_str(h, K_HOSTNAME, "",
              s_config.hostname, sizeof(s_config.hostname));
     load_str(h, K_AB_MODE, "",
@@ -797,6 +802,7 @@ bool config_dial_prefix_is_set(void)
 {
     return config_dial_prefix_valid(s_config.dial_prefix);
 }
+const char *config_device_name(void)  { return s_config.device_name; }
 const char *config_hostname(void)
 {
     // Clamp on read like config_dial_prefix(): the value goes into DHCP
@@ -1245,6 +1251,8 @@ int config_update(const config_update_t *u)
                                         s_config.ui_lang, sizeof(s_config.ui_lang));
     if (err == PB_KV_OK) err = set_str_if(h, K_DIAL_PREFIX, u->dial_prefix,
                                         s_config.dial_prefix, sizeof(s_config.dial_prefix));
+    if (err == PB_KV_OK) err = set_str_if(h, K_DEVICE_NAME, u->device_name,
+                                        s_config.device_name, sizeof(s_config.device_name));
     if (err == PB_KV_OK) err = set_str_if(h, K_HOSTNAME, u->hostname,
                                         s_config.hostname, sizeof(s_config.hostname));
     if (err == PB_KV_OK) err = set_str_if(h, K_AB_MODE, u->ab_mode,

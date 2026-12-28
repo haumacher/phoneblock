@@ -170,8 +170,11 @@ typedef enum {
 } pb_selftest_t;
 
 // Verify API reachability + token validity via GET /test (expects
-// HTTP 200 body "ok"). Returns PB_SELFTEST_OK on success, otherwise the
-// kind of failure. Logs the outcome and records a stats error on failure.
+// HTTP 200). Returns PB_SELFTEST_OK on success, otherwise the kind of
+// failure. Logs the outcome and records a stats error on failure. The
+// answer carries the name the user gave this dongle in the account, which
+// is stored (config_device_name()). An older server answers "ok" instead:
+// the stored name stays.
 //
 // `will_retry` says that the caller tries again after
 // PB_SELFTEST_UNREACHABLE: a failed request is then recorded as a warning
@@ -203,6 +206,12 @@ bool phoneblock_fetch_dial_prefix(char *out, size_t cap);
 // API key list. Both sign-in flows pass it: the redirect flow as tokenLabel
 // of /mobile/login, the device-code link (Linux, link.c) as its label.
 #define PB_TOKEN_LABEL "PhoneBlock-Dongle"
+
+// Changes the name of this dongle in the PhoneBlock account (PUT /api/device)
+// and stores the name the server reports back, which it may have trimmed.
+// "" resets it. Returns false, with nothing stored, if the server did not
+// take it.
+bool phoneblock_set_device_name(const char *name);
 
 // Activates a freshly obtained API token — the end of every sign-in, the
 // redirect flow's /token-callback and the device-code link alike: stores the

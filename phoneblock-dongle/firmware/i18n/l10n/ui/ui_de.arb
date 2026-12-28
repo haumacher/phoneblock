@@ -437,6 +437,26 @@
     "description": "Dongle web UI: status.system.title",
     "x-translated": "cee114bd"
   },
+  "status.system.name": "Name des Dongles",
+  "@status.system.name": {
+    "description": "Dongle web UI: label of the field with the name the user gave this dongle in the PhoneBlock account",
+    "x-translated": "978d4853"
+  },
+  "status.system.name.help": "Unter diesem Namen findest du den Dongle in deinen PhoneBlock-Einstellungen und in E-Mails wieder.",
+  "@status.system.name.help": {
+    "description": "Dongle web UI: help text below the field for the dongle's name",
+    "x-translated": "d1268a85"
+  },
+  "status.system.name.saved": "Gespeichert.",
+  "@status.system.name.saved": {
+    "description": "Dongle web UI: shown after the dongle's name was saved",
+    "x-translated": "9e7fb387"
+  },
+  "status.system.name.failed": "PhoneBlock hat den Namen nicht übernommen. Bitte versuche es später noch einmal.",
+  "@status.system.name.failed": {
+    "description": "Dongle web UI: error when the PhoneBlock server did not take the dongle's new name",
+    "x-translated": "9d28e2aa"
+  },
   "status.system.device_id": "Geräte-ID: {id}",
   "@status.system.device_id": {
     "description": "Dongle web UI: the device's stable ID, which API clients such as Home Assistant use to recognize it",
