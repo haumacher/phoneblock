@@ -552,7 +552,7 @@ INSERT INTO DIAG_SCRUB_RULE (NAME, SOURCE, PATTERN, REPLACEMENT, APPLIES_TO, STA
 INSERT INTO DIAG_TEMPLATE (TEMPLATE_KEY, LANG, SUBJECT, BODY, UPDATED) VALUES
 	('help-register-rejected', 'de',
 	 'Dein PhoneBlock-Dongle kann sich nicht anmelden',
-	 '<p>dein PhoneBlock-Dongle (Geraet {deviceId}) versucht seit mehreren Tagen vergeblich, sich bei deiner Fritz!Box anzumelden - die Anmeldung (SIP REGISTER) wird abgelehnt.</p><p>Bitte pruefe in der Fritz!Box unter "Telefonie / Telefoniegeraete" den Benutzernamen und die Nebenstelle des IP-Telefons, das du fuer PhoneBlock eingerichtet hast.</p>',
+	 '<p>dein PhoneBlock-Dongle (Gerät {deviceId}) versucht seit mehreren Tagen vergeblich, sich bei deiner Fritz!Box anzumelden - die Anmeldung (SIP REGISTER) wird abgelehnt.</p><p>Bitte prüfe in der Fritz!Box unter "Telefonie / Telefoniegeräte" den Benutzernamen und die Nebenstelle des IP-Telefons, das du für PhoneBlock eingerichtet hast.</p>',
 	 0);
 
 INSERT INTO DIAG_RULE (NAME, SOURCE, MATCH_TAG, MATCH_REGEX, CATEGORY, ACTOR, MIN_DISTINCT_DAYS, MIN_EVENTS, TEMPLATE_KEY, STATE, AUTHOR, NOTES, CREATED, UPDATED) VALUES
@@ -563,7 +563,7 @@ INSERT INTO DIAG_RULE (NAME, SOURCE, MATCH_TAG, MATCH_REGEX, CATEGORY, ACTOR, MI
 INSERT INTO DIAG_TEMPLATE (TEMPLATE_KEY, LANG, SUBJECT, BODY, UPDATED) VALUES
 	('help-internet-exposed', 'de',
 	 'Sicherheitshinweis: Dein PhoneBlock-Dongle ist aus dem Internet erreichbar',
-	 '<p>wir haben festgestellt, dass die Weboberflaeche deines PhoneBlock-Dongles (Geraet {deviceId}) aus dem Internet erreichbar ist: Das Geraet hat Anfragen aus dem Internet erhalten und abgewiesen.</p><p><strong>Das ist ein Sicherheitsrisiko.</strong> Der Dongle ist fuer den Betrieb im Heimnetz gedacht und muss nicht aus dem Internet erreichbar sein.</p><p>Bitte pruefe die Einstellungen deines Routers (z. B. Fritz!Box) und entferne eine eventuell eingerichtete Portfreigabe bzw. "Exposed Host"/DMZ-Regel, die auf den Dongle zeigt.</p>',
+	 '<p>wir haben festgestellt, dass die Weboberfläche deines PhoneBlock-Dongles (Gerät {deviceId}) aus dem Internet erreichbar ist: Das Gerät hat Anfragen aus dem Internet erhalten und abgewiesen.</p><p><strong>Das ist ein Sicherheitsrisiko.</strong> Der Dongle ist für den Betrieb im Heimnetz gedacht und muss nicht aus dem Internet erreichbar sein.</p><p>Bitte prüfe die Einstellungen deines Routers (z. B. Fritz!Box) und entferne eine eventuell eingerichtete Portfreigabe bzw. "Exposed Host"/DMZ-Regel, die auf den Dongle zeigt.</p>',
 	 0);
 
 INSERT INTO DIAG_RULE (NAME, SOURCE, MATCH_TAG, MATCH_REGEX, CATEGORY, ACTOR, MIN_DISTINCT_DAYS, MIN_EVENTS, TEMPLATE_KEY, STATE, AUTHOR, NOTES, CREATED, UPDATED) VALUES
@@ -572,7 +572,7 @@ INSERT INTO DIAG_RULE (NAME, SOURCE, MATCH_TAG, MATCH_REGEX, CATEGORY, ACTOR, MI
 INSERT INTO DIAG_TEMPLATE (TEMPLATE_KEY, LANG, SUBJECT, BODY, UPDATED) VALUES
 	('help-device-silent', 'de',
 	 'Meldet sich dein PhoneBlock-Dongle noch?',
-	 '<p>dein PhoneBlock-Dongle (Geraet {deviceId}) hat sich seit mehreren Tagen nicht mehr bei PhoneBlock gemeldet.</p><p>Falls du das Geraet bewusst ausser Betrieb genommen hast, kannst du diese Nachricht ignorieren.</p><p>Andernfalls pruefe bitte, ob der Dongle mit Strom versorgt und mit deinem Heimnetz (WLAN/LAN) verbunden ist.</p>',
+	 '<p>dein PhoneBlock-Dongle (Gerät {deviceId}) hat sich seit mehreren Tagen nicht mehr bei PhoneBlock gemeldet.</p><p>Falls du das Gerät bewusst außer Betrieb genommen hast, kannst du diese Nachricht ignorieren.</p><p>Andernfalls prüfe bitte, ob der Dongle mit Strom versorgt und mit deinem Heimnetz (WLAN/LAN) verbunden ist.</p>',
 	 0);
 
 INSERT INTO DIAG_RULE (NAME, SOURCE, MATCH_TAG, MATCH_REGEX, CATEGORY, ACTOR, MIN_DISTINCT_DAYS, MIN_EVENTS, TEMPLATE_KEY, STATE, AUTHOR, NOTES, CREATED, UPDATED) VALUES
@@ -596,6 +596,6 @@ INSERT INTO DIAG_TEMPLATE (TEMPLATE_KEY, LANG, SUBJECT, BODY, UPDATED) VALUES
 -- The greeting and the closing around the texts above; see db-migration-58.sql.
 INSERT INTO DIAG_TEMPLATE (TEMPLATE_KEY, LANG, SUBJECT, BODY, UPDATED) VALUES
 	('help-frame', 'de', 'Hinweise zu deinem PhoneBlock-Dongle',
-	 '<p>Hallo,</p>{problems}<p>Viele Gruesse<br/>Dein PhoneBlock-Team</p>', 0),
+	 '<p>Hallo,</p>{problems}<p>Viele Grüße<br/>Dein PhoneBlock-Team</p>', 0),
 	('help-frame', 'en', 'Notes on your PhoneBlock dongle',
 	 '<p>Hello,</p>{problems}<p>Best regards,<br/>Your PhoneBlock team</p>', 0);

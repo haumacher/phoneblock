@@ -161,26 +161,43 @@ public class TestDongleSilence {
 	}
 
 	/**
-	 * A device without contact for more than a month is given up: no mail when the rule is set to
-	 * LIVE, but the case recorded for it stays open.
+	 * However long a device is silent, its user gets one mail. Only a device that was back in between
+	 * gets another one. A silence that was already long when the rule was set to LIVE counts, too.
 	 */
 	@Test
-	public void testNoMailForDeviceGivenUp() throws Exception {
-		dongleToken("lost@x.de", "11111111-1111-1111-1111-111111111111", NOW - 10 * DAY);
-		runSilence(NOW);
-		assertEquals(1, scalar("SELECT COUNT(*) FROM DIAG_NOTIFICATION"));
-		dongleToken("recent@x.de", "22222222-2222-2222-2222-222222222222", NOW + 5 * DAY);
-
-		List<String> due = new ArrayList<>();
-		Notifier notifier = new Notifier() {
-			@Override public void notifyUser(UserProblem problem) { due.add(problem.userId()); }
-			@Override public void notifyDev(DiagRule r, String s, String o, String u) {}
-		};
+	public void testOneMailPerSilence() throws Exception {
+		String uuid = "11111111-1111-1111-1111-111111111111";
+		dongleToken("silent@x.de", uuid, NOW - 100 * DAY);
 		try (Connection c = _dataSource.getConnection(); Statement s = c.createStatement()) {
 			s.executeUpdate("UPDATE DIAG_RULE SET STATE = 'LIVE' WHERE NAME = '" + DongleSilenceDetector.RULE_NAME + "'");
 		}
-		runSilence(NOW + 21 * DAY, notifier);
-		assertEquals(List.of("recent@x.de"), due);
-		assertEquals("PENDING", text("SELECT STATE FROM DIAG_NOTIFICATION"));
+		assertEquals(1, mailsInDays(NOW, 200));
+		assertEquals(0, mailsInDays(NOW + 200 * DAY, 200));
+
+		long back = NOW + 400 * DAY;
+		try (Connection c = _dataSource.getConnection(); Statement s = c.createStatement()) {
+			s.executeUpdate("UPDATE TOKENS SET LASTACCESS = " + back + " WHERE USERAGENT LIKE '%" + uuid + "%'");
+		}
+		assertEquals(0, mailsInDays(back, 5));
+		assertEquals(1, mailsInDays(back + 5 * DAY, 100));
+	}
+
+	/** Runs the check once a day and records each mail as sent. */
+	private int mailsInDays(long start, int days) {
+		List<UserProblem> mails = new ArrayList<>();
+		for (int day = 0; day < days; day++) {
+			long now = start + day * DAY;
+			List<UserProblem> due = new ArrayList<>();
+			runSilence(now, new Notifier() {
+				@Override public void notifyUser(UserProblem problem) { due.add(problem); }
+				@Override public void notifyDev(DiagRule r, String s, String o, String u) {}
+			});
+			try (SqlSession s = _db.openSession()) {
+				due.forEach(problem -> problem.recordSent(s.getMapper(DiagnosticsMapper.class), now));
+				s.commit();
+			}
+			mails.addAll(due);
+		}
+		return mails.size();
 	}
 }
