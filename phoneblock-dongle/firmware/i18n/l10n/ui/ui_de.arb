@@ -2798,79 +2798,98 @@
   },
   "pb.dialog.title.existing": "Nummer zu einem Kontakt hinzufügen",
   "@pb.dialog.title.existing": {
-    "description": "Titel des Dialogs, wenn die Nummer zu einem bestehenden Kontakt hinzugefügt wird."
+    "description": "Titel des Dialogs, wenn die Nummer zu einem bestehenden Kontakt hinzugefügt wird.",
+    "x-translated": "54efb394"
   },
   "pb.dialog.mode": "Speichern unter",
   "@pb.dialog.mode": {
-    "description": "Auswahlfeld: neuen Kontakt anlegen oder die Nummer zu einem bestehenden hinzufügen."
+    "description": "Auswahlfeld: neuen Kontakt anlegen oder die Nummer zu einem bestehenden hinzufügen.",
+    "x-translated": "346f75f9"
   },
   "pb.dialog.mode.new": "Neuer Kontakt",
   "@pb.dialog.mode.new": {
-    "description": "Auswahl: Für die Nummer wird ein neuer Kontakt angelegt."
+    "description": "Auswahl: Für die Nummer wird ein neuer Kontakt angelegt.",
+    "x-translated": "82f3bcb4"
   },
   "pb.dialog.mode.existing": "Bestehender Kontakt",
   "@pb.dialog.mode.existing": {
-    "description": "Auswahl: Die Nummer wird zu einem Kontakt hinzugefügt, der schon im Telefonbuch steht."
+    "description": "Auswahl: Die Nummer wird zu einem Kontakt hinzugefügt, der schon im Telefonbuch steht.",
+    "x-translated": "d51b3b7a"
   },
   "pb.dialog.search": "Name enthält",
   "@pb.dialog.search": {
-    "description": "Eingabefeld für einen Teil des Namens, nach dem im Telefonbuch gesucht wird."
+    "description": "Eingabefeld für einen Teil des Namens, nach dem im Telefonbuch gesucht wird.",
+    "x-translated": "8b4da2b0"
   },
   "pb.dialog.search.go": "Suchen",
   "@pb.dialog.search.go": {
-    "description": "Knopf, der die Suche nach einem Kontakt startet."
+    "description": "Knopf, der die Suche nach einem Kontakt startet.",
+    "x-translated": "d73da58d"
   },
   "pb.dialog.search.working": "Wird gesucht…",
   "@pb.dialog.search.working": {
-    "description": "Statusmeldung während der Suche nach einem Kontakt."
+    "description": "Statusmeldung während der Suche nach einem Kontakt.",
+    "x-translated": "43cfd73f"
   },
   "pb.dialog.search.none": "Kein Kontakt gefunden.",
   "@pb.dialog.search.none": {
-    "description": "Meldung, wenn die Suche keinen Kontakt gefunden hat."
+    "description": "Meldung, wenn die Suche keinen Kontakt gefunden hat.",
+    "x-translated": "19c180b5"
   },
   "pb.dialog.search.more": "Es gibt weitere Treffer. Gib mehr vom Namen ein, um sie einzugrenzen.",
   "@pb.dialog.search.more": {
-    "description": "Hinweis, wenn mehr Kontakte passen, als angezeigt werden."
+    "description": "Hinweis, wenn mehr Kontakte passen, als angezeigt werden.",
+    "x-translated": "75bfa3b0"
   },
   "pb.dialog.contact": "Kontakt",
   "@pb.dialog.contact": {
-    "description": "Auswahlfeld mit den gefundenen Kontakten."
+    "description": "Auswahlfeld mit den gefundenen Kontakten.",
+    "x-translated": "78e91bcb"
   },
   "pb.dialog.add": "Hinzufügen",
   "@pb.dialog.add": {
-    "description": "Knopf, der die Nummer zum ausgewählten Kontakt hinzufügt."
+    "description": "Knopf, der die Nummer zum ausgewählten Kontakt hinzufügt.",
+    "x-translated": "e53bcf68"
   },
   "pb.dialog.adding": "Wird hinzugefügt…",
   "@pb.dialog.adding": {
-    "description": "Statusmeldung, während die Nummer zum Kontakt hinzugefügt wird."
+    "description": "Statusmeldung, während die Nummer zum Kontakt hinzugefügt wird.",
+    "x-translated": "8d865f74"
   },
   "pb.dialog.added": "Nummer zu {name} hinzugefügt.",
   "@pb.dialog.added": {
-    "description": "Bestätigung, dass die Nummer hinzugefügt wurde. {name} ist der Name des Kontakts."
+    "description": "Bestätigung, dass die Nummer hinzugefügt wurde. {name} ist der Name des Kontakts.",
+    "x-translated": "7642fd7"
   },
   "pb.dialog.pick.existing": "In welchem Telefonbuch steht der Kontakt?",
   "@pb.dialog.pick.existing": {
-    "description": "Frage nach dem Telefonbuch, in dem ein bestehender Kontakt gesucht wird."
+    "description": "Frage nach dem Telefonbuch, in dem ein bestehender Kontakt gesucht wird.",
+    "x-translated": "7abc7c69"
   },
   "pb.dialog.error.query": "Bitte einen Teil des Namens eingeben.",
   "@pb.dialog.error.query": {
-    "description": "Fehlermeldung, wenn das Suchfeld leer oder der Suchtext zu lang ist."
+    "description": "Fehlermeldung, wenn das Suchfeld leer oder der Suchtext zu lang ist.",
+    "x-translated": "1061d87"
   },
   "pb.dialog.error.contact": "Bitte zuerst einen Kontakt suchen und auswählen.",
   "@pb.dialog.error.contact": {
-    "description": "Fehlermeldung, wenn noch kein Kontakt ausgewählt ist."
+    "description": "Fehlermeldung, wenn noch kein Kontakt ausgewählt ist.",
+    "x-translated": "eeae8056"
   },
   "pb.dialog.error.has_number": "Der Kontakt hat diese Nummer schon. Es wurde nichts geändert.",
   "@pb.dialog.error.has_number": {
-    "description": "Meldung, wenn die Nummer beim ausgewählten Kontakt schon eingetragen ist."
+    "description": "Meldung, wenn die Nummer beim ausgewählten Kontakt schon eingetragen ist.",
+    "x-translated": "d2dd24dd"
   },
   "pb.dialog.error.no_contact": "Diesen Kontakt gibt es nicht mehr. Bitte erneut suchen.",
   "@pb.dialog.error.no_contact": {
-    "description": "Fehlermeldung, wenn der ausgewählte Kontakt inzwischen gelöscht wurde."
+    "description": "Fehlermeldung, wenn der ausgewählte Kontakt inzwischen gelöscht wurde.",
+    "x-translated": "73a71cae"
   },
   "pb.dialog.error.too_large": "Dieser Kontakt hat zu viele Einträge, um ihn hier zu ändern. Bitte füge die Nummer in der Fritz!Box hinzu.",
   "@pb.dialog.error.too_large": {
-    "description": "Fehlermeldung, wenn der Kontakt nicht in den Speicher des Dongles passt. Es wurde nichts geändert."
+    "description": "Fehlermeldung, wenn der Kontakt nicht in den Speicher des Dongles passt. Es wurde nichts geändert.",
+    "x-translated": "527ffff1"
   },
   "status.calls.add_contact.help": "Anrufer als Kontakt im Telefonbuch der Fritz!Box anlegen",
   "@status.calls.add_contact.help": {
