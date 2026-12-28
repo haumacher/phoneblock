@@ -135,7 +135,7 @@ public class DBConfig extends de.haumacher.msgbuf.data.AbstractDataObject implem
 	}
 
 	/**
-	 * Whether to automatically send help mails when a period of inactivity is detected.
+	 * Whether to send mails to users whose Fritz!Box no longer fetches the address book.
 	 */
 	public final boolean isSendHelpMails() {
 		return _sendHelpMails;

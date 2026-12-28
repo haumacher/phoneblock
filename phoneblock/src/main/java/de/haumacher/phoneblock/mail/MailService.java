@@ -2,7 +2,6 @@ package de.haumacher.phoneblock.mail;
 
 import java.io.IOException;
 
-import de.haumacher.phoneblock.db.settings.AnswerBotSip;
 import de.haumacher.phoneblock.db.settings.UserSettings;
 import de.haumacher.phoneblock.shared.Language;
 import jakarta.mail.MessagingException;
@@ -35,17 +34,14 @@ public interface MailService {
 	 */
 	void sendMobileWelcomeMail(UserSettings userSettings, String deviceLabel);
 
-	boolean sendHelpMail(UserSettings userSettings);
-	boolean sendDiableMail(UserSettings userSettings, AnswerBotSip answerbot);
 	boolean sendThanksMail(String donator, UserSettings userSettings, int amount);
 
 	/**
-	 * Sends a diagnostics help mail with a literal subject and HTML body (rendered
-	 * from a {@code DIAG_TEMPLATE}), reusing the normal from-address/transport.
+	 * Sends a mail about problems of the user's installation, see {@code NotificationService}.
 	 *
 	 * @return {@code true} if the mail was actually sent.
 	 */
-	boolean sendDiagnosticsMail(UserSettings userSettings, String subject, String htmlBody);
+	boolean sendNotificationMail(UserSettings userSettings, String subject, String htmlBody);
 
 	void shutdown();
 	

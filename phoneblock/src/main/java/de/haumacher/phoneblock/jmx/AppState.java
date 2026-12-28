@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 
 import de.haumacher.phoneblock.ab.SipService;
 import de.haumacher.phoneblock.db.DB;
+import de.haumacher.phoneblock.diag.NotificationService;
 import de.haumacher.phoneblock.index.IndexUpdateService;
 
 /**
@@ -20,14 +21,16 @@ public class AppState implements AppStateMBean {
 	private IndexUpdateService _updater;
 	private DB _db;
 	private SipService _sip;
+	private NotificationService _notifications;
 
 	/**
 	 * Creates a {@link AppState}.
 	 */
-	public AppState(IndexUpdateService updater, DB db, SipService sip) {
+	public AppState(IndexUpdateService updater, DB db, SipService sip, NotificationService notifications) {
 		_updater = updater;
 		_db = db;
 		_sip = sip;
+		_notifications = notifications;
 	}
 
 	@Override
@@ -62,7 +65,7 @@ public class AppState implements AppStateMBean {
 
 	@Override
 	public void triggerServiceMails() {
-		_db.sendSupportMails();
+		_notifications.runDaily();
 	}
 	
 	@Override

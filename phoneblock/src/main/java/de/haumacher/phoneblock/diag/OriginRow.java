@@ -4,8 +4,8 @@
 package de.haumacher.phoneblock.diag;
 
 /**
- * A projection of {@code DIAG_ORIGIN_SIGNATURE} for one origin that crosses a
- * rule's persistence threshold.
+ * A projection of {@code DIAG_ORIGIN_SIGNATURE} for one origin that crosses the
+ * persistence threshold of a {@link DongleLogCheck}.
  */
 public class OriginRow {
 	private String originId;

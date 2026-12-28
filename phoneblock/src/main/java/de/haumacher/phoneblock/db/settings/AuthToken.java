@@ -355,7 +355,7 @@ public class AuthToken extends de.haumacher.msgbuf.data.AbstractDataObject {
 	}
 
 	/**
-	 * Whether this token may read/author diagnostics (rules, signatures) up to SHADOW.
+	 * Whether this token may read diagnostics and author scrub rules, except setting them live.
 	 */
 	public final boolean isAccessDiagnostics() {
 		return _accessDiagnostics;
@@ -375,7 +375,7 @@ public class AuthToken extends de.haumacher.msgbuf.data.AbstractDataObject {
 	}
 
 	/**
-	 * Whether this token holds the elevated admin capability (e.g. promoting a diagnostics rule to LIVE).
+	 * Whether this token holds the elevated admin capability (e.g. setting a scrub rule live, or sending sample mails).
 	 */
 	public final boolean isAccessAdmin() {
 		return _accessAdmin;

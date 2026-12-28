@@ -17,7 +17,7 @@
 	<div class="content">
 		<h1 data-tx="t0003:1798fbdb">Instellingen</h1>
 			<form class="welcomename-rename-form" method="post" th:action="@{/update-settings(action='renameDisplayName')}">
-				<p data-tx="t0004:8ea3fa93">Welkom <span><th:block th:text="${settings.displayName}">user</th:block> <button class="button is-small is-ghost welcomename-edit-btn" data-tx="t0100:65a9dbde" title="Hernoem" type="button"> <i class="fa-solid fa-pen-to-square"></i> </button> </span> <span> <input class="input is-small welcomename-input pb-hidden pb-inline-input" name="newDisplayName" th:value="${settings.displayName}" type="text"/> <button class="button is-small is-success welcomename-save-btn pb-hidden" data-tx="t0101:a484a888" title="Sla" type="button"> <i class="fa-solid fa-check"></i> </button> <button class="button is-small is-ghost welcomename-cancel-btn pb-hidden" data-tx="t0102:207feda3" title="Annuleren" type="button"> <i class="fa-solid fa-xmark"></i> </button> </span> !</p>
+				<p data-tx="t0004:8ea3fa93">Welkom <span><th:block th:text="${settings.displayName}">user</th:block> <button class="button is-small is-ghost welcomename-edit-btn" data-tx="t0100:65a9dbde" title="Hernoem" type="button"> <i class="fa-solid fa-pen-to-square"></i> </button> </span> <span> <input class="input is-small welcomename-input pb-hidden pb-inline-input" name="newDisplayName" th:value="${settings.displayName}" type="text"/> <button class="button is-small is-success welcomename-save-btn pb-hidden" data-tx="t0101:a484a888" title="Opslaan" type="button"> <i class="fa-solid fa-check"></i> </button> <button class="button is-small is-ghost welcomename-cancel-btn pb-hidden" data-tx="t0102:207feda3" title="Annuleren" type="button"> <i class="fa-solid fa-xmark"></i> </button> </span> !</p>
 			</form>
 
 			<div class="notification" th:classappend="${settingsMessageWarning} ? 'is-warning' : 'is-success'" th:if="${settingsMessage != null and settingsMessageSection == null}">
@@ -35,7 +35,24 @@
 					</a>
 				</div>
 			</div>
-			
+
+			<form class="mb-3" id="myMailNotifications" method="post" th:action="@{/update-settings(action='mailNotifications')}" th:if="${settings.email}">
+			<div class="field">
+			  <label class="label" data-tx="t0136:41a3a31">Meldingen via e-mail</label>
+			  <label class="checkbox">
+			    <input name="mailNotifications" th:checked="${mailNotifications}" type="checkbox"/>
+				<span data-tx="t0137:d78849ec">Laat het me weten als er een probleem is met mijn installatie</span>
+			  </label>
+			  <p class="help" data-tx="t0138:34c7b062">Je ontvangt een e-mail als je Fritz!Box de blokkeerlijst niet meer ophaalt, als je antwoordapparaat moest worden uitgeschakeld of als er een probleem is met je PhoneBlock-dongle. E-mails over je aanmelding en je account ontvang je in ieder geval.</p>
+			</div>
+			<div class="field">
+			    <button class="button is-small is-primary" type="submit">
+			      <span class="icon"><i class="fa-solid fa-floppy-disk"></i></span>
+			      <span data-tx="t0139:31aafd4a">Opslaan</span>
+			    </button>
+			</div>
+			</form>
+
 			<form method="post" th:action="@{/update-settings}">
 
 			<div class="field">
@@ -117,7 +134,7 @@
 			  <p class="control">
 			    <button class="button is-primary" type="submit">
 			      <span class="icon"><i class="fa-solid fa-floppy-disk"></i></span>
-			      <span data-tx="t0114:31aafd4a">Sla</span>
+			      <span data-tx="t0114:31aafd4a">Opslaan</span>
 			    </button>
 			  </p>
 			  <p class="control">
@@ -165,7 +182,7 @@
 					<form class="apikey-rename-form is-inline" method="post" th:action="@{/update-settings(action='renameAPIKey')}">
 						<input name="keyId" th:value="${authToken.id}" type="hidden"/>
 						<input class="input is-small apikey-input pb-hidden pb-inline-input" name="newLabel" th:value="${authToken.label}" type="text"/>
-						<button class="button is-small is-success apikey-save-btn pb-hidden" data-tx="t0123:a484a888" title="Sla" type="button">
+						<button class="button is-small is-success apikey-save-btn pb-hidden" data-tx="t0123:a484a888" title="Opslaan" type="button">
 							<i class="fa-solid fa-check"></i>
 						</button>
 						<button class="button is-small is-ghost apikey-cancel-btn pb-hidden" data-tx="t0124:207feda3" title="Annuleren" type="button">

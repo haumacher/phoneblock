@@ -5,7 +5,6 @@ import java.io.IOException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import de.haumacher.phoneblock.db.settings.AnswerBotSip;
 import de.haumacher.phoneblock.db.settings.UserSettings;
 import de.haumacher.phoneblock.shared.Language;
 import jakarta.mail.MessagingException;
@@ -48,26 +47,14 @@ public class DummyMailService implements MailService {
 	}
 
 	@Override
-	public boolean sendHelpMail(UserSettings userSettings) {
-		LOG.info("Send help to {}.", userSettings.getEmail());
-		return true;
-	}
-	
-	@Override
-	public boolean sendDiableMail(UserSettings userSettings, AnswerBotSip answerbot) {
-		LOG.info("Send disable to {}: {}", userSettings.getEmail(), answerbot.getUserName());
-		return true;
-	}
-
-	@Override
 	public boolean sendThanksMail(String donator, UserSettings userSettings, int amount) {
 		LOG.info("Send thanks to {}: {} ({})", userSettings.getEmail(), donator, amount);
 		return true;
 	}
 
 	@Override
-	public boolean sendDiagnosticsMail(UserSettings userSettings, String subject, String htmlBody) {
-		LOG.info("Send diagnostics mail to {}: {}", userSettings.getEmail(), subject);
+	public boolean sendNotificationMail(UserSettings userSettings, String subject, String htmlBody) {
+		LOG.info("Send notification mail to {}: {}", userSettings.getEmail(), subject);
 		return true;
 	}
 

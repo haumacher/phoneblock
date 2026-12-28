@@ -15,6 +15,7 @@ import de.haumacher.phoneblock.ab.DBAnswerbotInfo;
 import de.haumacher.phoneblock.ab.proto.RetentionPeriod;
 import de.haumacher.phoneblock.db.settings.AuthToken;
 import de.haumacher.phoneblock.db.settings.Contribution;
+import de.haumacher.phoneblock.diag.Problem;
 
 /**
  * Operations for user management.
@@ -336,46 +337,48 @@ public interface Users {
 	@Select("select count(1) from USERS where EMAIL=#{email}")
 	int isEmailInUse(String email);
 
-	@Select("select ID, LOGIN, DISPLAYNAME, LOCALE, DIAL, NATIONAL, EMAIL, MIN_VOTES, MAX_LENGTH, WILDCARDS, LASTACCESS, CREDIT from USERS where LOGIN=#{login}")
+	@Select("select ID, LOGIN, DISPLAYNAME, LOCALE, DIAL, NATIONAL, EMAIL, MIN_VOTES, MAX_LENGTH, WILDCARDS, LASTACCESS, CREDIT, MAIL_NOTIFICATIONS from USERS where LOGIN=#{login}")
 	DBUserSettings getSettingsRaw(String login);
 	
 	@Select("select LOGIN from USERS where ID=#{userId}")
 	String getUserName(long userId);
 	
-	@Select("select ID, LOGIN, DISPLAYNAME, LOCALE, DIAL, NATIONAL, EMAIL, MIN_VOTES, MAX_LENGTH, WILDCARDS, LASTACCESS, CREDIT from USERS where ID=#{userId}")
+	@Select("select ID, LOGIN, DISPLAYNAME, LOCALE, DIAL, NATIONAL, EMAIL, MIN_VOTES, MAX_LENGTH, WILDCARDS, LASTACCESS, CREDIT, MAIL_NOTIFICATIONS from USERS where ID=#{userId}")
 	DBUserSettings getSettingsById(long userId);
 	
 	/**
-	 * Finds users that have no CardDAV access since <code>lastAccessBefore</code>
-	 * and they have either recently registered or had a recent access.
-	 * 
+	 * Finds the users of a Fritz!Box that no longer fetches the address book.
+	 *
 	 * <p>
-	 * Only report users that are not yet marked as <code>notified</code>.
+	 * The last access was before <code>inactiveSince</code>, but this access or the registration was
+	 * after <code>activeAfter</code>. Not included are users with an API token (they need no address
+	 * book) and users with an answerbot (they may never have installed the address book).
 	 * </p>
-	 * 
+	 *
 	 * <p>
-	 * Exclude users that do not use a Fritz!Box as device, since the update
-	 * strategy of such devices are unknown.
-	 * </p>
-	 * 
-	 * <p>
-	 * Exclude users that have created an API key, since the potentially do not use
-	 * CardDAV access at all.
+	 * A user with an open case of the given check stays included until the address book is fetched
+	 * again, which resets {@code NOTIFIED}.
 	 * </p>
 	 */
 	@Select("""
-			select u.ID, u.LOGIN, u.DISPLAYNAME, u.LOCALE, u.DIAL, u.NATIONAL, u.EMAIL, u.MIN_VOTES, u.MAX_LENGTH, u.WILDCARDS, u.LASTACCESS, u.CREDIT from USERS u
-			where u.LASTACCESS < #{lastAccessBefore}
-			and (u.LASTACCESS > #{registeredAfter}
-			  or (u.REGISTERED > #{registeredAfter} and u.REGISTERED < #{registeredBefore}))
-			and NOTIFIED = false
-			and (u.USERAGENT = 'FRITZOS_CardDAV_Client/1.0' or u.USERAGENT is null)
-			and (select count(1) from TOKENS t where t.USERID = u.ID and not t.IMPLICIT) = 0
+			select u.LOGIN, u.LOGIN, u.LASTACCESS, cast(null as varchar), u.NOTIFIED from USERS u
+			where (
+				u.LASTACCESS < #{inactiveSince}
+				and (u.LASTACCESS > #{activeAfter}
+				  or (u.REGISTERED > #{activeAfter} and u.REGISTERED < #{inactiveSince}))
+				and (u.USERAGENT = 'FRITZOS_CardDAV_Client/1.0' or u.USERAGENT is null)
+				and not exists (select 1 from TOKENS t where t.USERID = u.ID and not t.IMPLICIT)
+				and not exists (select 1 from ANSWERBOT_SIP s where s.USERID = u.ID)
+			) or (
+				u.NOTIFIED
+				and exists (select 1 from DIAG_NOTIFICATION n
+					where n.CHECK_NAME = #{check} and n.ORIGIN_ID = u.LOGIN and n.STATE = 'SENT')
+			)
 			order by u.REGISTERED asc
 			""")
-	List<DBUserSettings> getNewInactiveUsers(long lastAccessBefore, long registeredAfter, long registeredBefore);
-	
-	@Select("select u.ID, u.LOGIN, u.DISPLAYNAME, u.LOCALE, u.DIAL, u.NATIONAL, u.EMAIL, u.MIN_VOTES, u.MAX_LENGTH, u.WILDCARDS, u.LASTACCESS, u.CREDIT from USERS u "
+	List<Problem> getInactiveUsers(long inactiveSince, long activeAfter, String check);
+
+	@Select("select u.ID, u.LOGIN, u.DISPLAYNAME, u.LOCALE, u.DIAL, u.NATIONAL, u.EMAIL, u.MIN_VOTES, u.MAX_LENGTH, u.WILDCARDS, u.LASTACCESS, u.CREDIT, u.MAIL_NOTIFICATIONS from USERS u "
 			+ "where not u.WELCOME "
 			+ "and u.LASTACCESS > #{accessAfter} "
 			+ "and u.REGISTERED > #{registeredAfter} "
@@ -389,9 +392,10 @@ public interface Users {
 	 * Marks the user as welcomed.
 	 *
 	 * <p>
-	 * Also resets {@code NOTIFIED}: a user who received a help mail is sent a welcome mail as
-	 * feedback, when his blocklist access works again (see {@link #getLastAccess(String)}). A
-	 * welcome mail sent for another reason (e.g. for the mobile app) is that feedback, too.
+	 * Also resets {@code NOTIFIED}: a user who was told that the address book is no longer fetched
+	 * is sent a welcome mail as feedback, when his blocklist access works again (see
+	 * {@link #getLastAccess(String)}). A welcome mail sent for another reason (e.g. for the mobile
+	 * app) is that feedback, too.
 	 * </p>
 	 */
 	@Update("update USERS set WELCOME=true, NOTIFIED=false where ID=#{id}")
@@ -415,6 +419,10 @@ public interface Users {
 	@Update("update USERS set MIN_VOTES=#{minVotes}, MAX_LENGTH=#{maxLength}, WILDCARDS=#{wildcards}, DIAL=#{dial}, NATIONAL=#{nationalOnly} where ID=#{id}")
 	int updateSettings(long id, int minVotes, int maxLength, boolean wildcards, String dial, boolean nationalOnly);
 	
+	/** Sets whether the user wants mails about problems of the installation. */
+	@Update("update USERS set MAIL_NOTIFICATIONS=#{enabled} where LOGIN=#{login}")
+	int setMailNotifications(String login, boolean enabled);
+
 	/**
 	 * Reads the user's last access timestamp (pretend it is a new user that has never accessed the
 	 * blocklist, if he was notified before that access does not work. This ensures the user get a
@@ -486,8 +494,24 @@ public interface Users {
 	 * @param enabled Whether to enable the answerbot.
 	 * @param updated The time of the change.
 	 */
-	@Update("update ANSWERBOT_SIP set ENABLED=#{enabled}, UPDATED=#{updated}, LAST_SUCCESS=0, REGISTERED=false, REGISTER_MSG=NULL where ID=#{id}")
+	@Update("update ANSWERBOT_SIP set ENABLED=#{enabled}, UPDATED=#{updated}, LAST_SUCCESS=0, REGISTERED=false, REGISTER_MSG=NULL, DISABLED_BY_SERVER=false where ID=#{id}")
 	void switchAnswerBotState(long id, boolean enabled, long updated);
+
+	/**
+	 * Disables an answerbot that can no longer be registered. Keeps the last success and the error
+	 * message to tell the user, see {@link #getFailedAnswerBots()}.
+	 */
+	@Update("update ANSWERBOT_SIP set ENABLED=false, UPDATED=#{updated}, REGISTERED=false, DISABLED_BY_SERVER=true where ID=#{id} and ENABLED")
+	int disableFailedAnswerBot(long id, long updated);
+
+	/** The answerbots disabled by {@link #disableFailedAnswerBot(long, long)} and not enabled since. */
+	@Select("""
+			select s.USERNAME, u.LOGIN, s.LAST_SUCCESS, s.REGISTER_MSG, false
+			from ANSWERBOT_SIP s join USERS u on u.ID = s.USERID
+			where s.DISABLED_BY_SERVER
+			order by s.ID
+			""")
+	List<Problem> getFailedAnswerBots();
 	
 	@Select("select s.ID from ANSWERBOT_SIP s where s.USERNAME = #{sipUser}")
 	long getAnswerBotId(String sipUser);

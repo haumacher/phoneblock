@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+
+<title data-tx="t0034:156be776" th:if="${problems.size() &gt; 1}">PhoneBlock: Anvisningar för din installation</title>
+<title data-tx="t0035:8a27af96" th:if="${problems.size() == 1 and problems['dongle-exposed'] != null}">Säkerhetsinformation: Din PhoneBlock-dongel är tillgänglig via internet</title>
+<title data-tx="t0036:bd124e7c" th:if="${problems.size() == 1 and problems['dongle-rejected'] != null}">Din PhoneBlock-dongel kan inte logga in</title>
+<title data-tx="t0037:9e0dbf7d" th:if="${problems.size() == 1 and problems['dongle-silent'] != null}">Fungerar din PhoneBlock-dongel fortfarande?</title>
+<title data-tx="t0038:f564710a" th:if="${problems.size() == 1 and problems['answerbot-disabled'] != null}">PhoneBlock: Din telefonsvarare</title>
+<title data-tx="t0039:58f63628" th:if="${problems.size() == 1 and problems['address-book'] != null}">PhoneBlock: Din installation</title>
+</head>
+
+<body>
+<div style="float:right; margin-left: 10px; margin-right: 10px; margin-bottom: 10px;">
+<img alt="PhoneBlock-logotypen" data-tx="t0001:5b0e8765" height="96" src="https://phoneblock.net/phoneblock/assets/img/app-logo.svg" th:src="${image}" width="96"/>
+</div>
+
+<h2 data-tx="t0002:f05885dc">Hej <span th:text="${name}">användare</span>,</h2>
+
+<th:block th:if="${problems['dongle-exposed']}">
+<h3 data-tx="t0003:4ca5d63f" th:if="${problems.size() &gt; 1}">Dongeln är tillgänglig via internet</h3>
+
+<p th:each="problem : ${problems['dongle-exposed']}">
+<b th:text="|${problem.dongle}:|"></b>
+<span data-tx="t0031:79cff0f1">Webbgränssnittet för din PhoneBlock-dongel är tillgängligt via internet. Enheten
+har tagit emot och avvisat förfrågningar från internet.</span>
+</p>
+
+<p data-tx="t0005:6b8988b7"><strong>Det utgör en säkerhetsrisk.</strong> Dongeln är avsedd för användning i hemnätverket och behöver inte vara
+åtkomlig via internet.</p>
+
+<p data-tx="t0006:58b55001">Kontrollera inställningarna på din router (t.ex. Fritz!Box) och ta bort eventuella portöppningar eller
+”Exposed Host”/DMZ-regler som pekar på dongeln.</p>
+</th:block>
+
+<th:block th:if="${problems['dongle-rejected']}">
+<h3 data-tx="t0007:f863ffa8" th:if="${problems.size() &gt; 1}">Dongeln kan inte logga in</h3>
+
+<p th:each="problem : ${problems['dongle-rejected']}">
+<b th:text="|${problem.dongle}:|"></b>
+<span data-tx="t0032:55e6bdfa">Din PhoneBlock-dongel har i flera dagar utan framgång försökt ansluta sig till din
+Fritz!Box – anslutningen (SIP REGISTER) avvisas.</span>
+</p>
+
+<p data-tx="t0009:7f21e901">Kontrollera i Fritz!Box under ”Telefoni / Telefonenheter” användarnamnet och anknytningen för den IP-telefon som du
+har konfigurerat för PhoneBlock.</p>
+</th:block>
+
+<th:block th:if="${problems['dongle-silent']}">
+<h3 data-tx="t0010:fc397528" th:if="${problems.size() &gt; 1}">Dongeln svarar inte längre</h3>
+
+<p th:each="problem : ${problems['dongle-silent']}">
+<b th:text="|${problem.dongle}:|"></b>
+<span data-tx="t0033:2a300dfd">Din PhoneBlock-dongel har inte rapporterat in till PhoneBlock på flera dagar. Senaste kontakt:</span>
+<span th:text="${problem.lastDay}"></span>
+</p>
+
+<p data-tx="t0012:90d876fd">Om du medvetet har tagit enheten ur drift kan du bortse från detta meddelande.</p>
+
+<p data-tx="t0013:cfc0964">I annat fall, kontrollera gärna om dongeln får ström och är ansluten till ditt hemnätverk (Wi-Fi/LAN).</p>
+</th:block>
+
+<th:block th:unless="${dongles.isEmpty()}">
+<p data-tx="t0014:f2f807d3">Dina donglar och deras senaste kontakt med PhoneBlock:</p>
+
+<ul>
+<li data-tx="t0015:96c0ec87" th:each="dongle : ${dongles}" th:text="${dongle}">"Flur": 1 januari 2024</li>
+</ul>
+
+<p data-tx="t0016:e27654e4">I dina <a href="https://phoneblock.net/phoneblock/settings" th:href="|${settings}#myAPIKeys|">inställningar</a> kan du ge varje
+dongel ett namn, som sedan visas i sådana e-postmeddelanden.</p>
+</th:block>
+
+<th:block th:each="problem : ${problems['answerbot-disabled']}">
+<h3 data-tx="t0017:b42802db" th:if="${problems.size() &gt; 1}">Telefonsvararen är avstängd</h3>
+
+<p data-tx="t0018:f6b0dee3">Du har registrerat en telefonsvarare hos <a href="https://phoneblock.net" th:href="${home}">PhoneBlock</a>.
+Det verkar dock finnas ett problem med installationen. PhoneBlock
+kan inte längre ansluta telefonsvararen till din Fritz!Box. Därför har
+telefonsvararen stängts av.</p>
+
+<p data-tx="t0019:4b4e505e">Ditt PhoneBlock-användarnamn: <code th:text="${userName}">user123</code><br/>
+ID för din telefonsvarare: <code th:text="${problem.id}">bot123</code><br/>
+Senaste lyckade registrering: <code th:text="${problem.lastTime}">01.01.2024</code><br/>
+Senaste felmeddelande: <code th:text="${problem.message}">Registreringen misslyckades</code></p>
+
+<p data-tx="t0020:3cc418fa"><a href="https://phoneblock.net/phoneblock/ab/" th:href="${app}">Kontrollera dina inställningar</a>, annars kan skräpsamtal
+återigen nå dig obehindrat: <a href="https://phoneblock.net/phoneblock/ab/" th:href="${app}" th:text="${app}">https://phoneblock.net/phoneblock/ab/</a></p>
+</th:block>
+
+<th:block th:each="problem : ${problems['address-book']}">
+<h3 data-tx="t0021:681a8abf" th:if="${problems.size() &gt; 1}">Hämta blockeringslistan</h3>
+
+<p data-tx="t0022:72d2e942">Du är inloggad på <a href="https://phoneblock.net" th:href="${home}">PhoneBlock</a>. Det verkar dock som om hämtningen av blockeringslistan
+från din Fritz!Box inte fungerar som den ska. Kan jag hjälpa dig med inställningarna, eller har du beslutat
+att inte använda tjänsten längre? Vi tar gärna emot dina synpunkter!</p>
+
+<p data-tx="t0023:7b62a46b">Ditt PhoneBlock-användarnamn: <code th:text="${userName}">user123</code></p>
+
+<p data-tx="t0024:a41f0002" th:if="${problem.lastTime}">Blocklistan hämtades senast den: <code th:text="${problem.lastTime}">1 januari 2024</code></p>
+
+<p data-tx="t0025:c6a2da06" th:unless="${problem.lastTime}">Blocklistan har aldrig hämtats.</p>
+
+<p data-tx="t0026:f4e9859b">Jag förklarar installationen även i den här YouTube-videon <a href="https://www.youtube.com/@phoneblock" th:href="${help}" th:text="${help}">https://www.youtube.com/@phoneblock</a> – kanske
+hjälper det dig att slutföra konfigurationen. Det är viktigt att du inte använder din
+e-postadress som användarnamn i din Fritz!Box, utan det PhoneBlock-användarnamn som visas efter inloggningen
+. Om du inte längre har dessa inloggningsuppgifter till hands kan du helt enkelt registrera dig på nytt med samma
+e-postadress.</p>
+</th:block>
+
+<p data-tx="t0027:284b3eac">Vänliga hälsningar</p>
+
+<p data-tx="t0028:70c6d927">Bernhard Haumacher</p>
+
+<p data-tx="t0029:14e1f6dc" style="color: gray;">--<br/>
+Hemsida: <a href="https://phoneblock.net" th:href="${home}" th:text="${home}">https://phoneblock.net</a><br/>
+Donera: <a href="https://phoneblock.net/phoneblock/support" th:href="${support}" th:text="${support}">https://phoneblock.net/phoneblock/support</a><br/>
+Inställningar: <a href="https://phoneblock.net/phoneblock/settings" th:href="${settings}" th:text="${settings}">https://phoneblock.net/phoneblock/settings</a><br/>
+Telefonsvarare: <a href="https://phoneblock.net/phoneblock/ab/" th:href="${app}" th:text="${app}">https://phoneblock.net/phoneblock/ab/</a><br/>
+Videoguide: <a href="https://www.youtube.com/@phoneblock" th:href="${help}" th:text="${help}">https://www.youtube.com/@phoneblock</a><br/>
+Facebook: <a href="https://www.facebook.com/PhoneBlock" th:href="${facebook}" th:text="${facebook}">https://www.facebook.com/PhoneBlock</a><br/>
+Kontakt: <a href="mailto:phoneblock@haumacher.de" th:href="|mailto:${mail}|" th:text="${mail}">phoneblock@haumacher.de</a><br/></p>
+
+<p data-tx="t0030:4439ac60" style="color: gray;">Vill du inte få meddelanden om din installation? Stäng då av dem i inställningarna: <a href="https://phoneblock.net/phoneblock/settings" th:href="${optOut}" th:text="${optOut}">https://phoneblock.net/phoneblock/settings</a></p>
+
+</body>
+</html>

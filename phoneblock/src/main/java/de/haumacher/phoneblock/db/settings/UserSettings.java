@@ -51,6 +51,9 @@ public class UserSettings extends de.haumacher.msgbuf.data.AbstractDataObject {
 	/** @see #getCredit() */
 	private static final String CREDIT__PROP = "credit";
 
+	/** @see #isMailNotifications() */
+	private static final String MAIL_NOTIFICATIONS__PROP = "mailNotifications";
+
 	private long _id = 0L;
 
 	private String _login = "";
@@ -74,6 +77,8 @@ public class UserSettings extends de.haumacher.msgbuf.data.AbstractDataObject {
 	private long _lastAccess = 0L;
 
 	private int _credit = 0;
+
+	private boolean _mailNotifications = false;
 
 	/**
 	 * Creates a {@link UserSettings} instance.
@@ -324,6 +329,26 @@ public class UserSettings extends de.haumacher.msgbuf.data.AbstractDataObject {
 		_credit = value;
 	}
 
+	/**
+	 * Whether the user wants mails about problems of the installation.
+	 */
+	public final boolean isMailNotifications() {
+		return _mailNotifications;
+	}
+
+	/**
+	 * @see #isMailNotifications()
+	 */
+	public de.haumacher.phoneblock.db.settings.UserSettings setMailNotifications(boolean value) {
+		internalSetMailNotifications(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isMailNotifications()} without chain call utility. */
+	protected final void internalSetMailNotifications(boolean value) {
+		_mailNotifications = value;
+	}
+
 	/** Reads a new instance from the given reader. */
 	public static de.haumacher.phoneblock.db.settings.UserSettings readUserSettings(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		de.haumacher.phoneblock.db.settings.UserSettings result = new de.haumacher.phoneblock.db.settings.UserSettings();
@@ -363,6 +388,8 @@ public class UserSettings extends de.haumacher.msgbuf.data.AbstractDataObject {
 		out.value(getLastAccess());
 		out.name(CREDIT__PROP);
 		out.value(getCredit());
+		out.name(MAIL_NOTIFICATIONS__PROP);
+		out.value(isMailNotifications());
 	}
 
 	@Override
@@ -380,6 +407,7 @@ public class UserSettings extends de.haumacher.msgbuf.data.AbstractDataObject {
 			case WILDCARDS__PROP: setWildcards(in.nextBoolean()); break;
 			case LAST_ACCESS__PROP: setLastAccess(in.nextLong()); break;
 			case CREDIT__PROP: setCredit(in.nextInt()); break;
+			case MAIL_NOTIFICATIONS__PROP: setMailNotifications(in.nextBoolean()); break;
 			default: super.readField(in, field);
 		}
 	}

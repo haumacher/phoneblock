@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+
+<title data-tx="t0034:156be776" th:if="${problems.size() &gt; 1}">PhoneBlock : remarques concernant votre installation</title>
+<title data-tx="t0035:8a27af96" th:if="${problems.size() == 1 and problems['dongle-exposed'] != null}">Avertissement de sécurité : ton dongle PhoneBlock est accessible depuis Internet</title>
+<title data-tx="t0036:bd124e7c" th:if="${problems.size() == 1 and problems['dongle-rejected'] != null}">Votre dongle PhoneBlock ne parvient pas à se connecter</title>
+<title data-tx="t0037:9e0dbf7d" th:if="${problems.size() == 1 and problems['dongle-silent'] != null}">Ton dongle PhoneBlock fonctionne-t-il toujours ?</title>
+<title data-tx="t0038:f564710a" th:if="${problems.size() == 1 and problems['answerbot-disabled'] != null}">PhoneBlock : ton répondeur</title>
+<title data-tx="t0039:58f63628" th:if="${problems.size() == 1 and problems['address-book'] != null}">PhoneBlock : votre installation</title>
+</head>
+
+<body>
+<div style="float:right; margin-left: 10px; margin-right: 10px; margin-bottom: 10px;">
+<img alt="Logo PhoneBlock" data-tx="t0001:5b0e8765" height="96" src="https://phoneblock.net/phoneblock/assets/img/app-logo.svg" th:src="${image}" width="96"/>
+</div>
+
+<h2 data-tx="t0002:f05885dc">Bonjour <span th:text="${name}">à tous</span>,</h2>
+
+<th:block th:if="${problems['dongle-exposed']}">
+<h3 data-tx="t0003:4ca5d63f" th:if="${problems.size() &gt; 1}">Dongle accessible depuis Internet</h3>
+
+<p th:each="problem : ${problems['dongle-exposed']}">
+<b th:text="|${problem.dongle}:|"></b>
+<span data-tx="t0031:79cff0f1">L'interface Web de ton dongle PhoneBlock est accessible depuis Internet. L'appareil
+a reçu des requêtes provenant d'Internet et les a rejetées.</span>
+</p>
+
+<p data-tx="t0005:6b8988b7"><strong>Cela représente un risque pour la sécurité.</strong> Le dongle est destiné à être utilisé sur un réseau domestique et ne doit pas être
+accessible depuis Internet.</p>
+
+<p data-tx="t0006:58b55001">Vérifie les paramètres de ton routeur (par exemple, Fritz!Box) et supprime toute règle de redirection de ports ou
+règle « Exposed Host »/DMZ éventuellement configurée et pointant vers le dongle.</p>
+</th:block>
+
+<th:block th:if="${problems['dongle-rejected']}">
+<h3 data-tx="t0007:f863ffa8" th:if="${problems.size() &gt; 1}">Le dongle ne parvient pas à se connecter</h3>
+
+<p th:each="problem : ${problems['dongle-rejected']}">
+<b th:text="|${problem.dongle}:|"></b>
+<span data-tx="t0032:55e6bdfa">Depuis plusieurs jours, ton dongle PhoneBlock tente en vain de se connecter à ta
+Fritz!Box : la connexion (SIP REGISTER) est refusée.</span>
+</p>
+
+<p data-tx="t0009:7f21e901">Vérifie dans la Fritz!Box, sous « Téléphonie / Appareils téléphoniques », le nom d'utilisateur et le numéro d'extension du téléphone IP que tu
+as configuré pour PhoneBlock.</p>
+</th:block>
+
+<th:block th:if="${problems['dongle-silent']}">
+<h3 data-tx="t0010:fc397528" th:if="${problems.size() &gt; 1}">Le dongle ne répond plus</h3>
+
+<p th:each="problem : ${problems['dongle-silent']}">
+<b th:text="|${problem.dongle}:|"></b>
+<span data-tx="t0033:2a300dfd">Ton dongle PhoneBlock ne s'est plus connecté à PhoneBlock depuis plusieurs jours. Dernier contact :</span>
+<span th:text="${problem.lastDay}"></span>
+</p>
+
+<p data-tx="t0012:90d876fd">Si tu as délibérément mis l'appareil hors service, tu peux ignorer ce message.</p>
+
+<p data-tx="t0013:cfc0964">Sinon, vérifie si le dongle est alimenté et connecté à ton réseau domestique (Wi-Fi/LAN).</p>
+</th:block>
+
+<th:block th:unless="${dongles.isEmpty()}">
+<p data-tx="t0014:f2f807d3">Tes dongles et leur dernière connexion à PhoneBlock :</p>
+
+<ul>
+<li data-tx="t0015:96c0ec87" th:each="dongle : ${dongles}" th:text="${dongle}">« Flur » : 1er janvier 2024</li>
+</ul>
+
+<p data-tx="t0016:e27654e4">Dans tes <a href="https://phoneblock.net/phoneblock/settings" th:href="|${settings}#myAPIKeys|">paramètres</a>, tu peux attribuer un nom à chaque
+dongle, qui apparaîtra ensuite dans ce type d'e-mails.</p>
+</th:block>
+
+<th:block th:each="problem : ${problems['answerbot-disabled']}">
+<h3 data-tx="t0017:b42802db" th:if="${problems.size() &gt; 1}">Répondeur désactivé</h3>
+
+<p data-tx="t0018:f6b0dee3">Tu as enregistré un répondeur sur <a href="https://phoneblock.net" th:href="${home}">PhoneBlock</a>.
+Il semble toutefois y avoir un problème d'installation. PhoneBlock
+ne parvient plus à connecter le répondeur à ta Fritz!Box. C'est pourquoi
+le répondeur a été désactivé.</p>
+
+<p data-tx="t0019:4b4e505e">Ton nom d'utilisateur PhoneBlock : <code th:text="${userName}">user123</code><br/>
+L'identifiant de ton répondeur : <code th:text="${problem.id}">bot123</code><br/>
+Dernier enregistrement réussi : <code th:text="${problem.lastTime}">01/01/2024</code><br/>
+Dernier message d'erreur : <code th:text="${problem.message}">Échec de l'enregistrement</code></p>
+
+<p data-tx="t0020:3cc418fa"><a href="https://phoneblock.net/phoneblock/ab/" th:href="${app}">Vérifie tes paramètres</a>, sinon les appels indésirables
+pourront à nouveau t'atteindre sans entrave : <a href="https://phoneblock.net/phoneblock/ab/" th:href="${app}" th:text="${app}">https://phoneblock.net/phoneblock/ab/</a></p>
+</th:block>
+
+<th:block th:each="problem : ${problems['address-book']}">
+<h3 data-tx="t0021:681a8abf" th:if="${problems.size() &gt; 1}">Consultation de la liste noire</h3>
+
+<p data-tx="t0022:72d2e942">Tu es inscrit à <a href="https://phoneblock.net" th:href="${home}">PhoneBlock</a>. Cependant, la récupération de la liste de blocage
+depuis ta Fritz!Box ne semble pas fonctionner correctement. Puis-je t'aider à configurer le service, ou as-tu décidé
+de ne plus utiliser ce service ? N'hésite pas à nous faire part de tes commentaires !</p>
+
+<p data-tx="t0023:7b62a46b">Ton nom d'utilisateur PhoneBlock : <code th:text="${userName}">user123</code></p>
+
+<p data-tx="t0024:a41f0002" th:if="${problem.lastTime}">La dernière consultation de la liste noire remonte au : <code th:text="${problem.lastTime}">01/01/2024</code></p>
+
+<p data-tx="t0025:c6a2da06" th:unless="${problem.lastTime}">La liste noire n'a encore jamais été consultée.</p>
+
+<p data-tx="t0026:f4e9859b">J'explique également la procédure d'installation dans cette vidéo YouTube : <a href="https://www.youtube.com/@phoneblock" th:href="${help}" th:text="${help}">https://www.youtube.com/@phoneblock</a>. Cela
+t'aidera peut-être à mener à bien la configuration. Il est important que tu n'utilises pas ton
+adresse e-mail comme nom d’utilisateur dans ta Fritz!Box, mais le nom d’utilisateur PhoneBlock qui s’affiche après ta connexion
+. Si tu n’as plus ces identifiants sous la main, tu peux simplement refaire l’inscription avec la même
+adresse e-mail.</p>
+</th:block>
+
+<p data-tx="t0027:284b3eac">Cordialement</p>
+
+<p data-tx="t0028:70c6d927">Bernhard Haumacher</p>
+
+<p data-tx="t0029:14e1f6dc" style="color: gray;">--<br/>
+Page d'accueil : <a href="https://phoneblock.net" th:href="${home}" th:text="${home}">https://phoneblock.net</a><br/>
+Faire un don : <a href="https://phoneblock.net/phoneblock/support" th:href="${support}" th:text="${support}">https://phoneblock.net/phoneblock/support</a><br/>
+Paramètres : <a href="https://phoneblock.net/phoneblock/settings" th:href="${settings}" th:text="${settings}">https://phoneblock.net/phoneblock/settings</a><br/>
+Messagerie vocale : <a href="https://phoneblock.net/phoneblock/ab/" th:href="${app}" th:text="${app}">https://phoneblock.net/phoneblock/ab/</a><br/>
+Tutoriel vidéo : <a href="https://www.youtube.com/@phoneblock" th:href="${help}" th:text="${help}">https://www.youtube.com/@phoneblock</a><br/>
+Facebook : <a href="https://www.facebook.com/PhoneBlock" th:href="${facebook}" th:text="${facebook}">https://www.facebook.com/PhoneBlock</a><br/>
+Contact : <a href="mailto:phoneblock@haumacher.de" th:href="|mailto:${mail}|" th:text="${mail}">phoneblock@haumacher.de</a><br/></p>
+
+<p data-tx="t0030:4439ac60" style="color: gray;">Tu ne souhaites pas recevoir de notifications concernant ton installation ? Dans ce cas, désactive-les dans tes paramètres : <a href="https://phoneblock.net/phoneblock/settings" th:href="${optOut}" th:text="${optOut}">https://phoneblock.net/phoneblock/settings</a></p>
+
+</body>
+</html>

@@ -1,6 +1,6 @@
 ---
 name: diag-tuning
-description: Tune the PhoneBlock diagnostics log analysis — inspect aggregated log signatures, find noise / signature fragmentation / PII leaks, and propose, audit and promote scrub rules (and detection rules) over the admin API. Use when asked to look at the diagnostics results, "what rules could we add", reduce log noise, or clean up how server/dongle log lines are grouped. Backed by the local `phoneblock-diag` MCP server.
+description: Tune the PhoneBlock diagnostics log analysis — inspect aggregated log signatures, find noise / signature fragmentation / PII leaks, and propose, audit and promote scrub rules over the admin API. Use when asked to look at the diagnostics results, "what rules could we add", reduce log noise, or clean up how server/dongle log lines are grouped. Backed by the local `phoneblock-diag` MCP server.
 ---
 
 # Diagnostics log tuning
@@ -8,10 +8,10 @@ description: Tune the PhoneBlock diagnostics log analysis — inspect aggregated
 The diagnostics framework (branch `diagnostics-framework`, PR #473) reads the
 server and dongle logs, scrubs PII, normalizes each line to a **signature**, and
 rolls signatures up into `DIAG_*` aggregate tables. On top of the always-on
-built-in scrubber sits a hot-editable layer of **scrub rules** and a set of
-**detection rules** that can raise a user-facing help mail. This skill is the
-loop for keeping that analysis honest: collapse fragmented signatures, plug PII
-leaks, and turn recurring failures into actionable rules.
+built-in scrubber sits a hot-editable layer of **scrub rules**. The aggregates
+feed the checks behind the mails that tell users about a problem of their
+installation. This skill is the loop for keeping that analysis honest: collapse
+fragmented signatures, plug PII leaks, and find recurring failures worth a check.
 
 The **test system reads the live server's logs** (including server errors), so
 its data is real production traffic. Base URL: `https://phoneblock.net/pb-test/api`.
@@ -29,7 +29,7 @@ lives in the repo**. Prefer the prod tools unless you deliberately want test.
 
 Key tools: `ingest_status`, `list_signatures` (returns a volume-ranked, compact
 list), `get_signature`, `audit_scrub`, `list_scrub_rules`, `create_scrub_rule`,
-`set_scrub_state`, `list_rules`, `list_notifications`, `origin_timeline`,
+`set_scrub_state`, `list_notifications`, `mail_dry_run`, `origin_timeline`,
 `list_coredumps` / `download_coredump` (dongle crash dumps; decode them with the
 `dongle-crash-analysis` skill — the download needs an admin-capable token).
 
@@ -102,13 +102,20 @@ you the real raw tail — that is what you design a rule against.
   would eat legit country prefixes (`+49`). Collapse those with a context-anchored
   rule instead.
 
-## Scrub rules vs detection rules
+## Notification mails
 
-- **Scrub rules** (`DIAG_SCRUB_RULE`, this skill's main focus) only *mask* — safe,
-  additive, tune grouping/anonymization.
-- **Detection rules** (`list_rules`, e.g. `DongleSilenceDetector`) *match* a
-  signature and can raise a help mail. They carry SHADOW→LIVE state and a
-  kill-switch; treat promotion as outbound-affecting and confirm first.
+The checks that tell users about a problem are **code** (`NotificationService`
+and the `ProblemCheck` implementations in `de.haumacher.phoneblock.diag`), not
+database content. They run once a day at 18:00; a user gets one mail per case.
+
+- `mail_dry_run` shows what the next run would do, also with the mails switched
+  off. It sends and records nothing. With a `user` it returns the rendered mail.
+- `list_notifications` lists the mails sent, one row per case.
+- `DongleLogCheck` matches the **signature** (tag and text). A scrub rule that
+  rewrites a signature with `REGISTER rejected` (tag `sip`) or `request from the
+  internet refused` (tag `web_auth`) would silence that check.
+- A new check, another threshold or text is a change of the code. Before one is
+  proposed, count its origins with `get_signature` and `origin_timeline`.
 
 ## Scrub rules currently LIVE (server source)
 
@@ -129,8 +136,8 @@ and just stop growing:
 
 Surfaced from the logs, not yet acted on:
 
-- **Scanning / recon clusters** → candidates for a `category=SECURITY` tag
-  (track, don't mail): auth scanning (`DB: Invalid user name` ~3.7k, invalid
+- **Scanning / recon clusters** to keep an eye on (nothing to tell users about):
+  auth scanning (`DB: Invalid user name` ~3.7k, invalid
   password, DynDNS wrong-password ~1.4k, login failures — the largest block);
   DNS-server recon (`DnsServer: No zone found for: version.bind. / id.server. /
   shadowserver.org. / .` plus ~360 malformed-packet `WireParseException`s); and
@@ -145,8 +152,8 @@ Already handled (do not re-propose):
 
 - **Answerbot registration failures** (`SipService: … register ab-<N> … Timeout`)
   are the retry churn of the existing mechanism: `SipService.onRegistrationFailure`
-  disables a bot after `disableTimeout` (3 days) and, for a bot that had
-  registered before, sends `sendDiableMail`. A never-registered ("temporary") bot
-  is disabled silently (no mail) — the one arguable gap.
+  disables a bot after `disableTimeout` (3 days); for a bot that had registered
+  before, the next daily run tells the user (check `answerbot-disabled`). A
+  never-registered ("temporary") bot is disabled silently (no mail).
 - **Two code bugs** — the `Goolge` typo and the Google/IndexNow log flood (~62% of
   events) — fixed in this PR (backoff + one-shot logging in the two index services).

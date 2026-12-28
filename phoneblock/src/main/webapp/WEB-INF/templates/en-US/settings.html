@@ -35,7 +35,24 @@
 					</a>
 				</div>
 			</div>
-			
+
+			<form class="mb-3" id="myMailNotifications" method="post" th:action="@{/update-settings(action='mailNotifications')}" th:if="${settings.email}">
+			<div class="field">
+			  <label class="label" data-tx="t0136:41a3a31">Notifications via Email</label>
+			  <label class="checkbox">
+			    <input name="mailNotifications" th:checked="${mailNotifications}" type="checkbox"/>
+				<span data-tx="t0137:d78849ec">Notify me if there is a problem with my installation</span>
+			  </label>
+			  <p class="help" data-tx="t0138:34c7b062">You'll receive an email if your Fritz!Box stops retrieving the blocklist, if your answering machine had to be turned off, or if there's a problem with your PhoneBlock dongle. You'll always receive emails regarding your registration and your account.</p>
+			</div>
+			<div class="field">
+			    <button class="button is-small is-primary" type="submit">
+			      <span class="icon"><i class="fa-solid fa-floppy-disk"></i></span>
+			      <span data-tx="t0139:31aafd4a">Save</span>
+			    </button>
+			</div>
+			</form>
+
 			<form method="post" th:action="@{/update-settings}">
 
 			<div class="field">

@@ -2,7 +2,7 @@
 	"openapi": "3.0.3",
 	"info": {
 		"title": "PhoneBlock Admin API",
-		"description": "Internal admin/agent API for PhoneBlock, served under /admin/. It exposes diagnostics (/admin/diag): discover error signatures across sources, author and promote detection rules, grow the anonymizer (scrub rules), audit the help-mail flow, and fetch the core dumps crashed dongles uploaded. Distinct from the public PhoneBlock API (/api/phoneblock.json). Every data endpoint requires a bearer token with the diagnostics capability; the few elevated transitions additionally require the admin capability (noted per operation). Mint such a token by flipping ACCESS_DIAGNOSTICS / ACCESS_ADMIN on an ordinary API key directly in the database.",
+		"description": "Internal admin/agent API for PhoneBlock, served under /admin/. It exposes diagnostics (/admin/diag): discover error signatures across sources, grow the anonymizer (scrub rules), see which notification mails were sent and what the next run would send, and fetch the core dumps crashed dongles uploaded. Distinct from the public PhoneBlock API (/api/phoneblock.json). Every data endpoint requires a bearer token with the diagnostics capability; the few elevated transitions additionally require the admin capability (noted per operation). Mint such a token by flipping ACCESS_DIAGNOSTICS / ACCESS_ADMIN on an ordinary API key directly in the database.",
 		"version": "v1"
 	},
 	"servers": [
@@ -19,7 +19,7 @@
 	"tags": [
 		{ "name": "read", "description": "Read / discover (accessDiagnostics)" },
 		{ "name": "experiment", "description": "Side-effect-free experiments (accessDiagnostics)" },
-		{ "name": "author", "description": "Author rules/templates/scrub (accessDiagnostics; LIVE promotion needs accessAdmin)" },
+		{ "name": "author", "description": "Author scrub rules (accessDiagnostics; LIVE promotion needs accessAdmin)" },
 		{ "name": "admin", "description": "Elevated actions (accessAdmin)" }
 	],
 	"paths": {
@@ -27,10 +27,9 @@
 			"get": {
 				"tags": ["read"],
 				"summary": "List error signatures.",
-				"description": "Ranked by total events. Use unmatched=true for the long tail of signatures no rule has categorised yet (the triage feed).",
+				"description": "Ranked by total events.",
 				"parameters": [
 					{ "name": "source", "in": "query", "schema": { "type": "string" }, "description": "Restrict to one source, e.g. DONGLE or SERVER." },
-					{ "name": "unmatched", "in": "query", "schema": { "type": "boolean" }, "description": "Only signatures with no category (category IS NULL)." },
 					{ "name": "limit", "in": "query", "schema": { "type": "integer", "default": 100 } }
 				],
 				"responses": {
@@ -74,118 +73,17 @@
 				}
 			}
 		},
-		"/admin/diag/rules": {
-			"get": {
-				"tags": ["read"],
-				"summary": "List detection rules.",
-				"parameters": [
-					{ "name": "state", "in": "query", "schema": { "type": "string", "enum": ["DRAFT", "SHADOW", "LIVE", "DISABLED"] } }
-				],
-				"responses": {
-					"200": { "description": "The rules.", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Rule" } } } } }
-				}
-			},
-			"post": {
-				"tags": ["author"],
-				"summary": "Create a detection rule (lands in DRAFT/SHADOW).",
-				"description": "A rule cannot be created LIVE; create it in SHADOW, review its dry-run projection, then promote via /state.",
-				"requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RuleCreate" } } } },
-				"responses": {
-					"200": { "description": "The created rule.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Rule" } } } },
-					"400": { "description": "matchRegex missing." },
-					"403": { "description": "Attempted to create LIVE." }
-				}
-			}
-		},
-		"/admin/diag/rules/{id}": {
-			"get": {
-				"tags": ["read"],
-				"summary": "One detection rule.",
-				"parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } } ],
-				"responses": {
-					"200": { "description": "The rule.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Rule" } } } },
-					"404": { "description": "No such rule." }
-				}
-			},
-			"post": {
-				"tags": ["author"],
-				"summary": "Edit a detection rule (patch).",
-				"description": "Retune a rule's definition — matchRegex, thresholds, actor, category, template, notes — without a redeploy. Patch semantics: only the fields present in the body change; the state is changed via /state, not here. Editing a LIVE rule additionally requires the admin capability (it can change what mail goes out). matchRegex is validated by compiling it.",
-				"parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } } ],
-				"requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RuleCreate" } } } },
-				"responses": {
-					"200": { "description": "The updated rule.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Rule" } } } },
-					"400": { "description": "Empty or invalid matchRegex." },
-					"403": { "description": "Editing a LIVE rule without the admin capability." },
-					"404": { "description": "No such rule." }
-				}
-			}
-		},
-		"/admin/diag/rules/{id}/stats": {
-			"get": {
-				"tags": ["read"],
-				"summary": "Per-rule notification counts by state.",
-				"parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } } ],
-				"responses": {
-					"200": { "description": "The stats.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RuleStats" } } } },
-					"404": { "description": "No such rule." }
-				}
-			}
-		},
-		"/admin/diag/rules/{id}/state": {
-			"post": {
-				"tags": ["author"],
-				"summary": "Change a rule's state (DRAFT/SHADOW/DISABLED, or LIVE).",
-				"description": "Promoting to LIVE is the one elevated transition and additionally requires the admin capability; a diagnostics-only token is rejected with a privilege-mismatch.",
-				"parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } } ],
-				"requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StateChangeRequest" } } } },
-				"responses": {
-					"200": { "description": "New state.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StateChange" } } } },
-					"400": { "description": "Invalid state." },
-					"403": { "description": "LIVE requested without the admin capability." },
-					"404": { "description": "No such rule." }
-				}
-			}
-		},
-		"/admin/diag/rules/dryrun": {
+		"/admin/diag/mail/dryrun": {
 			"post": {
 				"tags": ["experiment"],
-				"summary": "Project a candidate rule against history (no side effects).",
-				"requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DryRunRequest" } } } },
+				"summary": "Show what the next daily run of the notification mails would do.",
+				"description": "Runs all checks at once, also those whose mails are switched off. Sends nothing and records nothing. With samples=true, it additionally sends one mail with made-up data for each kind of problem to the address of the calling account; this requires the admin capability.",
+				"requestBody": { "required": false, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MailDryRunRequest" } } } },
 				"responses": {
-					"200": { "description": "Projection.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DryRunResult" } } } },
-					"400": { "description": "matchRegex missing or invalid." }
-				}
-			}
-		},
-		"/admin/diag/templates": {
-			"get": {
-				"tags": ["read"],
-				"summary": "List mail templates.",
-				"parameters": [ { "name": "key", "in": "query", "schema": { "type": "string" }, "description": "Restrict to one templateKey." } ],
-				"responses": {
-					"200": { "description": "The templates.", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Template" } } } } }
-				}
-			},
-			"post": {
-				"tags": ["author"],
-				"summary": "Create or update a mail template (by templateKey + lang).",
-				"description": "The body of a problem's template is a section of a mail, without greeting and closing: these are in the template 'help-frame', whose placeholder {problems} takes the sections of all problems of the user. The subject of a problem's template is used when the mail is about this kind of problem only. {device} is the name of the device concerned (its ID, if the user did not choose one), {lastContact} the day of its last contact, {deviceId} the full ID; several devices are separated by commas.",
-				"requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TemplateUpsert" } } } },
-				"responses": {
-					"200": { "description": "The stored template.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Template" } } } },
-					"400": { "description": "templateKey, subject or body missing." }
-				}
-			}
-		},
-		"/admin/diag/mail/preview": {
-			"post": {
-				"tags": ["experiment"],
-				"summary": "Render the mail about a single problem with the given template (no side effects).",
-				"requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MailPreviewRequest" } } } },
-				"responses": {
-					"200": { "description": "Rendered subject/body.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MailPreview" } } } },
-					"404": { "description": "No such template." }
+					"200": { "description": "What the run would do.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MailDryRunResult" } } } },
+					"400": { "description": "samples=true, but the calling account has no e-mail address." },
+					"403": { "description": "samples=true without the admin capability." },
+					"503": { "description": "samples=true, but no mail service is configured." }
 				}
 			}
 		},
@@ -240,11 +138,11 @@
 		"/admin/diag/notifications": {
 			"get": {
 				"tags": ["read"],
-				"summary": "Sent/pending help-mail audit.",
+				"summary": "The notification mails sent, one row per case.",
 				"parameters": [
 					{ "name": "source", "in": "query", "schema": { "type": "string" } },
-					{ "name": "ruleId", "in": "query", "schema": { "type": "integer", "format": "int64" } },
-					{ "name": "state", "in": "query", "schema": { "type": "string", "enum": ["PENDING", "SENT", "CLEARED", "SUPPRESSED"] } },
+					{ "name": "check", "in": "query", "schema": { "$ref": "#/components/schemas/CheckName" } },
+					{ "name": "state", "in": "query", "schema": { "type": "string", "enum": ["SENT", "CLEARED"] }, "description": "SENT while the problem exists, CLEARED afterwards." },
 					{ "name": "since", "in": "query", "schema": { "type": "integer", "format": "int64" }, "description": "first_matched >= this Unix-millis timestamp." },
 					{ "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200 } }
 				],
@@ -295,19 +193,6 @@
 					"503": { "description": "Core dump storage not configured." }
 				}
 			}
-		},
-		"/admin/diag/killswitch": {
-			"post": {
-				"tags": ["admin"],
-				"summary": "Flip the global help-mail kill switch (admin).",
-				"description": "Sets diag.mail.enabled fleet-wide. While off, no LIVE+USER rule can mail anyone.",
-				"requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Killswitch" } } } },
-				"responses": {
-					"200": { "description": "New state.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Killswitch" } } } },
-					"400": { "description": "enabled missing." },
-					"403": { "description": "Missing the admin capability." }
-				}
-			}
 		}
 	},
 	"components": {
@@ -337,7 +222,6 @@
 					"source": { "type": "string" },
 					"signature": { "type": "string", "description": "The normalized, scrubbed grouping key." },
 					"tag": { "type": "string" },
-					"category": { "type": "string", "nullable": true, "description": "null = unmatched (no rule has categorised it)." },
 					"totalEvents": { "type": "integer", "format": "int64" },
 					"firstSeen": { "type": "integer", "format": "int64" },
 					"lastSeen": { "type": "integer", "format": "int64" }
@@ -374,54 +258,6 @@
 					"distinctDays": { "type": "integer" }
 				}
 			},
-			"Rule": {
-				"type": "object",
-				"properties": {
-					"id": { "type": "integer", "format": "int64" },
-					"name": { "type": "string" },
-					"source": { "type": "string", "nullable": true, "description": "null = all sources." },
-					"matchTag": { "type": "string", "nullable": true, "description": "null = any tag." },
-					"matchRegex": { "type": "string" },
-					"category": { "type": "string" },
-					"actor": { "type": "string", "enum": ["USER", "DEV", "NONE"] },
-					"minDistinctDays": { "type": "integer" },
-					"minEvents": { "type": "integer" },
-					"templateKey": { "type": "string", "nullable": true },
-					"state": { "type": "string", "enum": ["DRAFT", "SHADOW", "LIVE", "DISABLED"] },
-					"author": { "type": "string" },
-					"notes": { "type": "string" }
-				}
-			},
-			"RuleCreate": {
-				"type": "object",
-				"required": ["matchRegex"],
-				"properties": {
-					"name": { "type": "string" },
-					"source": { "type": "string", "nullable": true },
-					"matchTag": { "type": "string", "nullable": true },
-					"matchRegex": { "type": "string" },
-					"category": { "type": "string" },
-					"actor": { "type": "string", "enum": ["USER", "DEV", "NONE"], "default": "NONE" },
-					"minDistinctDays": { "type": "integer", "default": 1 },
-					"minEvents": { "type": "integer", "default": 1 },
-					"templateKey": { "type": "string", "nullable": true },
-					"state": { "type": "string", "enum": ["DRAFT", "SHADOW"], "default": "DRAFT" },
-					"notes": { "type": "string" }
-				}
-			},
-			"RuleStats": {
-				"type": "object",
-				"properties": {
-					"ruleId": { "type": "integer", "format": "int64" },
-					"state": { "type": "string" },
-					"notificationsByState": { "type": "object", "additionalProperties": { "type": "integer", "format": "int64" } }
-				}
-			},
-			"StateChangeRequest": {
-				"type": "object",
-				"required": ["state"],
-				"properties": { "state": { "type": "string", "enum": ["DRAFT", "SHADOW", "LIVE", "DISABLED"] } }
-			},
 			"ScrubStateChangeRequest": {
 				"type": "object",
 				"required": ["state"],
@@ -434,67 +270,52 @@
 					"state": { "type": "string" }
 				}
 			},
-			"DryRunRequest": {
-				"type": "object",
-				"required": ["matchRegex"],
-				"properties": {
-					"source": { "type": "string", "nullable": true },
-					"matchTag": { "type": "string", "nullable": true },
-					"matchRegex": { "type": "string" },
-					"minDistinctDays": { "type": "integer", "default": 1 },
-					"minEvents": { "type": "integer", "default": 1 }
-				}
-			},
-			"DryRunResult": {
+			"CheckName": { "type": "string", "enum": ["address-book", "answerbot-disabled", "dongle-exposed", "dongle-rejected", "dongle-silent"] },
+			"MailDryRunRequest": {
 				"type": "object",
 				"properties": {
-					"matchingSignatures": { "type": "integer" },
-					"matchingOrigins": { "type": "integer" },
-					"matchingUsers": { "type": "integer" },
-					"sampleSignatures": { "type": "array", "items": { "type": "string" } }
+					"user": { "type": "string", "description": "The user ID (login name) whose mail to return as preview." },
+					"samples": { "type": "boolean", "default": false, "description": "Whether to send the sample mails to the calling account (admin)." }
 				}
 			},
-			"Template": {
+			"MailDryRunResult": {
 				"type": "object",
 				"properties": {
-					"templateKey": { "type": "string" },
-					"lang": { "type": "string" },
-					"subject": { "type": "string" },
-					"body": { "type": "string" },
-					"updated": { "type": "integer", "format": "int64" }
+					"checks": { "type": "array", "items": { "$ref": "#/components/schemas/CheckResult" } },
+					"mails": { "type": "integer", "description": "The number of mails the run would send." },
+					"waiting": { "type": "integer", "description": "The number of further mails that would wait for the next day because of the limit." },
+					"withheld": { "type": "array", "description": "The users with a problem who would get no mail.", "items": { "$ref": "#/components/schemas/WithheldMail" } },
+					"samplesSent": { "type": "integer", "description": "The number of sample mails sent to the calling account." },
+					"preview": {
+						"allOf": [{ "$ref": "#/components/schemas/MailPreview" }],
+						"nullable": true,
+						"description": "The mail for the requested user; null without a request or if the user has no problem. For a user who would get no mail, it is the mail about all their problems."
+					}
 				}
 			},
-			"TemplateUpsert": {
-				"type": "object",
-				"required": ["templateKey", "subject", "body"],
-				"properties": {
-					"templateKey": { "type": "string" },
-					"lang": { "type": "string", "default": "de" },
-					"subject": { "type": "string" },
-					"body": { "type": "string", "description": "Placeholders: {deviceId}, {source}, {category}, {userId}." }
-				}
-			},
-			"MailPreviewRequest": {
-				"type": "object",
-				"required": ["templateKey"],
-				"properties": {
-					"templateKey": { "type": "string" },
-					"lang": { "type": "string", "default": "en" },
-					"originId": { "type": "string", "description": "Fills {deviceId}." },
-					"source": { "type": "string" },
-					"category": { "type": "string" },
-					"userId": { "type": "string" }
-				}
-			},
-			"MailPreview": {
+			"CheckResult": {
 				"type": "object",
 				"properties": {
-					"templateKey": { "type": "string" },
-					"lang": { "type": "string", "description": "The resolved language (falls back lang -> en -> de)." },
-					"subject": { "type": "string" },
-					"body": { "type": "string" }
+					"name": { "$ref": "#/components/schemas/CheckName" },
+					"enabled": { "type": "boolean", "description": "Whether the mails of this check are switched on." },
+					"devices": { "type": "integer", "description": "The number of devices with the problem." },
+					"users": { "type": "integer", "description": "The number of users concerned." },
+					"newUsers": { "type": "integer", "description": "The number of those who were not told yet." },
+					"failed": { "type": "boolean", "description": "Whether the check could not be evaluated." }
 				}
 			},
+			"WithheldMail": {
+				"type": "object",
+				"properties": {
+					"userId": { "type": "string" },
+					"reason": {
+						"type": "string",
+						"enum": ["ALREADY_NOTIFIED", "NO_ADDRESS", "OPTED_OUT", "SWITCHED_OFF", "OUTAGE", "FAILED"],
+						"description": "OUTAGE: too many new problems at once, which means a fault of the server."
+					}
+				}
+			},
+			"MailPreview": { "type": "object", "properties": { "lang": { "type": "string" }, "subject": { "type": "string" }, "html": { "type": "string" } } },
 			"ScrubRule": {
 				"type": "object",
 				"properties": {
@@ -554,9 +375,8 @@
 					"source": { "type": "string" },
 					"originId": { "type": "string" },
 					"userId": { "type": "string", "nullable": true },
-					"ruleId": { "type": "integer", "format": "int64" },
+					"check": { "$ref": "#/components/schemas/CheckName" },
 					"state": { "type": "string" },
-					"dryRun": { "type": "boolean" },
 					"firstMatched": { "type": "integer", "format": "int64" },
 					"sentAt": { "type": "integer", "format": "int64", "nullable": true },
 					"clearedAt": { "type": "integer", "format": "int64", "nullable": true }
@@ -575,11 +395,6 @@
 					"totalEvents": { "type": "integer", "format": "int64" },
 					"samples": { "type": "integer", "format": "int64" }
 				}
-			},
-			"Killswitch": {
-				"type": "object",
-				"required": ["enabled"],
-				"properties": { "enabled": { "type": "boolean" } }
 			}
 		}
 	}

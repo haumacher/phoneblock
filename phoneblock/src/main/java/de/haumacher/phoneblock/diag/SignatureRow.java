@@ -4,7 +4,7 @@
 package de.haumacher.phoneblock.diag;
 
 /**
- * A projection of {@code DIAG_SIGNATURE} used by the matcher and the
+ * A projection of {@code DIAG_SIGNATURE} used by {@link DongleLogCheck} and the
  * introspection API.
  */
 public class SignatureRow {
@@ -12,7 +12,6 @@ public class SignatureRow {
 	private String source;
 	private String signature;
 	private String tag;
-	private String category;
 	private long totalEvents;
 	private long firstSeen;
 	private long lastSeen;
@@ -25,8 +24,6 @@ public class SignatureRow {
 	public void setSignature(String signature) { this.signature = signature; }
 	public String getTag() { return tag; }
 	public void setTag(String tag) { this.tag = tag; }
-	public String getCategory() { return category; }
-	public void setCategory(String category) { this.category = category; }
 	public long getTotalEvents() { return totalEvents; }
 	public void setTotalEvents(long totalEvents) { this.totalEvents = totalEvents; }
 	public long getFirstSeen() { return firstSeen; }

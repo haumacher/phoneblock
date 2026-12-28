@@ -147,30 +147,6 @@ public class MailServiceImplTest {
 	}
 
 	/**
-	 * Test that help-mail.html expands all parameters in all locales.
-	 */
-	@Test
-	public void testHelpMail() {
-		for (String locale : LOCALES) {
-			Map<String, Object> variables = new Params();
-			variables.put("name", "TEST_HELP_NAME");
-			variables.put("userName", "TEST_USERNAME_HELP");
-			variables.put("lastAccess", "TEST_LAST_ACCESS_DATE");
-			variables.put("image", "https://test.example.com/help-image.svg");
-			variables.put("home", "https://test.example.com/help-home");
-			variables.put("support", "https://test.example.com/help-support");
-			variables.put("settings", "https://test.example.com/help-settings");
-			variables.put("app", "https://test.example.com/help-app");
-			variables.put("help", "https://test.example.com/help-video");
-			variables.put("facebook", "https://test.example.com/help-facebook");
-			variables.put("mail", "test-help@example.com");
-
-			String html = MailTemplateEngine.getInstance().processTemplate(locale, "help-mail", variables);
-			assertAllVariablesExpanded(locale, html, variables);
-		}
-	}
-
-	/**
 	 * Test that thanks-mail.html expands all parameters in all locales.
 	 */
 	@Test
@@ -188,32 +164,6 @@ public class MailServiceImplTest {
 			variables.put("mail", "test-thanks@example.com");
 
 			String html = MailTemplateEngine.getInstance().processTemplate(locale, "thanks-mail", variables);
-			assertAllVariablesExpanded(locale, html, variables);
-		}
-	}
-
-	/**
-	 * Test that ab-disable-mail.html expands all parameters in all locales.
-	 */
-	@Test
-	public void testAbDisableMail() {
-		for (String locale : LOCALES) {
-			Map<String, Object> variables = new Params();
-			variables.put("name", "TEST_DISABLE_NAME");
-			variables.put("userName", "TEST_USERNAME_DISABLE");
-			variables.put("botId", "TEST_BOT_ID_123");
-			variables.put("lastSuccess", "TEST_LAST_SUCCESS_DATE");
-			variables.put("lastMessage", "TEST_LAST_ERROR_MSG");
-			variables.put("image", "https://test.example.com/disable-image.svg");
-			variables.put("home", "https://test.example.com/disable-home");
-			variables.put("support", "https://test.example.com/disable-support");
-			variables.put("settings", "https://test.example.com/disable-settings");
-			variables.put("app", "https://test.example.com/disable-app");
-			variables.put("help", "https://test.example.com/disable-help");
-			variables.put("facebook", "https://test.example.com/disable-facebook");
-			variables.put("mail", "test-disable@example.com");
-
-			String html = MailTemplateEngine.getInstance().processTemplate(locale, "ab-disable-mail", variables);
 			assertAllVariablesExpanded(locale, html, variables);
 		}
 	}

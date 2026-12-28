@@ -5,6 +5,8 @@ package de.haumacher.phoneblock.diag;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.StringReader;
+import java.io.StringWriter;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -25,6 +27,7 @@ import de.haumacher.msgbuf.server.io.WriterAdapter;
 import de.haumacher.phoneblock.app.LoginFilter;
 import de.haumacher.phoneblock.db.DBService;
 import de.haumacher.phoneblock.db.settings.AuthToken;
+import de.haumacher.phoneblock.db.settings.UserSettings;
 import de.haumacher.phoneblock.dongle.coredump.CoredumpStore;
 import de.haumacher.phoneblock.util.ServletUtil;
 import jakarta.servlet.ServletException;
@@ -35,19 +38,18 @@ import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * The diagnostics introspection REST API ({@code /api/admin/diag/*}) — the
- * primitive an agent (optionally via a thin MCP wrapper) drives to discover
- * unmatched signatures, dry-run candidate rules, author rules (into DRAFT/SHADOW)
- * and promote them. Pure data API: the interactive Swagger UI and the OpenAPI
- * document that describe it are served by
+ * primitive an agent (optionally via a thin MCP wrapper) drives to look at the
+ * aggregated log signatures, to maintain the scrub rules and to see who gets which
+ * mail (see {@link NotificationService}). Pure data API: the interactive Swagger UI
+ * and the OpenAPI document that describe it are served by
  * {@link de.haumacher.phoneblock.app.api.AdminApiServlet} under the
  * {@code /api/admin/} umbrella (diagnostics is its first area), so this servlet
  * carries no docs plumbing.
  *
  * <p>Auth: every route requires the {@code accessDiagnostics} token capability;
- * the one elevated transition — moving a rule to {@code LIVE} — additionally
- * requires {@code accessAdmin}. Both are enforced here (mirroring the token-scope
- * pattern of the other endpoints). Writes land in {@code DRAFT}/{@code SHADOW}
- * only.</p>
+ * activating or disabling a scrub rule, downloading a core dump and sending sample
+ * mails additionally require {@code accessAdmin}. Both are enforced here (mirroring
+ * the token-scope pattern of the other endpoints).</p>
  */
 @WebServlet(urlPatterns = DiagnosticsApiServlet.URL_PATTERN)
 public class DiagnosticsApiServlet extends HttpServlet {
@@ -80,14 +82,6 @@ public class DiagnosticsApiServlet extends HttpServlet {
 				listSignatures(req, resp, mapper);
 			} else if (path.startsWith("/signatures/")) {
 				signatureDetail(resp, mapper, path.substring("/signatures/".length()));
-			} else if (path.equals("/rules")) {
-				listRules(req, resp, mapper);
-			} else if (path.matches("/rules/\\d+/stats")) {
-				ruleStats(resp, mapper, ruleId(path));
-			} else if (path.startsWith("/rules/")) {
-				ruleDetail(resp, mapper, path.substring("/rules/".length()));
-			} else if (path.equals("/templates")) {
-				listTemplates(req, resp, mapper);
 			} else if (path.equals("/scrub")) {
 				listScrub(req, resp, mapper);
 			} else if (path.equals("/notifications")) {
@@ -108,28 +102,18 @@ public class DiagnosticsApiServlet extends HttpServlet {
 			return;
 		}
 		String path = path(req);
+		if (path.equals("/mail/dryrun")) {
+			mailDryRun(req, resp);
+			return;
+		}
 		try (SqlSession session = DBService.getInstance().openSession()) {
 			DiagnosticsMapper mapper = session.getMapper(DiagnosticsMapper.class);
-			if (path.equals("/rules/dryrun")) {
-				dryRun(req, resp, mapper);
-			} else if (path.equals("/rules")) {
-				createRule(req, resp, session, mapper);
-			} else if (path.matches("/rules/\\d+/state")) {
-				setRuleState(req, resp, session, mapper, ruleId(path));
-			} else if (path.matches("/rules/\\d+")) {
-				updateRule(req, resp, session, mapper, ruleId(path));
-			} else if (path.equals("/templates")) {
-				upsertTemplate(req, resp, session, mapper);
-			} else if (path.equals("/scrub")) {
+			if (path.equals("/scrub")) {
 				createScrub(req, resp, session, mapper);
 			} else if (path.matches("/scrub/\\d+/state")) {
 				setScrubState(req, resp, session, mapper, scrubId(path));
 			} else if (path.equals("/scrub/audit")) {
 				auditSamples(req, resp, mapper);
-			} else if (path.equals("/mail/preview")) {
-				mailPreview(req, resp, mapper);
-			} else if (path.equals("/killswitch")) {
-				killswitch(req, resp, session);
 			} else {
 				ServletUtil.sendMessage(resp, HttpServletResponse.SC_NOT_FOUND, "Unknown resource: " + path);
 			}
@@ -141,10 +125,8 @@ public class DiagnosticsApiServlet extends HttpServlet {
 	private void listSignatures(HttpServletRequest req, HttpServletResponse resp, DiagnosticsMapper mapper)
 			throws IOException {
 		String source = trimToNull(req.getParameter("source"));
-		boolean onlyUnmatched = "true".equals(req.getParameter("matched")) ? false
-				: Boolean.parseBoolean(req.getParameter("unmatched"));
 		int limit = intParam(req, "limit", 100);
-		List<SignatureRow> all = mapper.listSignatures(source, onlyUnmatched);
+		List<SignatureRow> all = mapper.listSignatures(source);
 		writeJson(resp, w -> {
 			w.beginArray();
 			int n = 0;
@@ -185,41 +167,6 @@ public class DiagnosticsApiServlet extends HttpServlet {
 			}
 			w.endArray();
 			w.endObject();
-		});
-	}
-
-	private void listRules(HttpServletRequest req, HttpServletResponse resp, DiagnosticsMapper mapper)
-			throws IOException {
-		String state = trimToNull(req.getParameter("state"));
-		List<DiagRule> rules = mapper.listRules(state);
-		writeJson(resp, w -> {
-			w.beginArray();
-			for (DiagRule r : rules) {
-				writeRule(w, r);
-			}
-			w.endArray();
-		});
-	}
-
-	private void ruleDetail(HttpServletResponse resp, DiagnosticsMapper mapper, String idStr) throws IOException {
-		long id = parseLong(idStr, -1);
-		DiagRule rule = id < 0 ? null : mapper.getRule(id);
-		if (rule == null) {
-			ServletUtil.sendMessage(resp, HttpServletResponse.SC_NOT_FOUND, "No such rule.");
-			return;
-		}
-		writeJson(resp, w -> writeRule(w, rule));
-	}
-
-	private void listTemplates(HttpServletRequest req, HttpServletResponse resp, DiagnosticsMapper mapper)
-			throws IOException {
-		List<DiagTemplate> templates = mapper.listTemplates(trimToNull(req.getParameter("key")));
-		writeJson(resp, w -> {
-			w.beginArray();
-			for (DiagTemplate t : templates) {
-				writeTemplate(w, t);
-			}
-			w.endArray();
 		});
 	}
 
@@ -290,194 +237,6 @@ public class DiagnosticsApiServlet extends HttpServlet {
 		return store;
 	}
 
-	// ---- Experiment ----
-
-	private void dryRun(HttpServletRequest req, HttpServletResponse resp, DiagnosticsMapper mapper) throws IOException {
-		Map<String, String> body = readObject(req);
-		String regex = body.get("matchRegex");
-		if (regex == null || regex.isBlank()) {
-			ServletUtil.sendMessage(resp, HttpServletResponse.SC_BAD_REQUEST, "matchRegex is required.");
-			return;
-		}
-		DiagnosticsMatcher.DryRun result;
-		try {
-			result = DiagnosticsMatcher.dryRun(mapper, trimToNull(body.get("source")),
-				trimToNull(body.get("matchTag")), regex,
-				parseInt(body.get("minDistinctDays"), 1), parseInt(body.get("minEvents"), 1));
-		} catch (RuntimeException ex) {
-			ServletUtil.sendMessage(resp, HttpServletResponse.SC_BAD_REQUEST, "Invalid regex: " + ex.getMessage());
-			return;
-		}
-		writeJson(resp, w -> {
-			w.beginObject();
-			w.name("matchingSignatures").value(result.matchingSignatures());
-			w.name("matchingOrigins").value(result.matchingOrigins());
-			w.name("matchingUsers").value(result.matchingUsers());
-			w.name("sampleSignatures").beginArray();
-			for (String s : result.sampleSignatures()) {
-				w.value(s);
-			}
-			w.endArray();
-			w.endObject();
-		});
-	}
-
-	// ---- Author ----
-
-	private void createRule(HttpServletRequest req, HttpServletResponse resp, SqlSession session,
-			DiagnosticsMapper mapper) throws IOException {
-		Map<String, String> body = readObject(req);
-		if (body.get("matchRegex") == null || body.get("matchRegex").isBlank()) {
-			ServletUtil.sendMessage(resp, HttpServletResponse.SC_BAD_REQUEST, "matchRegex is required.");
-			return;
-		}
-		String state = body.getOrDefault("state", DiagRule.DRAFT);
-		if (DiagRule.LIVE.equals(state)) {
-			ServletUtil.sendMessage(resp, HttpServletResponse.SC_FORBIDDEN,
-				"A rule cannot be created LIVE; create it in SHADOW and promote via /state.");
-			return;
-		}
-		long now = System.currentTimeMillis();
-		DiagRule rule = new DiagRule();
-		rule.setName(body.getOrDefault("name", ""));
-		rule.setSource(trimToNull(body.get("source")));
-		rule.setMatchTag(trimToNull(body.get("matchTag")));
-		rule.setMatchRegex(body.get("matchRegex"));
-		rule.setCategory(body.getOrDefault("category", ""));
-		rule.setActor(body.getOrDefault("actor", DiagRule.ACTOR_NONE));
-		rule.setMinDistinctDays(parseInt(body.get("minDistinctDays"), 1));
-		rule.setMinEvents(parseInt(body.get("minEvents"), 1));
-		rule.setTemplateKey(trimToNull(body.get("templateKey")));
-		rule.setState(DiagRule.SHADOW.equals(state) ? DiagRule.SHADOW : DiagRule.DRAFT);
-		rule.setAuthor(LoginFilter.getAuthenticatedUser(req));
-		rule.setNotes(body.getOrDefault("notes", ""));
-		rule.setCreated(now);
-		rule.setUpdated(now);
-
-		mapper.insertRule(rule);
-		bumpRulesetVersion(session);
-		session.commit();
-		writeJson(resp, w -> writeRule(w, rule));
-	}
-
-	private void setRuleState(HttpServletRequest req, HttpServletResponse resp, SqlSession session,
-			DiagnosticsMapper mapper, long id) throws IOException {
-		Map<String, String> body = readObject(req);
-		String state = body.get("state");
-		if (state == null || !isValidState(state)) {
-			ServletUtil.sendMessage(resp, HttpServletResponse.SC_BAD_REQUEST,
-				"state must be one of DRAFT, SHADOW, LIVE, DISABLED.");
-			return;
-		}
-		// The one elevated transition requires accessAdmin.
-		if (DiagRule.LIVE.equals(state) && !authorize(req, resp, true)) {
-			return;
-		}
-		DiagRule rule = mapper.getRule(id);
-		if (rule == null) {
-			ServletUtil.sendMessage(resp, HttpServletResponse.SC_NOT_FOUND, "No such rule.");
-			return;
-		}
-		mapper.setRuleState(id, state, System.currentTimeMillis());
-		bumpRulesetVersion(session);
-		session.commit();
-		LOG.info("Diagnostics rule {} state -> {} by {}.", id, state, LoginFilter.getAuthenticatedUser(req));
-		writeJson(resp, w -> {
-			w.beginObject();
-			w.name("id").value(id);
-			w.name("state").value(state);
-			w.endObject();
-		});
-	}
-
-	/**
-	 * Edits a rule's definition (everything except its state — that is the
-	 * admin-gated {@code /state} transition). Patch semantics: only the fields
-	 * present in the body change, so a caller can retune just {@code matchRegex}
-	 * without restating the rest. Editing a LIVE rule can change what mail goes
-	 * out, so it carries the same admin gate as promotion.
-	 */
-	private void updateRule(HttpServletRequest req, HttpServletResponse resp, SqlSession session,
-			DiagnosticsMapper mapper, long id) throws IOException {
-		DiagRule rule = mapper.getRule(id);
-		if (rule == null) {
-			ServletUtil.sendMessage(resp, HttpServletResponse.SC_NOT_FOUND, "No such rule.");
-			return;
-		}
-		if (DiagRule.LIVE.equals(rule.getState()) && !authorize(req, resp, true)) {
-			return;
-		}
-		Map<String, String> body = readObject(req);
-		if (body.containsKey("name")) {
-			rule.setName(body.getOrDefault("name", ""));
-		}
-		if (body.containsKey("source")) {
-			rule.setSource(trimToNull(body.get("source")));
-		}
-		if (body.containsKey("matchTag")) {
-			rule.setMatchTag(trimToNull(body.get("matchTag")));
-		}
-		if (body.containsKey("matchRegex")) {
-			String rx = body.get("matchRegex");
-			if (rx == null || rx.isBlank()) {
-				ServletUtil.sendMessage(resp, HttpServletResponse.SC_BAD_REQUEST, "matchRegex cannot be empty.");
-				return;
-			}
-			try {
-				Pattern.compile(rx);
-			} catch (PatternSyntaxException ex) {
-				ServletUtil.sendMessage(resp, HttpServletResponse.SC_BAD_REQUEST, "Invalid matchRegex: " + ex.getMessage());
-				return;
-			}
-			rule.setMatchRegex(rx);
-		}
-		if (body.containsKey("category")) {
-			rule.setCategory(body.getOrDefault("category", ""));
-		}
-		if (body.containsKey("actor")) {
-			rule.setActor(body.getOrDefault("actor", DiagRule.ACTOR_NONE));
-		}
-		if (body.containsKey("minDistinctDays")) {
-			rule.setMinDistinctDays(parseInt(body.get("minDistinctDays"), rule.getMinDistinctDays()));
-		}
-		if (body.containsKey("minEvents")) {
-			rule.setMinEvents(parseInt(body.get("minEvents"), rule.getMinEvents()));
-		}
-		if (body.containsKey("templateKey")) {
-			rule.setTemplateKey(trimToNull(body.get("templateKey")));
-		}
-		if (body.containsKey("notes")) {
-			rule.setNotes(body.getOrDefault("notes", ""));
-		}
-		rule.setUpdated(System.currentTimeMillis());
-		mapper.updateRule(rule);
-		bumpRulesetVersion(session);
-		session.commit();
-		LOG.info("Diagnostics rule {} edited by {}.", id, LoginFilter.getAuthenticatedUser(req));
-		writeJson(resp, w -> writeRule(w, rule));
-	}
-
-	private void upsertTemplate(HttpServletRequest req, HttpServletResponse resp, SqlSession session,
-			DiagnosticsMapper mapper) throws IOException {
-		Map<String, String> body = readObject(req);
-		String key = trimToNull(body.get("templateKey"));
-		if (key == null || body.get("subject") == null || body.get("body") == null) {
-			ServletUtil.sendMessage(resp, HttpServletResponse.SC_BAD_REQUEST,
-				"templateKey, subject and body are required.");
-			return;
-		}
-		DiagTemplate template = new DiagTemplate();
-		template.setTemplateKey(key);
-		template.setLang(body.getOrDefault("lang", "de"));
-		template.setSubject(body.get("subject"));
-		template.setBody(body.get("body"));
-		template.setUpdated(System.currentTimeMillis());
-		mapper.upsertTemplate(template);
-		bumpRulesetVersion(session);
-		session.commit();
-		writeJson(resp, w -> writeTemplate(w, template));
-	}
-
 	private void listScrub(HttpServletRequest req, HttpServletResponse resp, DiagnosticsMapper mapper)
 			throws IOException {
 		List<DiagScrubRule> rules = mapper.listScrubRules(trimToNull(req.getParameter("state")));
@@ -493,32 +252,12 @@ public class DiagnosticsApiServlet extends HttpServlet {
 	private void listNotifications(HttpServletRequest req, HttpServletResponse resp, DiagnosticsMapper mapper)
 			throws IOException {
 		String source = trimToNull(req.getParameter("source"));
-		long ruleId = parseLong(req.getParameter("ruleId"), -1);
+		String check = trimToNull(req.getParameter("check"));
 		String state = trimToNull(req.getParameter("state"));
 		long since = parseLong(req.getParameter("since"), 0);
 		int limit = intParam(req, "limit", 200);
-		List<Map<String, Object>> rows = mapper.listNotifications(source, ruleId, state, since, limit);
+		List<Map<String, Object>> rows = mapper.listNotifications(source, check, state, since, limit);
 		writeJson(resp, w -> writeRows(w, rows));
-	}
-
-	private void ruleStats(HttpServletResponse resp, DiagnosticsMapper mapper, long ruleId) throws IOException {
-		DiagRule rule = mapper.getRule(ruleId);
-		if (rule == null) {
-			ServletUtil.sendMessage(resp, HttpServletResponse.SC_NOT_FOUND, "No such rule.");
-			return;
-		}
-		List<Map<String, Object>> byState = mapper.notificationStatsByState(ruleId);
-		writeJson(resp, w -> {
-			w.beginObject();
-			w.name("ruleId").value(ruleId);
-			w.name("state").value(rule.getState());
-			w.name("notificationsByState").beginObject();
-			for (Map<String, Object> row : byState) {
-				w.name(str(row.get("STATE"))).value(asLong(row.get("N")));
-			}
-			w.endObject();
-			w.endObject();
-		});
 	}
 
 	private void ingestStatus(HttpServletResponse resp, DiagnosticsMapper mapper) throws IOException {
@@ -702,59 +441,73 @@ public class DiagnosticsApiServlet extends HttpServlet {
 		});
 	}
 
-	/** Renders the mail about a single problem with the given template — no side effects. */
-	private void mailPreview(HttpServletRequest req, HttpServletResponse resp, DiagnosticsMapper mapper)
-			throws IOException {
+	/**
+	 * Shows what the next daily run of the notification mails would do. Sends nothing, except sample
+	 * mails to the calling admin on request.
+	 */
+	private void mailDryRun(HttpServletRequest req, HttpServletResponse resp) throws IOException {
 		Map<String, String> body = readObject(req);
-		String key = trimToNull(body.get("templateKey"));
-		if (key == null) {
-			ServletUtil.sendMessage(resp, HttpServletResponse.SC_BAD_REQUEST, "templateKey is required.");
+		String user = trimToNull(body.get("user"));
+		boolean samples = Boolean.parseBoolean(body.get("samples"));
+		if (samples && !authorize(req, resp, true, "Sending sample mails requires the admin capability.")) {
 			return;
 		}
-		String lang = body.getOrDefault("lang", "en");
-		DiagTemplate tpl = MailNotifier.resolveTemplate(mapper, key, lang);
-		if (tpl == null) {
-			ServletUtil.sendMessage(resp, HttpServletResponse.SC_NOT_FOUND, "No such template: " + key);
-			return;
-		}
-		DiagRule rule = new DiagRule();
-		rule.setTemplateKey(key);
-		rule.setCategory(body.getOrDefault("category", ""));
-		MailNotifier.Mail mail = MailNotifier.compose(mapper, lang, List.of(new UserProblem(rule,
-			body.getOrDefault("source", ""), body.getOrDefault("originId", "<device>"), body.getOrDefault("userId", ""))));
-		if (mail == null) {
-			ServletUtil.sendMessage(resp, HttpServletResponse.SC_NOT_FOUND, "No such template: " + MailNotifier.FRAME_KEY);
-			return;
-		}
-		writeJson(resp, w -> {
-			w.beginObject();
-			w.name("templateKey").value(key);
-			w.name("lang").value(tpl.getLang());
-			w.name("subject").value(mail.subject());
-			w.name("body").value(mail.body());
-			w.endObject();
-		});
-	}
 
-	/** Flips the global mail kill switch ({@code diag.mail.enabled}). Admin-gated. */
-	private void killswitch(HttpServletRequest req, HttpServletResponse resp, SqlSession session) throws IOException {
-		if (!authorize(req, resp, true)) {
-			return;
+		NotificationService service = NotificationService.getInstance();
+		long now = System.currentTimeMillis();
+		int samplesSent = 0;
+		if (samples) {
+			UserSettings admin = DBService.getInstance().getSettings(LoginFilter.getAuthenticatedUser(req));
+			if (admin.getEmail() == null || admin.getEmail().isBlank()) {
+				ServletUtil.sendMessage(resp, HttpServletResponse.SC_BAD_REQUEST,
+					"Your account has no e-mail address to send the sample mails to.");
+				return;
+			}
+			if (!service.canSend()) {
+				ServletUtil.sendMessage(resp, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "No mail service configured.");
+				return;
+			}
+			samplesSent = service.sendSamples(admin, now);
 		}
-		Map<String, String> body = readObject(req);
-		String enabled = body.get("enabled");
-		if (enabled == null) {
-			ServletUtil.sendMessage(resp, HttpServletResponse.SC_BAD_REQUEST, "enabled (boolean) is required.");
-			return;
-		}
-		boolean on = Boolean.parseBoolean(enabled);
-		de.haumacher.phoneblock.db.Users users = session.getMapper(de.haumacher.phoneblock.db.Users.class);
-		users.updateProperty("diag.mail.enabled", Boolean.toString(on));
-		session.commit();
-		LOG.warn("Diagnostics mail kill switch set to {} by {}.", on, LoginFilter.getAuthenticatedUser(req));
+
+		int sent = samplesSent;
+		NotificationService.Result result = service.dryRun(now, user);
 		writeJson(resp, w -> {
 			w.beginObject();
-			w.name("enabled").value(on);
+			w.name("checks").beginArray();
+			for (NotificationService.CheckResult check : result.checks()) {
+				w.beginObject();
+				w.name("name").value(check.name());
+				w.name("enabled").value(check.enabled());
+				w.name("devices").value(check.devices());
+				w.name("users").value(check.users());
+				w.name("newUsers").value(check.newUsers());
+				w.name("failed").value(check.failed());
+				w.endObject();
+			}
+			w.endArray();
+			w.name("mails").value(result.mails());
+			w.name("waiting").value(result.waiting());
+			w.name("withheld").beginArray();
+			for (Map.Entry<String, NotificationService.Reason> entry : result.withheld().entrySet()) {
+				w.beginObject();
+				w.name("userId").value(entry.getKey());
+				w.name("reason").value(entry.getValue().name());
+				w.endObject();
+			}
+			w.endArray();
+			w.name("samplesSent").value(sent);
+			w.name("preview");
+			NotificationMail preview = result.preview();
+			if (preview == null) {
+				w.nullValue();
+			} else {
+				w.beginObject();
+				w.name("lang").value(preview.lang());
+				w.name("subject").value(preview.subject());
+				w.name("html").value(preview.html());
+				w.endObject();
+			}
 			w.endObject();
 		});
 	}
@@ -768,7 +521,7 @@ public class DiagnosticsApiServlet extends HttpServlet {
 	 * unauthorized.
 	 */
 	private boolean authorize(HttpServletRequest req, HttpServletResponse resp, boolean needAdmin) throws IOException {
-		return authorize(req, resp, needAdmin, "Promoting a rule to LIVE requires the admin capability.");
+		return authorize(req, resp, needAdmin, "Changing the active scrub rules requires the admin capability.");
 	}
 
 	private boolean authorize(HttpServletRequest req, HttpServletResponse resp, boolean needAdmin,
@@ -799,43 +552,9 @@ public class DiagnosticsApiServlet extends HttpServlet {
 		w.name("source").value(s.getSource());
 		w.name("signature").value(s.getSignature());
 		w.name("tag").value(s.getTag());
-		w.name("category");
-		if (s.getCategory() == null) {
-			w.nullValue();
-		} else {
-			w.value(s.getCategory());
-		}
 		w.name("totalEvents").value(s.getTotalEvents());
 		w.name("firstSeen").value(s.getFirstSeen());
 		w.name("lastSeen").value(s.getLastSeen());
-		w.endObject();
-	}
-
-	private static void writeRule(JsonWriter w, DiagRule r) throws IOException {
-		w.beginObject();
-		w.name("id").value(r.getId());
-		w.name("name").value(r.getName());
-		w.name("source"); nullable(w, r.getSource());
-		w.name("matchTag"); nullable(w, r.getMatchTag());
-		w.name("matchRegex").value(r.getMatchRegex());
-		w.name("category").value(r.getCategory());
-		w.name("actor").value(r.getActor());
-		w.name("minDistinctDays").value(r.getMinDistinctDays());
-		w.name("minEvents").value(r.getMinEvents());
-		w.name("templateKey"); nullable(w, r.getTemplateKey());
-		w.name("state").value(r.getState());
-		w.name("author").value(r.getAuthor());
-		w.name("notes").value(r.getNotes());
-		w.endObject();
-	}
-
-	private static void writeTemplate(JsonWriter w, DiagTemplate t) throws IOException {
-		w.beginObject();
-		w.name("templateKey").value(t.getTemplateKey());
-		w.name("lang").value(t.getLang());
-		w.name("subject").value(t.getSubject());
-		w.name("body").value(t.getBody());
-		w.name("updated").value(t.getUpdated());
 		w.endObject();
 	}
 
@@ -900,9 +619,15 @@ public class DiagnosticsApiServlet extends HttpServlet {
 		}
 	}
 
+	/** The simple values of the JSON object in the request, none if there is no body. */
 	private static Map<String, String> readObject(HttpServletRequest req) throws IOException {
 		Map<String, String> m = new HashMap<>();
-		try (JsonReader in = new JsonReader(new ReaderAdapter(req.getReader()))) {
+		StringWriter body = new StringWriter();
+		req.getReader().transferTo(body);
+		if (body.toString().isBlank()) {
+			return m;
+		}
+		try (JsonReader in = new JsonReader(new ReaderAdapter(new StringReader(body.toString())))) {
 			in.setLenient(true);
 			in.beginObject();
 			while (in.hasNext()) {
@@ -930,22 +655,10 @@ public class DiagnosticsApiServlet extends HttpServlet {
 		return p == null ? "/" : p;
 	}
 
-	private static long ruleId(String path) {
-		// "/rules/<id>", "/rules/<id>/state" or "/rules/<id>/stats"
-		String s = path.substring("/rules/".length());
-		int slash = s.indexOf('/');
-		return parseLong(slash < 0 ? s : s.substring(0, slash), -1);
-	}
-
 	private static long scrubId(String path) {
 		// "/scrub/<id>/state"
 		String s = path.substring("/scrub/".length());
 		return parseLong(s.substring(0, s.indexOf('/')), -1);
-	}
-
-	private static boolean isValidState(String s) {
-		return DiagRule.DRAFT.equals(s) || DiagRule.SHADOW.equals(s)
-				|| DiagRule.LIVE.equals(s) || DiagRule.DISABLED.equals(s);
 	}
 
 	private static String trimToNull(String s) {

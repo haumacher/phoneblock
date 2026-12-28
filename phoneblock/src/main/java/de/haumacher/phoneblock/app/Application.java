@@ -31,6 +31,7 @@ import de.haumacher.phoneblock.credits.ImapService;
 import de.haumacher.phoneblock.db.DBHealthMonitor;
 import de.haumacher.phoneblock.db.DBService;
 import de.haumacher.phoneblock.diag.DiagnosticsService;
+import de.haumacher.phoneblock.diag.NotificationService;
 import de.haumacher.phoneblock.dns.DnsService;
 import de.haumacher.phoneblock.exchange.NizeImportService;
 import de.haumacher.phoneblock.ftc.FtcImportService;
@@ -107,6 +108,7 @@ public class Application implements ServletContextListener {
 		MailServiceStarter mail;
 		SecureRandomService rnd;
 		SipService sip;
+		NotificationService notifications;
 		_services = new ServletContextListener[] {
 			new LocationService(),
 			rnd = new SecureRandomService(),
@@ -124,15 +126,16 @@ public class Application implements ServletContextListener {
 			fetcher = new FetchService(),
 			metaSearch = new MetaSearchService(scheduler, fetcher, indexer),
 			new CrawlerService(fetcher, metaSearch),
-			sip = new SipService(scheduler, db, mail),
-			new ManagementService(indexer, db, sip),
+			sip = new SipService(scheduler, db),
+			notifications = new NotificationService(db, mail::getMailService),
+			new ManagementService(indexer, db, sip, notifications),
 			new AddressBookCache(db),
 			new ImapService(scheduler, db, mail),
 			new CallRetentionService(scheduler, db),
 			new BlocklistVersionService(scheduler, db),
 			new FtcImportService(scheduler, db),
 			new NizeImportService(scheduler, db, indexer),
-			new DiagnosticsService(scheduler, db, mail)
+			new DiagnosticsService(scheduler, db)
 		};
 
 		for (int n = 0, cnt = _services.length; n < cnt; n++) {
