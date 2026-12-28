@@ -19,10 +19,10 @@ import jakarta.servlet.http.HttpServletRequest;
 public class StatsController extends DefaultController {
 
 	/**
-	 * Per-agent datasets of the installation statistics: raw User-Agent product token -> display
-	 * label. Agents not in the map are hidden by default.
+	 * Clients shown in the installation statistics: raw User-Agent product token -> display label.
+	 * Agents not in the map are not shown.
 	 */
-	static final Map<String, String> DEFAULT_VISIBLE_AGENTS = Map.ofEntries(
+	static final Map<String, String> KNOWN_AGENTS = Map.ofEntries(
 		Map.entry("SpamBlocker", "SpamBlocker"),
 		Map.entry("FRITZOS_CardDAV_Client", "Fritz!Box"),
 		Map.entry("PhoneBlockMobile", "PhoneBlock Mobile"),
@@ -36,6 +36,11 @@ public class StatsController extends DefaultController {
 		Map.entry("Phony", "Phony"),
 		Map.entry("SmartCallShield", "Smart Call Shield"));
 
+	/**
+	 * Number of clients visible by default in the installation statistics. The smaller ones can be
+	 * turned on in the legend.
+	 */
+	static final int VISIBLE_AGENTS = 5;
 
 	/**
 	 * Template path for the stats page.
@@ -59,6 +64,7 @@ public class StatsController extends DefaultController {
 		"rgb(220, 100, 200)",
 		"rgb(180, 180, 80)",
 		"rgb(128, 128, 128)",
+		"rgb(170, 0, 90)",
 	};
 
 	@Override
@@ -128,7 +134,8 @@ public class StatsController extends DefaultController {
 
 		// Active installations chart.
 		long now = System.currentTimeMillis();
-		Object[] installations = DBService.getInstance().getActiveInstallationsHistory(ACTIVE_USES_DAYS, now);
+		Object[] installations = DBService.getInstance().getActiveInstallationsHistory(ACTIVE_USES_DAYS, now,
+			KNOWN_AGENTS.keySet());
 
 		@SuppressWarnings("unchecked")
 		List<String> instLabels = (List<String>) installations[0];
@@ -152,50 +159,9 @@ public class StatsController extends DefaultController {
 
 		String answerbotLabel = I18N.getMessage(request, "page.stats.answerbots");
 
-		StringBuilder installationDatasets = new StringBuilder();
-		installationDatasets.append('[');
-
-		colorIndex = 0;
-		boolean firstDataset = true;
-		for (Map.Entry<String, List<Integer>> entry : perAgentData.entrySet()) {
-			if (firstDataset) {
-				firstDataset = false;
-			} else {
-				installationDatasets.append(',');
-			}
-			String key = entry.getKey();
-			String mappedLabel = DEFAULT_VISIBLE_AGENTS.get(key);
-			String agentLabel = "OTHER".equals(key) ? otherLabel : key.isEmpty() ? "?" : mappedLabel != null ? mappedLabel : key;
-			String color = DIAL_COLORS[colorIndex % DIAL_COLORS.length];
-			boolean hidden = mappedLabel == null;
-
-			installationDatasets.append("{\"label\":");
-			jsString(installationDatasets, agentLabel);
-			installationDatasets.append(",\"data\":");
-			appendIntList(installationDatasets, entry.getValue());
-			installationDatasets.append(",\"fill\":false");
-			if (hidden) {
-				installationDatasets.append(",\"hidden\":true");
-			}
-			installationDatasets.append(",\"borderColor\":\"").append(color).append("\",\"tension\":0.1}");
-
-			colorIndex++;
-		}
-
-		// Answerbots (dashed dark cyan line).
-		if (!firstDataset) {
-			installationDatasets.append(',');
-		}
-		installationDatasets.append("{\"label\":");
-		jsString(installationDatasets, answerbotLabel);
-		installationDatasets.append(",\"data\":");
-		appendIntList(installationDatasets, answerbotData);
-		installationDatasets.append(",\"fill\":false,\"borderColor\":\"rgb(0, 139, 139)\",\"borderDash\":[5,5],\"tension\":0.1}");
-
-		installationDatasets.append(']');
-
 		request.setAttribute("installationLabels", installationLabels.toString());
-		request.setAttribute("installationDatasets", installationDatasets.toString());
+		request.setAttribute("installationDatasets",
+			installationDatasets(perAgentData, answerbotData, answerbotLabel));
 
 		// Active dongles by platform: stacked, filled lines over the same days.
 		List<DonglePlatformSeries> dongles = DBService.getInstance().getActiveDonglesByPlatform(ACTIVE_USES_DAYS, now);
@@ -294,6 +260,44 @@ public class StatsController extends DefaultController {
 	}
 
 	/**
+	 * The datasets of the installation statistics as JSON array: one line per client, then the
+	 * answerbots.
+	 *
+	 * @param perAgentData Daily counts by {@link #KNOWN_AGENTS known agent}, largest client first.
+	 *        Only the first {@link #VISIBLE_AGENTS} are visible by default.
+	 */
+	static String installationDatasets(Map<String, List<Integer>> perAgentData, List<Integer> answerbotData,
+			String answerbotLabel) {
+		StringBuilder datasets = new StringBuilder("[");
+
+		int index = 0;
+		for (Map.Entry<String, List<Integer>> entry : perAgentData.entrySet()) {
+			String color = DIAL_COLORS[index % DIAL_COLORS.length];
+
+			datasets.append("{\"label\":");
+			jsString(datasets, KNOWN_AGENTS.get(entry.getKey()));
+			datasets.append(",\"data\":");
+			appendIntList(datasets, entry.getValue());
+			datasets.append(",\"fill\":false");
+			if (index >= VISIBLE_AGENTS) {
+				datasets.append(",\"hidden\":true");
+			}
+			datasets.append(",\"borderColor\":\"").append(color).append("\",\"tension\":0.1},");
+
+			index++;
+		}
+
+		// Answerbots (dashed dark cyan line).
+		datasets.append("{\"label\":");
+		jsString(datasets, answerbotLabel);
+		datasets.append(",\"data\":");
+		appendIntList(datasets, answerbotData);
+		datasets.append(",\"fill\":false,\"borderColor\":\"rgb(0, 139, 139)\",\"borderDash\":[5,5],\"tension\":0.1}");
+
+		return datasets.append(']').toString();
+	}
+
+	/**
 	 * The given <code>rgb(...)</code> color as half-transparent <code>rgba(...)</code> fill color.
 	 */
 	private static String transparent(String rgb) {
@@ -322,9 +326,14 @@ public class StatsController extends DefaultController {
 		sb.append(']');
 	}
 
-	private static void jsString(StringBuilder js, String txt) {
+	/**
+	 * Appends a JSON string literal. The template embeds the chart data unescaped, so the characters
+	 * with a meaning in HTML are written as Unicode escapes.
+	 */
+	static void jsString(StringBuilder js, String txt) {
 		js.append('"');
-		js.append(txt.replace("\\", "\\\\").replace("\"", "\\\""));
+		js.append(txt.replace("\\", "\\\\").replace("\"", "\\\"")
+			.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"));
 		js.append('"');
 	}
 
