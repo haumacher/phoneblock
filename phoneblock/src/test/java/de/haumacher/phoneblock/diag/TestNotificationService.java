@@ -14,6 +14,8 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -52,8 +54,8 @@ public class TestNotificationService {
 	private static final long HOUR = 3_600_000L;
 	private static final long DAY = 24 * HOUR;
 
-	/** 2027-01-15, 18:00 in Germany. */
-	private static final long NOW = 1_800_032_400_000L;
+	/** 2027-01-15, 18:00 in the time zone of the server, in which the mails show times. */
+	private static final long NOW = LocalDateTime.of(2027, 1, 15, 18, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
 
 	private static final String FRITZBOX = "FRITZOS_CardDAV_Client/1.0";
 
