@@ -153,7 +153,7 @@ static void *fake_server(void *unused)
             } else {
                 reply(client, "200 OK", a);
             }
-        } else if (strncmp(request, "GET /api/test ", 14) == 0
+        } else if (strncmp(request, "GET /api/test?format=json ", 26) == 0
                    || strncmp(request, "GET /api/account ", 17) == 0) {
             const char *auth = strstr(request, "Authorization: Bearer ");
             if (auth) {
@@ -162,8 +162,8 @@ static void *fake_server(void *unused)
                          (int)(end - auth - 22), auth + 22);
             }
             pthread_mutex_unlock(&s_fake_lock);
-            if (request[5] == 't') {
-                reply(client, "200 OK", "ok");
+            if (strncmp(request, "GET /api/test", 13) == 0) {
+                reply(client, "200 OK", "{\"name\":\"Oma\"}");
             } else {
                 reply(client, "200 OK", "{\"dialPrefix\":\"+41\"}");
             }
@@ -336,6 +336,8 @@ int main(void)
     // the country from the account.
     REQUIRE(strcmp(config_phoneblock_token(), LINK_TOKEN) == 0);
     REQUIRE(strcmp(s_last_bearer, LINK_TOKEN) == 0);
+    // The name chosen when linking is known at once.
+    REQUIRE(strcmp(config_device_name(), "Oma") == 0);
     REQUIRE(strcmp(config_dial_prefix(), "+41") == 0);
     pthread_mutex_lock(&s_fake_lock);
     REQUIRE(s_polls == 3);
