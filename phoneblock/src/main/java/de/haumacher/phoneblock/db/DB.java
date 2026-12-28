@@ -56,7 +56,6 @@ import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import de.haumacher.phoneblock.ab.DBAnswerbotInfo;
 import de.haumacher.phoneblock.ab.proto.AnswerbotInfo;
 import de.haumacher.phoneblock.ab.proto.RetentionPeriod;
 import de.haumacher.phoneblock.analysis.NumberAnalyzer;
@@ -247,13 +246,6 @@ public class DB {
 		 _tasks.add(_scheduler.scheduler().scheduleWithFixedDelay(this::drainDirtyBlocks,
 			 BLOCK_DIRTY_DRAIN_INTERVAL_MS, BLOCK_DIRTY_DRAIN_INTERVAL_MS, TimeUnit.MILLISECONDS));
 		 LOG.info("Scheduled block-aggregation dirty-set drain every {} ms.", BLOCK_DIRTY_DRAIN_INTERVAL_MS);
-
-		 if (_config.isSendHelpMails() && _mailService != null) {
-			 Date supportMails = schedule(18, this::sendSupportMails);
-			 LOG.info("Scheduled support mails: " + supportMails);
-		 } else {
-			 LOG.info("Support mails are disabled.");
-		 }
 	}
 
 	/**
@@ -607,6 +599,9 @@ public class DB {
 					// migration 59 lets the diagnostics mails name a dongle and its last contact
 					// via the script; no Java hook needed.
 
+					// migration 60 moves the checks and texts of the notification mails to code and adds
+					// the switch to turn these mails off (#949) via the script; no Java hook needed.
+
 					users.updateProperty("db.version", Integer.toString(version));
 					session.commit();
 				}
@@ -640,7 +635,12 @@ public class DB {
 		return getClass().getResourceAsStream(scriptName);
 	}
 
-	private Date schedule(int atHour, Runnable command) {
+	/**
+	 * Runs the given command once a day, as long as this {@link DB} is open.
+	 *
+	 * @return The time of the first run.
+	 */
+	public Date schedule(int atHour, Runnable command) {
 		Calendar cal = GregorianCalendar.getInstance();
 		 long millisNow = cal.getTimeInMillis();
 		 int hourNow = cal.get(Calendar.HOUR_OF_DAY);
@@ -3466,6 +3466,17 @@ public class DB {
 	}
 	
 	/**
+	 * Sets whether the user wants mails about problems of the installation.
+	 */
+	public void setMailNotifications(String login, boolean enabled) {
+		try (SqlSession session = openSession()) {
+			session.getMapper(Users.class).setMailNotifications(login, enabled);
+			session.commit();
+		}
+		flushAuthCache(login);
+	}
+
+	/**
 	 * Checks credentials in the given authorization header.
 	 * Ignores whitespaces surrounding username or password.
 	 * @param userAgent
@@ -3668,59 +3679,11 @@ public class DB {
 		}
 	}
 
-	/**
-	 * Checks for inactive users and sends support mail to them.
-	 */
-	public void sendSupportMails() {
-		try {
-			trySendSupportMails();
-		} catch (Exception ex) {
-			LOG.error("Failed to send support mails.", ex);
-		}
+	/** Whether users are told that their Fritz!Box no longer fetches the address book. */
+	public boolean isSendHelpMails() {
+		return _config.isSendHelpMails();
 	}
-	
-	private void trySendSupportMails() {
-		LOG.info("Processing support mails.");
 
-		GregorianCalendar calendar = new GregorianCalendar(TimeZone.getTimeZone("GMT"));
-		calendar.set(Calendar.MILLISECOND, 0);
-		calendar.set(Calendar.SECOND, 0);
-		calendar.set(Calendar.MINUTE, 0);
-		calendar.set(Calendar.HOUR, 0);
-		calendar.add(Calendar.HOUR, -1);
-		calendar.add(Calendar.DAY_OF_MONTH, -3);
-		
-		long twoDaysBefore = calendar.getTimeInMillis();
-
-		calendar.add(Calendar.DAY_OF_MONTH, -30);
-		long oneMonthBefore = calendar.getTimeInMillis();
-		
-		try (SqlSession session = openSession()) {
-			Users users = session.getMapper(Users.class);
-			
-			// Users that did not update the address book for three days.
-			List<DBUserSettings> inactiveUsers = users.getNewInactiveUsers(twoDaysBefore, oneMonthBefore, twoDaysBefore);
-			if (inactiveUsers.size() > 50) {
-				LOG.warn("Excessive amount of inactive users found ({}), not sending help mails.", inactiveUsers.size());
-				return;
-			}
-			for (DBUserSettings user : inactiveUsers) {
-				// Mark mail as send to prevent mail-bombing a user under all circumstances. Sending
-				// a support mail is not tried again, if the first attempt fails.
-				users.markNotified(user.getId());
-				session.commit();
-
-				// Do not bother users who have answerbots with missing blocklist update. Those may not even 
-				// have a blocklist installed. This check must be reconsidered, if an explicit blocklist 
-				// account can be created.
-				List<DBAnswerbotInfo> answerBots = users.getAnswerBots(user.getId());
-				if (answerBots.size() == 0) {
-					_mailService.sendHelpMail(user);
-				} 
-			}
-		}
-	}
-	
 	/** Days of per-day activity kept in {@code NUMBER_ACTIVITY} before retention prunes them. */
 	private static final int ACTIVITY_RETENTION_DAYS = 30;
 

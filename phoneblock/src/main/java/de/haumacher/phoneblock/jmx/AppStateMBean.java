@@ -42,7 +42,7 @@ public interface AppStateMBean {
 	void triggerWelcomeMails();
 	
 	/**
-	 * Checks for inactive users and sends help mails to them.
+	 * Does the daily run of the notification mails now: tells users about problems of their installation.
 	 */
 	void triggerServiceMails();
 	

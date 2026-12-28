@@ -49,6 +49,9 @@ public class SettingsServlet extends HttpServlet {
 	public static final String PATH = "/settings";
 	public static final String ACTION_PATH = "/update-settings";
 
+	/** The ID of the switch for the mails about problems on the settings page: the target of the link in these mails. */
+	public static final String SECTION_MAIL_NOTIFICATIONS = "myMailNotifications";
+
 	/**
 	 * Session attribute set to {@link Boolean#TRUE} together with {@code settingsMessage}, if the
 	 * message reports a problem (e.g. rejected list entries) and must be shown as warning.
@@ -95,6 +98,10 @@ public class SettingsServlet extends HttpServlet {
 
 				case "renameDisplayName":
 					renameDisplayName(req, resp, userName);
+					return;
+
+				case "mailNotifications":
+					updateMailNotifications(req, resp, userName);
 					return;
 
 				default:
@@ -221,6 +228,12 @@ public class SettingsServlet extends HttpServlet {
 		}
 
 		forwardToSettings(req, resp, null);
+	}
+
+	private void updateMailNotifications(HttpServletRequest req, HttpServletResponse resp, String userName) throws IOException {
+		DB db = DBService.getInstance();
+		db.setMailNotifications(userName, req.getParameter("mailNotifications") != null);
+		forwardToSettings(req, resp, SECTION_MAIL_NOTIFICATIONS);
 	}
 
 	private void updateLists(HttpServletRequest req, HttpServletResponse resp, String userName) throws IOException {

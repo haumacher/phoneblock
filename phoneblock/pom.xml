@@ -709,7 +709,8 @@ The answerbot UI is missing or incomplete. Build it before packaging the WAR:
 			 builds or tests. Activate this profile only when re-generating translations.
 			 Note: tl-maven-plugin is not published on Maven Central, so keeping it here
 			 prevents plugin-resolution failures on every regular build.
-			 Trigger web/mail templates:  mvn -Pwith-deepl auto-translate:translate@translate-web-templates
+			 Trigger web templates:       mvn -Pwith-deepl auto-translate:translate@translate-web-templates
+			 Trigger mail templates:      mvn -Pwith-deepl auto-translate:translate@translate-mail-templates
 			 Trigger message bundles:     mvn -Pwith-deepl com.top-logic:tl-maven-plugin:7.10.0:translate -e \
 			                                -DsourcePath=src/main/java/Messages_de.properties -N -->
 		<profile>
@@ -746,6 +747,7 @@ The answerbot UI is missing or incomplete. Build it before packaging the WAR:
 									<sourceLang>de</sourceLang>
 									<targetLangs>ar,da,el,en-US,es,fr,it,nb,nl,pl,sv,uk,zh-Hans</targetLangs>
 									<templateDirectory>${project.basedir}/src/main/java/de/haumacher/phoneblock/mail/templates</templateDirectory>
+									<glossaryDirectory>${project.basedir}/../glossary</glossaryDirectory>
 								</configuration>
 							</execution>
 						</executions>
@@ -773,21 +775,6 @@ The answerbot UI is missing or incomplete. Build it before packaging the WAR:
 								</configuration>
 							</execution>
 						</executions>
-					</plugin>
-
-					<!-- Translates the DIAG_TEMPLATE mail templates into all supported locales
-						 over the diagnostics REST API (not on the server). DeepL key + API token
-						 come from settings.xml servers 'deepl' / 'phoneblock-admin'; target langs
-						 are derived from the Language enum. Run manually, e.g.:
-						 mvn -Pwith-deepl phoneblock-translate:translate-diag-templates \
-						   -Dtranslate.apiUrl=https://phoneblock.net/pb-test/api -Dtranslate.dryRun=true -->
-					<plugin>
-						<groupId>de.haumacher</groupId>
-						<artifactId>phoneblock-translate-maven-plugin</artifactId>
-						<version>${project.version}</version>
-						<configuration>
-							<sourceLang>de</sourceLang>
-						</configuration>
 					</plugin>
 				</plugins>
 			</build>

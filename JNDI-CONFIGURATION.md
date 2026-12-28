@@ -34,7 +34,7 @@ Configuration for the embedded H2 database used by PhoneBlock.
 | `db/user` | String | `phone` | Database username |
 | `db/password` | String | `block` | Database password |
 | `db/port` | Integer | `9095` | TCP port for external database access. Set to `0` to disable DB server |
-| `db/sendHelpMails` | Boolean | `false` | Automatically send help emails when user inactivity is detected |
+| `db/sendHelpMails` | Boolean | `false` | Tell users by e-mail when their address book is no longer fetched. Part of the daily run of the [notification mails](#notification-mails). |
 | `db/sendWelcomeMails` | Boolean | `false` | Send welcome emails after first blocklist synchronization |
 | `db/monitorIntervalMinutes` | Integer | `5` | Interval for logging H2 store health metrics (file size, fill rate, pinning sessions) and for checking the free disk space (an error is logged if less is free than the database occupies, at least 1 GB). Set to `0` to disable |
 
@@ -796,13 +796,25 @@ A scheduled reader that tails the server's rolling log, recognizes source-specif
 | `diagnostics/sampleCap` | Integer | `20` | Max retained raw `DIAG_SAMPLE` rows per signature. |
 | `diagnostics/retentionDays` | Integer | `30` | Age after which raw samples are purged (aggregates are kept indefinitely). |
 | `diagnostics/maxLinesPerPoll` | Integer | `50000` | Upper bound on lines processed per transaction; a larger backlog is caught up over successive polls. |
-| `diagnostics/matchIntervalMinutes` | Integer | `60` | How often the rule matcher evaluates the aggregates. |
-| `diagnostics/quietDays` | Integer | `3` | After this many days without a new event, a latched notification is cleared (rearmed) so a recurrence re-notifies. |
-| `diagnostics/userDailyCap` | Integer | `1` | Max diagnostics help mails per user within 24 hours. One mail has all problems of all devices of the user; what comes up later waits for the next one. |
-| `diagnostics/globalDailyCap` | Integer | `100` | Max diagnostics help mails to all users together within 24 hours. The remaining users get theirs once the cap allows it. |
 | `diagnostics/serverSource` | Boolean | `false` | Also ingest the server's own native WARN/ERROR log lines as `source=SERVER` (the second source). Off by default. |
 | `diagnostics/nodeId` | String | `server` | The `origin_id` used for `SERVER`-source events. |
-| `diagnostics/silenceDays` | Integer | `10` | A dongle whose auth token has not been used (daily self-test) for this many days is treated as silent — nudged via the `"Dongle silent (no contact)"` rule (a heartbeat gap over `TOKENS`, not a log signal). One mail per silence: another one follows only if the device was back in between. |
+
+### Notification mails
+
+**Source:** `NotificationService.java`
+
+Once a day at 18:00, the server looks for problems of its users' installations and sends each user concerned a single mail about everything new: address book no longer fetched, answerbot disabled by the server, dongle reachable from the internet, dongle rejected by the Fritz!Box, dongle silent. A user gets one mail per problem and another one only if the problem was gone in between. Users can turn these mails off in their settings. The run does not depend on `diagnostics/enabled`, but the two checks that read the dongle log find nothing new without the ingestion.
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `diagnostics/sendMails` | Boolean | `false` | Send mails about problems of dongles. Mails about the address book have the switch `db/sendHelpMails`; those about a disabled answerbot are always sent. |
+| `diagnostics/globalDailyCap` | Integer | `100` | Max notification mails of all kinds per run. The remaining users get theirs on the next day. |
+| `diagnostics/quietDays` | Integer | `3` | A problem from the dongle log counts as gone after this many days without a new event. |
+| `diagnostics/silenceDays` | Integer | `10` | A dongle whose auth token has not been used (daily self-test) for this many days is treated as silent. |
+
+If more than 50 users at once are newly found with an address book no longer fetched, none of them gets a mail and a warning is logged: this is a fault of the server.
+
+To see what the next run would do, call `POST /api/admin/diag/mail/dryrun` (see below); it works with the switches off, too.
 
 ### Introspection REST API & token capabilities
 
@@ -810,11 +822,10 @@ The agent-facing REST API lives at `/api/admin/diag/*` and is gated by two `Auth
 capabilities (columns on the `TOKENS` table, minted by a direct DB update — there
 is no UI to create such a token):
 
-- `ACCESS_DIAGNOSTICS` — read signatures/rules, dry-run and author rules into
-  `DRAFT`/`SHADOW`, and create scrub rules (tightening the anonymizer). Required
-  for every `/api/admin/diag` data route.
-- `ACCESS_ADMIN` — the elevated transitions: promoting a rule to `LIVE`, changing
-  a scrub rule's state (relaxing the anonymizer), and the mail kill switch.
+- `ACCESS_DIAGNOSTICS` — read the diagnostics, dry-run the notification mails and
+  create scrub rules as `DRAFT`. Required for every `/api/admin/diag` data route.
+- `ACCESS_ADMIN` — the elevated actions: changing a scrub rule's state or creating
+  it `LIVE`, sending sample mails, and downloading core dumps.
 
 `/api/admin/` is the umbrella for admin tooling; diagnostics (`/api/admin/diag/*`)
 is its first area. The admin console (`AdminApiServlet`) serves the **interactive
@@ -837,57 +848,27 @@ UPDATE TOKENS SET ACCESS_ADMIN = TRUE       WHERE ID = <human-token-id>;
 Endpoints (all under `/api/admin/diag`, `ACCESS_DIAGNOSTICS` unless noted):
 
 *Read / discover*
-- `GET /signatures` — signature feed (unmatched long tail via `?unmatched=true`).
+- `GET /signatures` — signature feed.
 - `GET /signatures/{sigId}` — one signature: stats + capped scrubbed samples.
 - `GET /origins/{source}/{originId}/timeline` — one origin's signatures over time.
-- `GET /rules` · `GET /rules/{id}` — detection rules.
-- `GET /rules/{id}/stats` — per-rule notification counts by state.
-- `GET /templates` — mail templates.
 - `GET /scrub` — scrub (anonymizer) rules.
-- `GET /notifications` — sent/pending mail audit (`?ruleId=&state=&since=`).
+- `GET /notifications` — notification mails sent (`?check=&state=&since=`).
 - `GET /ingest/status` — reader health: cursor position, lag, aggregate counts.
 
 *Experiment (no side effects)*
-- `POST /rules/dryrun` — project a candidate rule against history.
-- `POST /mail/preview` — render a template with placeholder substitution.
+- `POST /mail/dryrun` — what the next run of the notification mails would do. With
+  `{"user": "<user ID>"}` it returns that user's mail; `{"samples": true}` sends one
+  sample mail per kind of problem to the calling account (needs `ACCESS_ADMIN`).
 - `POST /scrub/audit` — scan retained samples for PII shapes still present
   (optionally test a `candidatePattern`).
 
 *Author / promote*
-- `POST /rules` (creates in `SHADOW`) · `POST /rules/{id}/state`
-  (`LIVE` needs `ACCESS_ADMIN`).
-- `POST /templates` — create/update a mail template.
-- `POST /scrub` — create a scrub rule; a new rule only adds masking, so it lands
-  `LIVE` immediately under `ACCESS_DIAGNOSTICS`.
+- `POST /scrub` — create a scrub rule; lands as `DRAFT` (creating it `LIVE` needs
+  `ACCESS_ADMIN`).
 - `POST /scrub/{id}/state` — change a scrub rule's state (relaxing / re-enabling);
   needs `ACCESS_ADMIN`.
-- `POST /killswitch` — flip `diag.mail.enabled` (fleet-wide mail cutoff); needs
-  `ACCESS_ADMIN`.
 
-The **mail kill switch** and the **ruleset version** are runtime rows in the `PROPERTIES` table (not JNDI), so they can be flipped without a redeploy:
-
-- `diag.mail.enabled` (default `false`) — while `false`, no user help mail is ever sent even by a `LIVE`+`USER` rule; this is the master gate on top of per-rule promotion. Set to `true` only once the shadow projections look right.
-- `diag.ruleset.version` — bumped on any rule/template/scrub change; reserved for a future in-memory rule cache (the matcher and the ingest scrubber currently reload rules fresh each run, so anonymizer edits take effect within one ingest interval without a redeploy).
-
-#### Translating the help-mail templates
-
-The `DIAG_TEMPLATE` rows are authored in German (`de`) and read back in the user's language (falling back `lang → en → de`). To fill in every supported locale via DeepL — **over the API, not on the server** — use the `phoneblock-translate-maven-plugin` (a client tool; target languages are derived from the `Language` enum, so they never drift from a hand-kept list):
-
-```bash
-cd phoneblock
-mvn -Pwith-deepl phoneblock-translate:translate-diag-templates \
-  -Dtranslate.apiUrl=https://phoneblock.net/pb-test/api \
-  -Dtranslate.dryRun=true          # drop this to actually write
-```
-
-Both secrets come from `settings.xml` servers (they never touch the command line):
-
-```xml
-<server><id>deepl</id><passphrase>YOUR_DEEPL_API_KEY</passphrase></server>       <!-- shared with auto-translate -->
-<server><id>phoneblock-admin</id><password>YOUR_API_TOKEN</password></server>     <!-- token with ACCESS_DIAGNOSTICS -->
-```
-
-The token needs `ACCESS_DIAGNOSTICS` (the `POST /templates` author route). By default only missing locales are filled; pass `-Dtranslate.overwrite=true` to re-translate existing ones.
+Scrub rules are read anew in each run of the ingestion, so a change takes effect within one ingest interval without a redeploy. The property `diag.ruleset.version` in the `PROPERTIES` table counts their changes.
 
 ### Example Configuration
 

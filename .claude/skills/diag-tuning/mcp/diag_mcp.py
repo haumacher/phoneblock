@@ -175,21 +175,14 @@ def t_set_scrub_state(a):
                body={"state": a["state"]})
 
 
-def t_list_rules(_):
-    return api("GET", "/rules")
-
-
 def t_list_notifications(a):
-    return api("GET", "/notifications", query={"state": a.get("state")})
+    return api("GET", "/notifications",
+               query={"check": a.get("check"), "state": a.get("state")})
 
 
-def t_create_rule(a):
-    return api("POST", "/rules", body={k: v for k, v in a.items() if v is not None})
-
-
-def t_update_rule(a):
-    body = {k: v for k, v in a.items() if k != "id" and v is not None}
-    return api("POST", "/rules/%d" % int(a["id"]), body=body)
+def t_mail_dry_run(a):
+    # No option for the sample mails: this tool never sends anything.
+    return api("POST", "/mail/dryrun", body={"user": a["user"]} if a.get("user") else {})
 
 
 def t_list_coredumps(a):
@@ -217,10 +210,6 @@ def t_download_coredump(a):
     with open(target, "wb") as f:
         f.write(data)
     return {"path": os.path.abspath(target), "size": len(data)}
-
-
-def t_set_rule_state(a):
-    return api("POST", "/rules/%d/state" % int(a["id"]), body={"state": a["state"]})
 
 
 TOOLS = [
@@ -371,83 +360,36 @@ TOOLS = [
         "handler": t_set_scrub_state,
     },
     {
-        "name": "list_rules",
-        "description": "List detection rules (the notification/matcher rules, e.g. "
-                       "the dongle silence detector) — distinct from scrub rules.",
-        "inputSchema": {"type": "object", "properties": {}},
-        "handler": t_list_rules,
-    },
-    {
         "name": "list_notifications",
-        "description": "List help-mail notifications with their SHADOW/LIVE state.",
+        "description": "List the notification mails sent to users about a problem of "
+                       "their installation, one row per case (SENT while the "
+                       "problem exists, CLEARED afterwards).",
         "inputSchema": {
             "type": "object",
-            "properties": {"state": {"type": "string"}},
+            "properties": {
+                "check": {"type": "string",
+                          "enum": ["address-book", "answerbot-disabled", "dongle-exposed",
+                                   "dongle-rejected", "dongle-silent"]},
+                "state": {"type": "string", "enum": ["SENT", "CLEARED"]},
+            },
         },
         "handler": t_list_notifications,
     },
     {
-        "name": "create_rule",
-        "description": "Create a detection rule (lands SHADOW/DRAFT; promote via "
-                       "set_rule_state). matchRegex is tested against the signature "
-                       "text; actor NONE|USER|DEV.",
+        "name": "mail_dry_run",
+        "description": "Show what the next daily run of the notification mails would "
+                       "do, without sending or recording anything: affected devices "
+                       "and users per check (also of those switched off), mails that "
+                       "would go out or wait for the limit, users without a mail and "
+                       "why. With a user, also returns the rendered mail.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "name": {"type": "string"},
-                "source": {"type": "string"},
-                "matchTag": {"type": "string"},
-                "matchRegex": {"type": "string"},
-                "category": {"type": "string"},
-                "actor": {"type": "string", "enum": ["NONE", "USER", "DEV"]},
-                "minDistinctDays": {"type": "integer"},
-                "minEvents": {"type": "integer"},
-                "templateKey": {"type": "string"},
-                "notes": {"type": "string"},
-                "state": {"type": "string", "enum": ["DRAFT", "SHADOW"]},
+                "user": {"type": "string",
+                         "description": "User ID as in list_notifications."},
             },
-            "required": ["matchRegex"],
         },
-        "handler": t_create_rule,
-    },
-    {
-        "name": "update_rule",
-        "description": "Edit a detection rule's definition (patch: only the given "
-                       "fields change; state is changed via set_rule_state). Use to "
-                       "retune matchRegex/thresholds without a redeploy. Editing a "
-                       "LIVE rule needs the admin capability.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "id": {"type": "integer"},
-                "name": {"type": "string"},
-                "source": {"type": "string"},
-                "matchTag": {"type": "string"},
-                "matchRegex": {"type": "string"},
-                "category": {"type": "string"},
-                "actor": {"type": "string", "enum": ["NONE", "USER", "DEV"]},
-                "minDistinctDays": {"type": "integer"},
-                "minEvents": {"type": "integer"},
-                "templateKey": {"type": "string"},
-                "notes": {"type": "string"},
-            },
-            "required": ["id"],
-        },
-        "handler": t_update_rule,
-    },
-    {
-        "name": "set_rule_state",
-        "description": "Promote/retire a detection rule "
-                       "(DRAFT|SHADOW|LIVE|DISABLED). LIVE requires admin.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "id": {"type": "integer"},
-                "state": {"type": "string", "enum": ["DRAFT", "SHADOW", "LIVE", "DISABLED"]},
-            },
-            "required": ["id", "state"],
-        },
-        "handler": t_set_rule_state,
+        "handler": t_mail_dry_run,
     },
 ]
 

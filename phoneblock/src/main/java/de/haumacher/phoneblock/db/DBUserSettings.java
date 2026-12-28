@@ -13,7 +13,7 @@ public class DBUserSettings extends UserSettings {
 	/** 
 	 * Creates a {@link DBUserSettings}.
 	 */
-	public DBUserSettings(long id, String login, String displayName, String lang, String dialPrefix, boolean nationalOnly, String email, int minVotes, int maxLength, boolean wildcards, long lastAccess, int credit) {
+	public DBUserSettings(long id, String login, String displayName, String lang, String dialPrefix, boolean nationalOnly, String email, int minVotes, int maxLength, boolean wildcards, long lastAccess, int credit, boolean mailNotifications) {
 		setId(id);
 		setLogin(login);
 		setDisplayName(displayName);
@@ -26,6 +26,7 @@ public class DBUserSettings extends UserSettings {
 		setWildcards(wildcards);
 		setLastAccess(lastAccess);
 		setCredit(credit);
+		setMailNotifications(mailNotifications);
 	}
 
 }

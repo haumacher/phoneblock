@@ -4,10 +4,7 @@
 package de.haumacher.phoneblock.mail;
 
 import java.io.IOException;
-import java.text.DateFormat;
-import java.util.Date;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 
@@ -22,7 +19,6 @@ import de.haumacher.mailcheck.model.DomainStatus;
 import de.haumacher.phoneblock.app.Application;
 import de.haumacher.phoneblock.app.SettingsServlet;
 import de.haumacher.phoneblock.db.DB;
-import de.haumacher.phoneblock.db.settings.AnswerBotSip;
 import de.haumacher.phoneblock.db.settings.UserSettings;
 import de.haumacher.phoneblock.shared.Language;
 import de.haumacher.phoneblock.util.I18N;
@@ -53,15 +49,9 @@ public class MailServiceImpl implements MailService {
 	
 	private static final String HELP_VIDEO = "https://www.youtube.com/@phoneblock";
 
-	private final String _appLogoSvg;
-	
-	private final String _settings;
-	
-	private final String _app;
-	
-	private final String _support;
-	
 	private static final String MAIL = "phoneblock@haumacher.de";
+
+	private static final String LOGO = "/assets/img/app-logo.svg";
 
 	private Session _session;
 	private String _user;
@@ -77,14 +67,6 @@ public class MailServiceImpl implements MailService {
 		_user = user;
 		_password = password;
 		_properties = properties;
-		
-		String contextPath = Application.getContextPath();
-		String baseUrl = HOME_PAGE + contextPath;
-		
-		_appLogoSvg = baseUrl + "/assets/img/app-logo.svg";
-		_settings = baseUrl + SettingsServlet.PATH;
-		_app = baseUrl + "/ab/";
-		_support = baseUrl + "/support";
 	}
 
 	/**
@@ -126,7 +108,7 @@ public class MailServiceImpl implements MailService {
 		Map<String, Object> variables = new HashMap<>();
 		variables.put("name", DB.toDisplayName(address.getAddress()));
 		variables.put("code", code);
-		variables.put("image", _appLogoSvg);
+		variables.put("image", url(LOGO));
 
 		sendMail("mail.subject.activation", address, language, "mail-template", variables);
 	}
@@ -157,54 +139,19 @@ public class MailServiceImpl implements MailService {
 		Map<String, Object> variables = new HashMap<>();
 		variables.put("name", DB.toDisplayName(address.getAddress()));
 		variables.put("code", code);
-		variables.put("image", _appLogoSvg);
+		variables.put("image", url(LOGO));
 
 		sendMail("mail.subject.email-change", address, language, "email-change-mail", variables);
 	}
 
-	public boolean sendHelpMail(UserSettings userSettings) {
-		String receiver = userSettings.getEmail();
-		if (receiver == null || receiver.isBlank()) {
-			LOG.warn("Cannot send help mail to '{}', no e-mail provided.", userSettings.getId());
-			return true;
-		}
-
-		Language language = getUserLanguage(userSettings);
-		LOG.info("Sending help mail to user '{}' in language '{}'.", userSettings.getId(), language.tag);
-
-		try {
-			sendMail("mail.subject.help", new InternetAddress(receiver), language, "help-mail", buildVariables(userSettings));
-			return true;
-		} catch (MessagingException | IOException ex) {
-			LOG.error("Failed to send help mail to user '" + userSettings.getId() + "'.", ex);
-			return false;
-		}
-	}
-	
 	@Override
-	public boolean sendDiagnosticsMail(UserSettings userSettings, String subject, String htmlBody) {
-		String receiver = userSettings.getEmail();
-		if (receiver == null || receiver.isBlank()) {
-			LOG.warn("Cannot send diagnostics mail to '{}', no e-mail provided.", userSettings.getId());
-			return false;
-		}
-		LOG.info("Sending diagnostics mail to user '{}'.", userSettings.getId());
+	public boolean sendNotificationMail(UserSettings userSettings, String subject, String htmlBody) {
+		LOG.info("Sending notification mail to user '{}'.", userSettings.getId());
 		try {
-			MimeMessage msg = createMessage();
-			msg.setSubject(subject);
-			String plainTextContent = htmlToPlainText(htmlBody);
-			MimeMultipart alternativePart = new MimeMultipart("alternative");
-			MimeBodyPart html = new MimeBodyPart();
-			html.setText(htmlBody, "utf-8", "html");
-			alternativePart.addBodyPart(html);
-			MimeBodyPart text = new MimeBodyPart();
-			text.setText(plainTextContent, "utf-8");
-			alternativePart.addBodyPart(text);
-			msg.setContent(alternativePart);
-			sendMail(new InternetAddress(receiver), msg);
+			sendMail(new InternetAddress(userSettings.getEmail()), subject, htmlBody);
 			return true;
 		} catch (MessagingException ex) {
-			LOG.error("Failed to send diagnostics mail to user '" + userSettings.getId() + "'.", ex);
+			LOG.error("Failed to send notification mail to user '" + userSettings.getId() + "'.", ex);
 			return false;
 		}
 	}
@@ -238,35 +185,6 @@ public class MailServiceImpl implements MailService {
 			LOG.error("Failed to send thanks mail to user '" + userSettings.getId() + "'.", ex);
 			return false;
 		}
-	}
-	
-	public boolean sendDiableMail(UserSettings userSettings, AnswerBotSip answerbot) {
-		String receiver = userSettings.getEmail();
-		if (receiver == null || receiver.isBlank()) {
-			LOG.warn("Cannot send answerbot disable mail to '{}', no e-mail provided.", userSettings.getId());
-			return true;
-		}
-
-		Language language = getUserLanguage(userSettings);
-		LOG.info("Sending answerbot disable mail to user '{}' in language '{}'.", userSettings.getId(), language.tag);
-
-		try {
-			sendMail("mail.subject.ab-disable", new InternetAddress(receiver), language, "ab-disable-mail", buildVariables(userSettings, answerbot));
-			return true;
-		} catch (MessagingException | IOException ex) {
-			LOG.error("Failed to send answerbot disable mail to user '" + userSettings.getId() + "'.", ex);
-			return false;
-		}
-	}
-	
-	private Map<String, Object> buildVariables(UserSettings userSettings, AnswerBotSip answerbot) {
-		Map<String, Object> variables = buildVariables(userSettings);
-
-		variables.put("lastSuccess", formatDateTime(answerbot.getLastSuccess()));
-		variables.put("lastMessage", answerbot.getRegisterMessage());
-		variables.put("botId", answerbot.getUserName());
-
-		return variables;
 	}
 	
 	/**
@@ -331,26 +249,24 @@ public class MailServiceImpl implements MailService {
 		return at < 0 ? "" : value.substring(at + 1);
 	}
 
-	private Map<String, Object> buildVariables(UserSettings userSettings) {
+	/** The variables with the name of the given user and the links of the footer. */
+	public static Map<String, Object> buildVariables(UserSettings userSettings) {
 		Map<String, Object> variables = new HashMap<>();
 		variables.put("name", userSettings.getDisplayName());
 		variables.put("userName", userSettings.getLogin());
-		variables.put("lastAccess", formatDateTime(userSettings.getLastAccess()));
-		variables.put("image", _appLogoSvg);
+		variables.put("image", url(LOGO));
 		variables.put("home", HOME_PAGE);
 		variables.put("facebook", FACE_BOOK);
 		variables.put("help", HELP_VIDEO);
 		variables.put("mail", MAIL);
-		variables.put("settings", _settings);
-		variables.put("app", _app);
-		variables.put("support", _support);
+		variables.put("settings", url(SettingsServlet.PATH));
+		variables.put("app", url("/ab/"));
+		variables.put("support", url("/support"));
 		return variables;
 	}
 
-	protected String formatDateTime(long time) {
-		DateFormat dateFormat = DateFormat.getDateTimeInstance(DateFormat.DEFAULT, DateFormat.DEFAULT, Locale.GERMAN);
-		String result = time == 0 ? "Noch nie." : dateFormat.format(new Date(time));
-		return result;
+	private static String url(String path) {
+		return HOME_PAGE + Application.getContextPath() + path;
 	}
 
 	/**
@@ -361,6 +277,7 @@ public class MailServiceImpl implements MailService {
 	 * <ul>
 	 * <li>Removes script, style, and other technical content</li>
 	 * <li>Preserves links in format: "Link Text (https://url)"</li>
+	 * <li>Starts a new line with a dash for each list item</li>
 	 * <li>Adds spacing for block elements (paragraphs, headings)</li>
 	 * <li>Handles all HTML entities automatically</li>
 	 * <li>Collapses multiple empty lines</li>
@@ -393,6 +310,10 @@ public class MailServiceImpl implements MailService {
 		// Process in reverse order to avoid DOM modification issues
 		for (Element br : doc.select("br")) {
 			br.replaceWith(new org.jsoup.nodes.TextNode("\n"));
+		}
+
+		for (Element item : doc.select("li")) {
+			item.replaceWith(new org.jsoup.nodes.TextNode("\n- " + item.text()));
 		}
 
 		for (Element elem : doc.select("p, div, h1, h2, h3, h4, h5, h6")) {
@@ -486,14 +407,19 @@ public class MailServiceImpl implements MailService {
 
 	private void sendMail(String subjectKey, InternetAddress receiver, Language language, String template, Map<String, Object> variables)
 			throws MessagingException, IOException {
-		MimeMessage msg = createMessage();
-
 		// Load localized subject from properties
 		String subject = I18N.getMessage(language, subjectKey);
-		msg.setSubject(subject);
 
 		// Process template with Thymeleaf
 		String htmlContent = MailTemplateEngine.getInstance().processTemplate(language, template, variables);
+
+		sendMail(receiver, subject, htmlContent);
+	}
+
+	/** Sends the given HTML content together with its plain text version. */
+	private void sendMail(InternetAddress receiver, String subject, String htmlContent) throws MessagingException {
+		MimeMessage msg = createMessage();
+		msg.setSubject(subject);
 
 		// Generate plain text version from HTML
 		String plainTextContent = htmlToPlainText(htmlContent);

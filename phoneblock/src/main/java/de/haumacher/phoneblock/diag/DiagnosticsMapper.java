@@ -102,15 +102,13 @@ public interface DiagnosticsMapper {
 
 	// Column aliases squash snake_case to the bean property (MyBatis matches
 	// case-insensitively) since underscore-to-camel mapping is not enabled.
-	String SIGNATURE_COLS = "SIG_ID AS SIGID, SOURCE, SIGNATURE, TAG, CATEGORY, "
+	String SIGNATURE_COLS = "SIG_ID AS SIGID, SOURCE, SIGNATURE, TAG, "
 			+ "TOTAL_EVENTS AS TOTALEVENTS, FIRST_SEEN AS FIRSTSEEN, LAST_SEEN AS LASTSEEN";
 
 	@Select("SELECT " + SIGNATURE_COLS + " FROM DIAG_SIGNATURE "
 			+ "WHERE (#{source} IS NULL OR SOURCE = #{source}) "
-			+ "AND (#{onlyUnmatched} = FALSE OR CATEGORY IS NULL) "
 			+ "ORDER BY TOTAL_EVENTS DESC")
-	List<SignatureRow> listSignatures(@Param("source") String source,
-			@Param("onlyUnmatched") boolean onlyUnmatched);
+	List<SignatureRow> listSignatures(@Param("source") String source);
 
 	@Select("SELECT " + SIGNATURE_COLS + " FROM DIAG_SIGNATURE WHERE SIG_ID = #{sigId}")
 	SignatureRow getSignature(String sigId);
@@ -120,9 +118,6 @@ public interface DiagnosticsMapper {
 			+ "FROM DIAG_SAMPLE WHERE SIG_ID = #{sigId} ORDER BY RECEIVED_MS DESC LIMIT #{limit}")
 	List<java.util.Map<String, Object>> listSamples(@Param("sigId") String sigId, @Param("limit") int limit);
 
-	@Update("UPDATE DIAG_SIGNATURE SET CATEGORY = #{category} WHERE SIG_ID = #{sigId}")
-	void setSignatureCategory(@Param("sigId") String sigId, @Param("category") String category);
-
 	@Select("SELECT ORIGIN_ID AS ORIGINID, USER_ID AS USERID, LAST_SEEN AS LASTSEEN, "
 			+ "EVENT_COUNT AS EVENTCOUNT, DISTINCT_DAYS AS DISTINCTDAYS "
 			+ "FROM DIAG_ORIGIN_SIGNATURE "
@@ -130,121 +125,36 @@ public interface DiagnosticsMapper {
 	List<OriginRow> originsOverThreshold(@Param("sigId") String sigId,
 			@Param("minEvents") int minEvents, @Param("minDays") int minDays);
 
-	// ---- Rules ----
+	// ---- Cases: who got which mail ----
 
-	String RULE_COLS = "ID, NAME, SOURCE, MATCH_TAG AS MATCHTAG, MATCH_REGEX AS MATCHREGEX, "
-			+ "CATEGORY, ACTOR, MIN_DISTINCT_DAYS AS MINDISTINCTDAYS, MIN_EVENTS AS MINEVENTS, "
-			+ "TEMPLATE_KEY AS TEMPLATEKEY, STATE, AUTHOR, NOTES, CREATED, UPDATED";
+	/** The open cases of the given check, with the time of the mail as last-seen time. */
+	@Select("SELECT ORIGIN_ID AS ORIGINID, MAX(SENT_AT) AS LASTSEEN FROM DIAG_NOTIFICATION "
+			+ "WHERE CHECK_NAME = #{check} AND STATE = 'SENT' GROUP BY ORIGIN_ID")
+	List<OriginRow> openCases(String check);
 
-	@Select("SELECT " + RULE_COLS + " FROM DIAG_RULE WHERE STATE IN ('SHADOW', 'LIVE')")
-	List<DiagRule> listActiveRules();
+	@Insert("INSERT INTO DIAG_NOTIFICATION (SOURCE, ORIGIN_ID, USER_ID, CHECK_NAME, STATE, FIRST_MATCHED, SENT_AT) "
+			+ "VALUES (#{source}, #{originId}, #{userId}, #{check}, 'SENT', #{now}, #{now})")
+	void openCase(@Param("source") String source, @Param("originId") String originId,
+			@Param("userId") String userId, @Param("check") String check, @Param("now") long now);
 
-	@Select("SELECT " + RULE_COLS + " FROM DIAG_RULE "
-			+ "WHERE (#{state} IS NULL OR STATE = #{state}) ORDER BY ID")
-	List<DiagRule> listRules(@Param("state") String state);
-
-	@Select("SELECT " + RULE_COLS + " FROM DIAG_RULE WHERE ID = #{id}")
-	DiagRule getRule(long id);
-
-	@Select("SELECT " + RULE_COLS + " FROM DIAG_RULE WHERE NAME = #{name} LIMIT 1")
-	DiagRule getRuleByName(String name);
-
-	@Insert("INSERT INTO DIAG_RULE (NAME, SOURCE, MATCH_TAG, MATCH_REGEX, CATEGORY, ACTOR, "
-			+ "MIN_DISTINCT_DAYS, MIN_EVENTS, TEMPLATE_KEY, STATE, AUTHOR, NOTES, CREATED, UPDATED) "
-			+ "VALUES (#{name}, #{source, jdbcType=VARCHAR}, #{matchTag, jdbcType=VARCHAR}, #{matchRegex}, "
-			+ "#{category}, #{actor}, #{minDistinctDays}, #{minEvents}, #{templateKey, jdbcType=VARCHAR}, "
-			+ "#{state}, #{author}, #{notes}, #{created}, #{updated})")
-	@Options(useGeneratedKeys = true, keyProperty = "id")
-	void insertRule(DiagRule rule);
-
-	@Update("UPDATE DIAG_RULE SET NAME=#{name}, SOURCE=#{source, jdbcType=VARCHAR}, "
-			+ "MATCH_TAG=#{matchTag, jdbcType=VARCHAR}, MATCH_REGEX=#{matchRegex}, CATEGORY=#{category}, "
-			+ "ACTOR=#{actor}, MIN_DISTINCT_DAYS=#{minDistinctDays}, MIN_EVENTS=#{minEvents}, "
-			+ "TEMPLATE_KEY=#{templateKey, jdbcType=VARCHAR}, NOTES=#{notes}, UPDATED=#{updated} "
-			+ "WHERE ID=#{id}")
-	int updateRule(DiagRule rule);
-
-	@Update("UPDATE DIAG_RULE SET STATE=#{state}, UPDATED=#{updated} WHERE ID=#{id}")
-	int setRuleState(@Param("id") long id, @Param("state") String state, @Param("updated") long updated);
-
-	// ---- Templates ----
-
-	String TEMPLATE_COLS = "ID, TEMPLATE_KEY AS TEMPLATEKEY, LANG, SUBJECT, BODY, UPDATED";
-
-	@Select("SELECT " + TEMPLATE_COLS + " FROM DIAG_TEMPLATE WHERE TEMPLATE_KEY = #{templateKey} AND LANG = #{lang}")
-	DiagTemplate getTemplate(@Param("templateKey") String templateKey, @Param("lang") String lang);
-
-	@Select("SELECT " + TEMPLATE_COLS + " FROM DIAG_TEMPLATE "
-			+ "WHERE (#{templateKey} IS NULL OR TEMPLATE_KEY = #{templateKey}) ORDER BY TEMPLATE_KEY, LANG")
-	List<DiagTemplate> listTemplates(@Param("templateKey") String templateKey);
-
-	@Insert("MERGE INTO DIAG_TEMPLATE (TEMPLATE_KEY, LANG, SUBJECT, BODY, UPDATED) "
-			+ "KEY(TEMPLATE_KEY, LANG) VALUES (#{templateKey}, #{lang}, #{subject}, #{body}, #{updated})")
-	void upsertTemplate(DiagTemplate template);
-
-	// ---- Notification ledger ----
-
-	/** The origins with an open case of the given rule. */
-	@Select("SELECT DISTINCT ORIGIN_ID FROM DIAG_NOTIFICATION "
-			+ "WHERE RULE_ID = #{ruleId} AND STATE IN ('PENDING', 'SENT')")
-	List<String> activeNotificationOrigins(long ruleId);
-
-	/** Closes the cases that were only recorded while the rule was in SHADOW. */
-	@Update("UPDATE DIAG_NOTIFICATION SET STATE='CLEARED', CLEARED_AT=#{clearedAt} "
-			+ "WHERE RULE_ID=#{ruleId} AND DRY_RUN=TRUE AND STATE IN ('PENDING', 'SENT')")
-	int clearDryRunNotifications(@Param("ruleId") long ruleId, @Param("clearedAt") long clearedAt);
-
-	@Insert("INSERT INTO DIAG_NOTIFICATION (SOURCE, ORIGIN_ID, USER_ID, RULE_ID, STATE, DRY_RUN, FIRST_MATCHED, SENT_AT) "
-			+ "VALUES (#{source}, #{originId}, #{userId, jdbcType=VARCHAR}, #{ruleId}, #{state}, #{dryRun}, "
-			+ "#{firstMatched}, #{sentAt, jdbcType=BIGINT})")
-	void insertNotification(@Param("source") String source, @Param("originId") String originId,
-			@Param("userId") String userId, @Param("ruleId") long ruleId, @Param("state") String state,
-			@Param("dryRun") boolean dryRun, @Param("firstMatched") long firstMatched,
-			@Param("sentAt") Long sentAt);
-
-	@Update("UPDATE DIAG_NOTIFICATION SET STATE='CLEARED', CLEARED_AT=#{clearedAt} "
-			+ "WHERE RULE_ID=#{ruleId} AND ORIGIN_ID=#{originId} AND STATE IN ('PENDING', 'SENT')")
-	int clearNotifications(@Param("ruleId") long ruleId, @Param("originId") String originId,
-			@Param("clearedAt") long clearedAt);
-
-	/** The origins with an open case the user got a mail about. */
-	@Select("SELECT DISTINCT ORIGIN_ID FROM DIAG_NOTIFICATION "
-			+ "WHERE RULE_ID = #{ruleId} AND STATE = 'SENT' AND DRY_RUN = FALSE")
-	List<String> sentNotificationOrigins(long ruleId);
-
-	/**
-	 * The mails sent after the given time, one entry with the receiver per mail.
-	 *
-	 * <p>
-	 * All cases of one mail have the same time. A case closed since then still counts, an alert for
-	 * the developers is no mail.
-	 * </p>
-	 */
-	@Select("SELECT USER_ID FROM (SELECT DISTINCT n.USER_ID, n.SENT_AT FROM DIAG_NOTIFICATION n "
-			+ "JOIN DIAG_RULE r ON r.ID = n.RULE_ID WHERE n.STATE IN ('SENT', 'CLEARED') AND n.DRY_RUN = FALSE "
-			+ "AND r.ACTOR = 'USER' AND n.USER_ID IS NOT NULL AND n.SENT_AT > #{cutoff}) m")
-	List<String> mailsSentSince(long cutoff);
+	@Update("UPDATE DIAG_NOTIFICATION SET STATE='CLEARED', CLEARED_AT=#{now} "
+			+ "WHERE CHECK_NAME=#{check} AND ORIGIN_ID=#{originId} AND STATE = 'SENT'")
+	int closeCase(@Param("check") String check, @Param("originId") String originId, @Param("now") long now);
 
 	// ---- Dongle liveness (silence) detection over the TOKENS table ----
 
-	// The latest token per dongle device (device id parsed from the User-Agent),
-	// restricted to devices that were active (LASTACCESS > 0) but have not checked
-	// in since #{cutoff}.
-	String LATEST_DONGLE_TOKEN = "SELECT DEVICEID, USERID, LASTACCESS, CREATED, ID FROM ("
+	/**
+	 * The dongles without contact since the given time, by the latest token of each device (device ID
+	 * parsed from the User-Agent). A device that was never active is not silent.
+	 */
+	@Select("SELECT r.DEVICEID, u.LOGIN, r.LASTACCESS, CAST(NULL AS VARCHAR), FALSE FROM ("
 			+ "SELECT d.*, ROW_NUMBER() OVER (PARTITION BY DEVICEID ORDER BY CREATED DESC, ID DESC) AS RN FROM ("
 			+ "SELECT t.ID, t.USERID AS USERID, t.CREATED, t.LASTACCESS AS LASTACCESS, "
 			+ "REGEXP_REPLACE(t.USERAGENT, '.*\\(([0-9a-fA-F-]+)\\).*', '$1') AS DEVICEID "
-			+ "FROM TOKENS t WHERE t.USERAGENT LIKE 'PhoneBlock-Dongle/%(%)') d) r WHERE r.RN = 1";
-
-	@Select("SELECT DEVICEID, USERID, LASTACCESS FROM (" + LATEST_DONGLE_TOKEN
-			+ ") x WHERE x.LASTACCESS > 0 AND x.LASTACCESS < #{cutoff}")
-	List<SilentDongle> findSilentDongles(long cutoff);
-
-	@Update("UPDATE DIAG_NOTIFICATION SET STATE='CLEARED', CLEARED_AT=#{clearedAt} "
-			+ "WHERE RULE_ID=#{ruleId} AND STATE IN ('PENDING', 'SENT') AND ORIGIN_ID IN ("
-			+ "SELECT DEVICEID FROM (" + LATEST_DONGLE_TOKEN + ") x WHERE x.LASTACCESS >= #{recentCutoff})")
-	int clearReturnedSilentNotifications(@Param("ruleId") long ruleId,
-			@Param("recentCutoff") long recentCutoff, @Param("clearedAt") long clearedAt);
+			+ "FROM TOKENS t WHERE t.USERAGENT LIKE 'PhoneBlock-Dongle/%(%)') d) r "
+			+ "LEFT JOIN USERS u ON u.ID = r.USERID "
+			+ "WHERE r.RN = 1 AND r.LASTACCESS > 0 AND r.LASTACCESS < #{cutoff}")
+	List<Problem> findSilentDongles(long cutoff);
 
 	/** The tokens of all dongles of a user, the latest first (a dongle linked again has several). */
 	@Select("SELECT REGEXP_REPLACE(t.USERAGENT, '.*\\(([0-9a-fA-F-]+)\\).*', '$1') AS DEVICEID, "
@@ -259,25 +169,22 @@ public interface DiagnosticsMapper {
 	// these rows are emitted verbatim as JSON objects, so the keys must be the API's
 	// camelCase names.
 	@Select("SELECT ID AS \"id\", SOURCE AS \"source\", ORIGIN_ID AS \"originId\", "
-			+ "USER_ID AS \"userId\", RULE_ID AS \"ruleId\", STATE AS \"state\", "
-			+ "DRY_RUN AS \"dryRun\", FIRST_MATCHED AS \"firstMatched\", SENT_AT AS \"sentAt\", "
+			+ "USER_ID AS \"userId\", CHECK_NAME AS \"check\", STATE AS \"state\", "
+			+ "FIRST_MATCHED AS \"firstMatched\", SENT_AT AS \"sentAt\", "
 			+ "CLEARED_AT AS \"clearedAt\" FROM DIAG_NOTIFICATION "
-			+ "WHERE (#{ruleId} < 0 OR RULE_ID = #{ruleId}) "
+			+ "WHERE (#{check} IS NULL OR CHECK_NAME = #{check}) "
 			+ "AND (#{source} IS NULL OR SOURCE = #{source}) "
 			+ "AND (#{state} IS NULL OR STATE = #{state}) "
 			+ "AND (#{since} = 0 OR FIRST_MATCHED >= #{since}) "
 			+ "ORDER BY ID DESC LIMIT #{limit}")
 	List<java.util.Map<String, Object>> listNotifications(@Param("source") String source,
-			@Param("ruleId") long ruleId, @Param("state") String state,
+			@Param("check") String check, @Param("state") String state,
 			@Param("since") long since, @Param("limit") int limit);
-
-	@Select("SELECT STATE, COUNT(*) AS N FROM DIAG_NOTIFICATION WHERE RULE_ID = #{ruleId} GROUP BY STATE")
-	List<java.util.Map<String, Object>> notificationStatsByState(long ruleId);
 
 	// ---- Per-origin timeline (introspection) ----
 
 	@Select("SELECT o.SIG_ID AS \"sigId\", s.SIGNATURE AS \"signature\", s.TAG AS \"tag\", "
-			+ "s.CATEGORY AS \"category\", o.FIRST_SEEN AS \"firstSeen\", o.LAST_SEEN AS \"lastSeen\", "
+			+ "o.FIRST_SEEN AS \"firstSeen\", o.LAST_SEEN AS \"lastSeen\", "
 			+ "o.EVENT_COUNT AS \"eventCount\", o.DISTINCT_DAYS AS \"distinctDays\" "
 			+ "FROM DIAG_ORIGIN_SIGNATURE o JOIN DIAG_SIGNATURE s ON s.SIG_ID = o.SIG_ID "
 			+ "WHERE o.SOURCE = #{source} AND o.ORIGIN_ID = #{originId} "

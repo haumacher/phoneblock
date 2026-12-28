@@ -55,6 +55,8 @@ import de.haumacher.phoneblock.app.api.model.UserComment;
 import de.haumacher.phoneblock.app.AuthContext;
 import de.haumacher.phoneblock.credits.MessageDetails;
 import de.haumacher.phoneblock.db.settings.AuthToken;
+import de.haumacher.phoneblock.diag.AddressBookCheck;
+import de.haumacher.phoneblock.diag.Problem;
 import de.haumacher.phoneblock.scheduler.SchedulerService;
 
 /**
@@ -1639,16 +1641,15 @@ public class TestDB {
 			tx.commit();
 		}
 		
-		long lastAccessBefore = 4000;
-		long accessAfter = 1000;
-		long registeredBefore = 3000;
+		long inactiveSince = 3000;
+		long activeAfter = 1000;
 		
 		try (SqlSession tx = _db.openSession()) {
 			Users users = tx.getMapper(Users.class);
 
 			{
-				List<DBUserSettings> inactiveUsers = users.getNewInactiveUsers(lastAccessBefore, accessAfter, registeredBefore);
-				Set<String> ids = inactiveUsers.stream().map(u -> u.getLogin()).collect(Collectors.toSet());
+				List<Problem> inactiveUsers = users.getInactiveUsers(inactiveSince, activeAfter, AddressBookCheck.NAME);
+				Set<String> ids = inactiveUsers.stream().map(Problem::userId).collect(Collectors.toSet());
 				Assertions.assertEquals(new HashSet<>(Arrays.asList("user-2a", "user-2b")), ids);
 			}
 			
@@ -1656,8 +1657,8 @@ public class TestDB {
 			tx.commit();
 
 			{
-				List<DBUserSettings> inactiveUsers = users.getNewInactiveUsers(lastAccessBefore, accessAfter, registeredBefore);
-				Set<String> ids = inactiveUsers.stream().map(u -> u.getLogin()).collect(Collectors.toSet());
+				List<Problem> inactiveUsers = users.getInactiveUsers(inactiveSince, activeAfter, AddressBookCheck.NAME);
+				Set<String> ids = inactiveUsers.stream().map(Problem::userId).collect(Collectors.toSet());
 				Assertions.assertEquals(new HashSet<>(Arrays.asList("user-2b")), ids);
 			}
 		}
@@ -1668,8 +1669,8 @@ public class TestDB {
 			Users users = tx.getMapper(Users.class);
 		
 			{
-				List<DBUserSettings> inactiveUsers = users.getNewInactiveUsers(lastAccessBefore, accessAfter, registeredBefore);
-				Set<String> ids = inactiveUsers.stream().map(u -> u.getLogin()).collect(Collectors.toSet());
+				List<Problem> inactiveUsers = users.getInactiveUsers(inactiveSince, activeAfter, AddressBookCheck.NAME);
+				Set<String> ids = inactiveUsers.stream().map(Problem::userId).collect(Collectors.toSet());
 				Assertions.assertEquals(new HashSet<>(Arrays.asList()), ids);
 			}
 		}

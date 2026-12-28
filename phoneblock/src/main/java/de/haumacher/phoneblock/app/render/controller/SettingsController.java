@@ -100,12 +100,14 @@ public class SettingsController extends RequireLoginController {
 			List<DBAnswerbotInfo> answerBots;
 			List<DBAuthToken> explicitTokens;
 			List<DBContribution> contributions;
+			boolean mailNotifications;
 			if (userIdOpt == null) {
 				blacklist = Collections.emptyList();
 				whitelist = Collections.emptyList();
 				answerBots = Collections.emptyList();
 				explicitTokens = Collections.emptyList();
 				contributions = Collections.emptyList();
+				mailNotifications = true;
 			} else {
 				long userId = userIdOpt.longValue();
 				
@@ -117,6 +119,9 @@ public class SettingsController extends RequireLoginController {
 				explicitTokens = users.getExplicitTokens(userId);
 
 				contributions = users.getContributions(userId);
+
+				// The settings of the session may be older than a change in another session.
+				mailNotifications = users.getSettingsById(userId).isMailNotifications();
 			}
 			
 			request.setAttribute("blacklist", blacklist);
@@ -124,6 +129,7 @@ public class SettingsController extends RequireLoginController {
 			request.setAttribute("answerBots", answerBots);
 			request.setAttribute("explicitTokens", explicitTokens);
 			request.setAttribute("contributions", contributions);
+			request.setAttribute("mailNotifications", mailNotifications);
 		}
 	}
 

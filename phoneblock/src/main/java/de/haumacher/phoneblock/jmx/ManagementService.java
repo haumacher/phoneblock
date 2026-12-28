@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory;
 
 import de.haumacher.phoneblock.ab.SipService;
 import de.haumacher.phoneblock.db.DBService;
+import de.haumacher.phoneblock.diag.NotificationService;
 import de.haumacher.phoneblock.index.IndexUpdateService;
 import de.haumacher.phoneblock.mail.MailServiceStarter;
 import jakarta.servlet.ServletContextEvent;
@@ -40,14 +41,17 @@ public class ManagementService implements ServletContextListener {
 
 	private SipService _sip;
 
+	private NotificationService _notifications;
+
 	/**
 	 * Creates a {@link ManagementService}.
 	 */
-	public ManagementService(IndexUpdateService updater, DBService db, SipService sip) {
+	public ManagementService(IndexUpdateService updater, DBService db, SipService sip, NotificationService notifications) {
 		super();
 		_updater = updater;
 		_db = db;
 		_sip = sip;
+		_notifications = notifications;
 	}
 
 	@Override
@@ -55,7 +59,7 @@ public class ManagementService implements ServletContextListener {
 		MBeanServer mBeanServer = ManagementFactory.getPlatformMBeanServer();
 		try {
 			ObjectName name = beanName(servletContextEvent);
-			mBeanServer.registerMBean(new AppState(_updater, _db.db(), _sip), name);
+			mBeanServer.registerMBean(new AppState(_updater, _db.db(), _sip, _notifications), name);
 			_started = true;
 			LOG.info("Registered management bean: " + name);
 		} catch (NotCompliantMBeanException | MalformedObjectNameException | InstanceAlreadyExistsException | MBeanRegistrationException ex) {

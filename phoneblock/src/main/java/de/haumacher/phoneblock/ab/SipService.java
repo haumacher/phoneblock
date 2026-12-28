@@ -65,8 +65,7 @@ import de.haumacher.phoneblock.db.Signals;
 import de.haumacher.phoneblock.db.SpamReports;
 import de.haumacher.phoneblock.db.Users;
 import de.haumacher.phoneblock.db.settings.AnswerBotSip;
-import de.haumacher.phoneblock.mail.MailService;
-import de.haumacher.phoneblock.mail.MailServiceStarter;
+import de.haumacher.phoneblock.diag.NotificationService;
 import de.haumacher.phoneblock.scheduler.SchedulerService;
 import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
@@ -112,15 +111,12 @@ public class SipService implements ServletContextListener, RegistrationClientLis
 	 */
 	private String _viaV6;
 
-	private MailServiceStarter _mailService;
-
 	/** 
 	 * Creates a {@link SipService}.
 	 */
-	public SipService(SchedulerService scheduler, DBService dbService, MailServiceStarter mailService) {
+	public SipService(SchedulerService scheduler, DBService dbService) {
 		_scheduler = scheduler;
 		_dbService = dbService;
-		_mailService = mailService;
 	}
 	
 	@Override
@@ -543,7 +539,10 @@ public class SipService implements ServletContextListener, RegistrationClientLis
 				return;
 			}
 			
+			// The registration starts without the last success, which may still be recorded from the
+			// time before the server has disabled the answerbot.
 			users.switchAnswerBotState(bot.getId(), true, System.currentTimeMillis());
+			bot = users.getAnswerBotBySipUser(userName);
 			tx.commit();
 		}
 		
@@ -565,6 +564,19 @@ public class SipService implements ServletContextListener, RegistrationClientLis
 		}
 		
 		stop(userName);
+	}
+
+	/**
+	 * Disables an answerbot that worked before, but can no longer be registered. The user is told
+	 * with the next run of the {@link NotificationService}.
+	 */
+	private void disableFailedAnswerBot(Registration registration) {
+		try (SqlSession tx = _dbService.db().openSession()) {
+			tx.getMapper(Users.class).disableFailedAnswerBot(registration.getId(), System.currentTimeMillis());
+			tx.commit();
+		}
+
+		stop(registration.getUsername());
 	}
 
 	private void stop(String userName) {
@@ -656,17 +668,10 @@ public class SipService implements ServletContextListener, RegistrationClientLis
 			}
 			
 			LOG.warn("Stopping {}registration '{}'.", temporary ? "temporary " : "", client.getUsername());
-			disableAnwserBot(registration.getUsername());
-			
-			if (!temporary) {
-				DBUserSettings userSettings;
-				try (SqlSession session = _dbService.db().openSession()) {
-					Users users = session.getMapper(Users.class);
-					userSettings = users.getSettingsById(registration.getBot().getUserId());
-				}
-				
-				MailService mailService = _mailService.getMailService();
-				mailService.sendDiableMail(userSettings, registration.getBot());
+			if (temporary) {
+				disableAnwserBot(registration.getUsername());
+			} else {
+				disableFailedAnswerBot(registration);
 			}
 		} else {
 			renewRegistration(client, registration);

@@ -43,6 +43,9 @@ message UserSettings {
 	
 	/** The sum of donations done by this user in cent. */
 	int credit;
+
+	/** Whether the user wants mails about problems of the installation. */
+	bool mailNotifications;
 }
 
 /** A user's authorization token. */
@@ -83,10 +86,10 @@ message AuthToken {
 	/** Whether this token is allowed to log-in to the website. */
 	boolean accessLogin;
 
-	/** Whether this token may read/author diagnostics (rules, signatures) up to SHADOW. */
+	/** Whether this token may read diagnostics and author scrub rules, except setting them live. */
 	boolean accessDiagnostics;
 
-	/** Whether this token holds the elevated admin capability (e.g. promoting a diagnostics rule to LIVE). */
+	/** Whether this token holds the elevated admin capability (e.g. setting a scrub rule live, or sending sample mails). */
 	boolean accessAdmin;
 
 	/** Whether this token may read the partner report exchange feed (granted by the operator only, no UI). */

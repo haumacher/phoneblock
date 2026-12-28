@@ -3,15 +3,15 @@
  */
 package de.haumacher.phoneblock.diag;
 
+import static de.haumacher.phoneblock.diag.DiagnosticsConfig.boolProp;
+import static de.haumacher.phoneblock.diag.DiagnosticsConfig.intProp;
+import static de.haumacher.phoneblock.diag.DiagnosticsConfig.strProp;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-
-import javax.naming.Context;
-import javax.naming.InitialContext;
-import javax.naming.NamingException;
 
 import org.apache.ibatis.session.SqlSession;
 import org.slf4j.Logger;
@@ -19,21 +19,19 @@ import org.slf4j.LoggerFactory;
 
 import de.haumacher.phoneblock.db.DB;
 import de.haumacher.phoneblock.db.DBService;
-import de.haumacher.phoneblock.db.Users;
-import de.haumacher.phoneblock.mail.MailServiceStarter;
 import de.haumacher.phoneblock.scheduler.SchedulerService;
 import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
 
 /**
- * Diagnostics ingestion (Phase 1): a scheduled reader that tails the server log,
+ * Diagnostics ingestion: a scheduled reader that tails the server log,
  * recognizes source-specific error lines (the dongle reports, first), normalizes
  * and scrubs them, and rolls up the {@code DIAG_*} aggregate tables. Decoupled
  * from the request path — nothing writes diagnostics synchronously on a request;
  * the log file is the buffer.
  *
- * <p>Config via JNDI ({@code java:comp/env/diagnostics/*}) or {@code -Ddiagnostics.*}
- * system properties; see {@code JNDI-CONFIGURATION.md}.</p>
+ * <p>For the settings see {@link DiagnosticsConfig}. What is made of the aggregates is up to the checks
+ * of the {@link NotificationService}.</p>
  */
 public class DiagnosticsService implements ServletContextListener {
 
@@ -43,13 +41,10 @@ public class DiagnosticsService implements ServletContextListener {
 
 	private final SchedulerService _scheduler;
 	private final DBService _db;
-	private final MailServiceStarter _mail;
 
 	private SegmentedLogReader _reader;
 	private DiagnosticsAggregator _aggregator;
 	private List<LineRecognizer> _recognizers;
-	private DiagnosticsMatcher _matcher;
-	private DongleSilenceDetector _silenceDetector;
 
 	private boolean _enabled;
 	private Path _logFile;
@@ -57,22 +52,15 @@ public class DiagnosticsService implements ServletContextListener {
 	private int _sampleCap = 20;
 	private int _retentionDays = 30;
 	private int _maxLinesPerPoll = 50_000;
-	private int _matchIntervalMinutes = 60;
-	private int _quietDays = 3;
-	private int _userDailyCap = 1;
-	private int _globalDailyCap = 100;
 	private boolean _serverSource = false;
 	private String _nodeId = "server";
-	private int _silenceDays = 10;
 
 	private ScheduledFuture<?> _ingestTask;
 	private ScheduledFuture<?> _retentionTask;
-	private ScheduledFuture<?> _matchTask;
 
-	public DiagnosticsService(SchedulerService scheduler, DBService db, MailServiceStarter mail) {
+	public DiagnosticsService(SchedulerService scheduler, DBService db) {
 		_scheduler = scheduler;
 		_db = db;
-		_mail = mail;
 	}
 
 	@Override
@@ -90,19 +78,15 @@ public class DiagnosticsService implements ServletContextListener {
 		_recognizers = _serverSource
 			? List.of(new DongleRecognizer(), new ServerRecognizer(_nodeId))
 			: List.of(new DongleRecognizer());
-		_matcher = new DiagnosticsMatcher(_quietDays);
-		_silenceDetector = new DongleSilenceDetector(_silenceDays);
 
-		LOG.info("Starting diagnostics ingestion from {} every {} min (sample cap {}, retention {} d); "
-			+ "matcher every {} min.", _logFile, _intervalMinutes, _sampleCap, _retentionDays, _matchIntervalMinutes);
+		LOG.info("Starting diagnostics ingestion from {} every {} min (sample cap {}, retention {} d).",
+			_logFile, _intervalMinutes, _sampleCap, _retentionDays);
 
 		long periodMs = _intervalMinutes * 60L * 1000L;
 		_ingestTask = _scheduler.scheduler().scheduleAtFixedRate(
 			this::safeRunIngest, 30_000L, periodMs, TimeUnit.MILLISECONDS);
 		_retentionTask = _scheduler.scheduler().scheduleAtFixedRate(
 			this::safeRunRetention, 60_000L, 24L * 60 * 60 * 1000, TimeUnit.MILLISECONDS);
-		_matchTask = _scheduler.scheduler().scheduleAtFixedRate(
-			this::safeRunMatch, 90_000L, _matchIntervalMinutes * 60L * 1000L, TimeUnit.MILLISECONDS);
 	}
 
 	@Override
@@ -113,9 +97,6 @@ public class DiagnosticsService implements ServletContextListener {
 		if (_retentionTask != null) {
 			_retentionTask.cancel(false);
 		}
-		if (_matchTask != null) {
-			_matchTask.cancel(false);
-		}
 	}
 
 	private void safeRunIngest() {
@@ -123,34 +104,6 @@ public class DiagnosticsService implements ServletContextListener {
 			runIngest();
 		} catch (Exception ex) {
 			LOG.error("Diagnostics ingestion failed.", ex);
-		}
-	}
-
-	private void safeRunMatch() {
-		try {
-			runMatch();
-		} catch (Exception ex) {
-			LOG.error("Diagnostics matcher failed.", ex);
-		}
-	}
-
-	/**
-	 * Evaluates the active rules against the current aggregates: classifies,
-	 * projects (SHADOW) or sends (LIVE) notifications, and rearms quiet matches.
-	 * The devices without contact for {@code silenceDays} are looked up in the same
-	 * run, so that a user gets one mail about everything.
-	 * Public for verification.
-	 */
-	public void runMatch() {
-		try (SqlSession session = _db.db().openSession()) {
-			DiagnosticsMapper mapper = session.getMapper(DiagnosticsMapper.class);
-			MailNotifier notifier = new MailNotifier(session,
-				_mail == null ? null : _mail.getMailService(), _userDailyCap, _globalDailyCap);
-			long now = System.currentTimeMillis();
-			_matcher.run(mapper, notifier, now);
-			_silenceDetector.run(mapper, session.getMapper(Users.class), notifier, now);
-			session.commit();
-			notifier.sendMails(now);
 		}
 	}
 
@@ -256,44 +209,7 @@ public class DiagnosticsService implements ServletContextListener {
 		_sampleCap = intProp("sampleCap", _sampleCap);
 		_retentionDays = intProp("retentionDays", _retentionDays);
 		_maxLinesPerPoll = intProp("maxLinesPerPoll", _maxLinesPerPoll);
-		_matchIntervalMinutes = intProp("matchIntervalMinutes", _matchIntervalMinutes);
-		_quietDays = intProp("quietDays", _quietDays);
-		_userDailyCap = intProp("userDailyCap", _userDailyCap);
-		_globalDailyCap = intProp("globalDailyCap", _globalDailyCap);
 		_serverSource = boolProp("serverSource", _serverSource);
 		_nodeId = strProp("nodeId", _nodeId);
-		_silenceDays = intProp("silenceDays", _silenceDays);
-	}
-
-	private static String strProp(String name, String defaultValue) {
-		try {
-			InitialContext initCtx = new InitialContext();
-			Context envCtx = (Context) initCtx.lookup("java:comp/env");
-			Object value = envCtx.lookup("diagnostics/" + name);
-			if (value != null) {
-				return value.toString();
-			}
-		} catch (NamingException ex) {
-			// Fall through to system property / default.
-		}
-		return System.getProperty("diagnostics." + name, defaultValue);
-	}
-
-	private static int intProp(String name, int defaultValue) {
-		String value = strProp(name, null);
-		if (value == null) {
-			return defaultValue;
-		}
-		try {
-			return Integer.parseInt(value.trim());
-		} catch (NumberFormatException ex) {
-			LOG.warn("Invalid integer for diagnostics.{}: '{}' — using {}.", name, value, defaultValue);
-			return defaultValue;
-		}
-	}
-
-	private static boolean boolProp(String name, boolean defaultValue) {
-		String value = strProp(name, null);
-		return value == null ? defaultValue : Boolean.parseBoolean(value.trim());
 	}
 }

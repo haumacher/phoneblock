@@ -4,10 +4,9 @@ CREATE TABLE PROPERTIES (
 	CONSTRAINT PROPERTIES_PK PRIMARY KEY (NAME)
 );
 
-INSERT INTO PROPERTIES (NAME, VAL) VALUES('db.version', '59');
+INSERT INTO PROPERTIES (NAME, VAL) VALUES('db.version', '60');
 INSERT INTO PROPERTIES (NAME, VAL) VALUES('blocklist.version', '1');
 INSERT INTO PROPERTIES (NAME, VAL) VALUES('diag.ruleset.version', '1');
-INSERT INTO PROPERTIES (NAME, VAL) VALUES('diag.mail.enabled', 'false');
 
 
 CREATE TABLE NUMBERS (
@@ -210,6 +209,9 @@ CREATE TABLE USERS (
 	FLAG_DAY INTEGER DEFAULT 0 NOT NULL,
 	FLAG_COUNT INTEGER DEFAULT 0 NOT NULL,
 
+	-- Whether the user wants mails about problems of the installation.
+	MAIL_NOTIFICATIONS BOOLEAN DEFAULT TRUE NOT NULL,
+
 	CONSTRAINT USERS_PK PRIMARY KEY (ID)
 );
 
@@ -296,6 +298,8 @@ CREATE TABLE ANSWERBOT_SIP (
 	WILDCARDS BOOLEAN DEFAULT true NOT NULL,
 	ACCEPT_LOCAL BOOLEAN DEFAULT TRUE NOT NULL,
 	RETENTION_PERIOD VARCHAR(10) DEFAULT 'NEVER',
+	-- Whether the server has disabled it, because it could no longer be registered.
+	DISABLED_BY_SERVER BOOLEAN DEFAULT FALSE NOT NULL,
 	CONSTRAINT ANSWERBOT_SIP_PK PRIMARY KEY (ID),
 	CONSTRAINT ANSWERBOT_SIP_UN UNIQUE (USERNAME),
 	CONSTRAINT ANSWERBOT_SIP_FK FOREIGN KEY (USERID) REFERENCES USERS(ID) ON DELETE CASCADE ON UPDATE RESTRICT
@@ -424,7 +428,6 @@ CREATE TABLE DIAG_SIGNATURE (
 	SOURCE CHARACTER VARYING(32) NOT NULL,
 	SIGNATURE CHARACTER VARYING(1024) NOT NULL,
 	TAG CHARACTER VARYING(64) DEFAULT '' NOT NULL,
-	CATEGORY CHARACTER VARYING(64),
 	SAMPLE_MESSAGE CHARACTER VARYING(1024) DEFAULT '' NOT NULL,
 	FIRST_SEEN BIGINT DEFAULT 0 NOT NULL,
 	LAST_SEEN BIGINT DEFAULT 0 NOT NULL,
@@ -432,7 +435,7 @@ CREATE TABLE DIAG_SIGNATURE (
 	CONSTRAINT DIAG_SIGNATURE_PK PRIMARY KEY (SIG_ID)
 );
 
-CREATE INDEX DIAG_SIGNATURE_SOURCE_IDX ON DIAG_SIGNATURE (SOURCE, CATEGORY);
+CREATE INDEX DIAG_SIGNATURE_SOURCE_IDX ON DIAG_SIGNATURE (SOURCE);
 
 CREATE TABLE DIAG_ORIGIN_SIGNATURE (
 	SIG_ID CHARACTER(40) NOT NULL,
@@ -475,55 +478,22 @@ CREATE TABLE DIAG_INGEST_CURSOR (
 	CONSTRAINT DIAG_INGEST_CURSOR_PK PRIMARY KEY (STREAM_ID)
 );
 
--- Diagnostics rule engine + notification ledger; see db-migration-47.sql.
-CREATE TABLE DIAG_RULE (
-	ID BIGINT NOT NULL AUTO_INCREMENT,
-	NAME CHARACTER VARYING(128) DEFAULT '' NOT NULL,
-	SOURCE CHARACTER VARYING(32),
-	MATCH_TAG CHARACTER VARYING(64),
-	MATCH_REGEX CHARACTER VARYING(512) NOT NULL,
-	CATEGORY CHARACTER VARYING(64) DEFAULT '' NOT NULL,
-	ACTOR CHARACTER VARYING(8) DEFAULT 'NONE' NOT NULL,
-	MIN_DISTINCT_DAYS INTEGER DEFAULT 1 NOT NULL,
-	MIN_EVENTS INTEGER DEFAULT 1 NOT NULL,
-	TEMPLATE_KEY CHARACTER VARYING(64),
-	STATE CHARACTER VARYING(8) DEFAULT 'DRAFT' NOT NULL,
-	AUTHOR CHARACTER VARYING(64) DEFAULT '' NOT NULL,
-	NOTES CHARACTER VARYING(1024) DEFAULT '' NOT NULL,
-	CREATED BIGINT DEFAULT 0 NOT NULL,
-	UPDATED BIGINT DEFAULT 0 NOT NULL,
-	CONSTRAINT DIAG_RULE_PK PRIMARY KEY (ID)
-);
-
-CREATE INDEX DIAG_RULE_STATE_IDX ON DIAG_RULE (STATE);
-
-CREATE TABLE DIAG_TEMPLATE (
-	ID BIGINT NOT NULL AUTO_INCREMENT,
-	TEMPLATE_KEY CHARACTER VARYING(64) NOT NULL,
-	LANG CHARACTER VARYING(8) DEFAULT 'de' NOT NULL,
-	SUBJECT CHARACTER VARYING(256) DEFAULT '' NOT NULL,
-	BODY CHARACTER VARYING(8192) DEFAULT '' NOT NULL,
-	UPDATED BIGINT DEFAULT 0 NOT NULL,
-	CONSTRAINT DIAG_TEMPLATE_PK PRIMARY KEY (ID),
-	CONSTRAINT DIAG_TEMPLATE_KEY_UQ UNIQUE (TEMPLATE_KEY, LANG)
-);
-
+-- The notification mails sent, one row per case: SENT while the problem exists, CLEARED afterwards.
+-- CHECK_NAME is the check that found the problem, see NotificationService.
 CREATE TABLE DIAG_NOTIFICATION (
 	ID BIGINT NOT NULL AUTO_INCREMENT,
 	SOURCE CHARACTER VARYING(32) NOT NULL,
 	ORIGIN_ID CHARACTER VARYING(128) NOT NULL,
 	USER_ID CHARACTER VARYING(64),
-	RULE_ID BIGINT NOT NULL,
-	STATE CHARACTER VARYING(12) DEFAULT 'PENDING' NOT NULL,
-	DRY_RUN BOOLEAN DEFAULT FALSE NOT NULL,
+	CHECK_NAME CHARACTER VARYING(64) NOT NULL,
+	STATE CHARACTER VARYING(12) DEFAULT 'SENT' NOT NULL,
 	FIRST_MATCHED BIGINT DEFAULT 0 NOT NULL,
 	SENT_AT BIGINT,
 	CLEARED_AT BIGINT,
 	CONSTRAINT DIAG_NOTIFICATION_PK PRIMARY KEY (ID)
 );
 
-CREATE INDEX DIAG_NOTIFICATION_LATCH_IDX ON DIAG_NOTIFICATION (RULE_ID, ORIGIN_ID, STATE);
-CREATE INDEX DIAG_NOTIFICATION_SENT_IDX ON DIAG_NOTIFICATION (STATE, SENT_AT);
+CREATE INDEX DIAG_NOTIFICATION_CASE_IDX ON DIAG_NOTIFICATION (CHECK_NAME, ORIGIN_ID, STATE);
 
 -- Hot-editable anonymizer rules, layered on top of the built-in Scrubber
 -- baseline; see db-migration-52.sql. Three signature-collapse rules are seeded
@@ -548,61 +518,3 @@ CREATE INDEX DIAG_SCRUB_RULE_STATE_IDX ON DIAG_SCRUB_RULE (STATE);
 INSERT INTO DIAG_SCRUB_RULE (NAME, SOURCE, PATTERN, REPLACEMENT, APPLIES_TO, STATE) VALUES ('diag-dyndns-host', 'SERVER', '(wrong password \(\d+ characters\): ).*', '$1<DYNDNS-HOST>', 'SIGNATURE', 'LIVE');
 INSERT INTO DIAG_SCRUB_RULE (NAME, SOURCE, PATTERN, REPLACEMENT, APPLIES_TO, STATE) VALUES ('diag-addressbook-path', 'SERVER', '(/phoneblock/contacts/addresses/)[^/]+/[^''\s]*', '$1<BOOK>/<CARD>', 'BOTH', 'LIVE');
 INSERT INTO DIAG_SCRUB_RULE (NAME, SOURCE, PATTERN, REPLACEMENT, APPLIES_TO, STATE) VALUES ('diag-address-card', 'SERVER', '(Prevent deleting card: ).*', '$1<CARD>', 'BOTH', 'LIVE');
-
-INSERT INTO DIAG_TEMPLATE (TEMPLATE_KEY, LANG, SUBJECT, BODY, UPDATED) VALUES
-	('help-register-rejected', 'de',
-	 'Dein PhoneBlock-Dongle kann sich nicht anmelden',
-	 '<p>dein PhoneBlock-Dongle {device} versucht seit mehreren Tagen vergeblich, sich bei deiner Fritz!Box anzumelden - die Anmeldung (SIP REGISTER) wird abgelehnt.</p><p>Bitte prüfe in der Fritz!Box unter "Telefonie / Telefoniegeräte" den Benutzernamen und die Nebenstelle des IP-Telefons, das du für PhoneBlock eingerichtet hast.</p>',
-	 0);
-
-INSERT INTO DIAG_RULE (NAME, SOURCE, MATCH_TAG, MATCH_REGEX, CATEGORY, ACTOR, MIN_DISTINCT_DAYS, MIN_EVENTS, TEMPLATE_KEY, STATE, AUTHOR, NOTES, CREATED, UPDATED) VALUES
-	('SIP registration rejected', 'DONGLE', 'sip', 'REGISTER rejected', 'user-install-sip', 'USER', 2, 5, 'help-register-rejected', 'SHADOW', 'seed', 'Wrong SIP user / extension in the Fritz!Box.', 0, 0),
-	('rate API rejects submissions', 'DONGLE', 'api', 'rate: HTTP', 'firmware-bug', 'DEV', 1, 10, NULL, 'SHADOW', 'seed', 'See issue #469 (wildcards / non-E.164 to /api/rate).', 0, 0),
-	('WiFi transient disconnects', 'DONGLE', 'wifi', 'disconnected', 'environmental', 'NONE', 1, 1, NULL, 'SHADOW', 'seed', 'Noisy RF/environment; classify only.', 0, 0);
-
-INSERT INTO DIAG_TEMPLATE (TEMPLATE_KEY, LANG, SUBJECT, BODY, UPDATED) VALUES
-	('help-internet-exposed', 'de',
-	 'Sicherheitshinweis: Dein PhoneBlock-Dongle ist aus dem Internet erreichbar',
-	 '<p>wir haben festgestellt, dass die Weboberfläche deines PhoneBlock-Dongles {device} aus dem Internet erreichbar ist: Das Gerät hat Anfragen aus dem Internet erhalten und abgewiesen.</p><p><strong>Das ist ein Sicherheitsrisiko.</strong> Der Dongle ist für den Betrieb im Heimnetz gedacht und muss nicht aus dem Internet erreichbar sein.</p><p>Bitte prüfe die Einstellungen deines Routers (z. B. Fritz!Box) und entferne eine eventuell eingerichtete Portfreigabe bzw. "Exposed Host"/DMZ-Regel, die auf den Dongle zeigt.</p>',
-	 0);
-
-INSERT INTO DIAG_RULE (NAME, SOURCE, MATCH_TAG, MATCH_REGEX, CATEGORY, ACTOR, MIN_DISTINCT_DAYS, MIN_EVENTS, TEMPLATE_KEY, STATE, AUTHOR, NOTES, CREATED, UPDATED) VALUES
-	('Dongle web UI internet-exposed', 'DONGLE', 'web_auth', 'request from the internet refused', 'security-exposed', 'USER', 1, 1, 'help-internet-exposed', 'SHADOW', 'seed', 'The dongle (2.0.3+) refused a request from a client known to be on the internet; logged at most once a day (#476). Fires on first detection.', 0, 0);
-
-INSERT INTO DIAG_TEMPLATE (TEMPLATE_KEY, LANG, SUBJECT, BODY, UPDATED) VALUES
-	('help-device-silent', 'de',
-	 'Meldet sich dein PhoneBlock-Dongle noch?',
-	 '<p>dein PhoneBlock-Dongle {device} hat sich seit dem {lastContact} nicht mehr bei PhoneBlock gemeldet.</p><p>Falls du das Gerät bewusst außer Betrieb genommen hast, kannst du diese Nachricht ignorieren.</p><p>Andernfalls prüfe bitte, ob der Dongle mit Strom versorgt und mit deinem Heimnetz (WLAN/LAN) verbunden ist.</p>',
-	 0);
-
-INSERT INTO DIAG_RULE (NAME, SOURCE, MATCH_TAG, MATCH_REGEX, CATEGORY, ACTOR, MIN_DISTINCT_DAYS, MIN_EVENTS, TEMPLATE_KEY, STATE, AUTHOR, NOTES, CREATED, UPDATED) VALUES
-	('Dongle silent (no contact)', 'DONGLE-LIVENESS', NULL, '(?!)', 'device-silent', 'USER', 1, 1, 'help-device-silent', 'SHADOW', 'seed', 'Heartbeat gap: no token use for several days. Detected by DongleSilenceDetector, not the signature matcher.', 0, 0);
-
--- English versions of the help-mail templates (see db-migration-51.sql).
-INSERT INTO DIAG_TEMPLATE (TEMPLATE_KEY, LANG, SUBJECT, BODY, UPDATED) VALUES
-	('help-register-rejected', 'en',
-	 'Your PhoneBlock dongle cannot register',
-	 '<p>your PhoneBlock dongle {device} has been trying to register with your Fritz!Box for several days without success - the registration (SIP REGISTER) is being rejected.</p><p>Please check the user name and the extension of the IP phone you set up for PhoneBlock, in your Fritz!Box under "Telephony / Telephony devices".</p>',
-	 0),
-	('help-internet-exposed', 'en',
-	 'Security notice: your PhoneBlock dongle is reachable from the internet',
-	 '<p>we have detected that the web interface of your PhoneBlock dongle {device} is reachable from the internet: the device has received and refused requests from the internet.</p><p><strong>This is a security risk.</strong> The dongle is meant to run on your home network and does not need to be reachable from the internet.</p><p>Please check your router settings (e.g. Fritz!Box) and remove any port forwarding or "Exposed Host"/DMZ rule that points to the dongle.</p>',
-	 0),
-	('help-device-silent', 'en',
-	 'Is your PhoneBlock dongle still there?',
-	 '<p>your PhoneBlock dongle {device} has not contacted PhoneBlock since {lastContact}.</p><p>If you have intentionally taken the device out of service, you can ignore this message.</p><p>Otherwise, please check that the dongle has power and is connected to your home network (Wi-Fi/LAN).</p>',
-	 0);
-
--- The greeting and the closing around the texts above; see db-migration-58.sql.
-INSERT INTO DIAG_TEMPLATE (TEMPLATE_KEY, LANG, SUBJECT, BODY, UPDATED) VALUES
-	('help-frame', 'de', 'Hinweise zu deinem PhoneBlock-Dongle',
-	 '<p>Hallo,</p>{problems}<p>Viele Grüße<br/>Dein PhoneBlock-Team</p>', 0),
-	('help-frame', 'en', 'Notes on your PhoneBlock dongle',
-	 '<p>Hello,</p>{problems}<p>Best regards,<br/>Your PhoneBlock team</p>', 0);
-
--- The list of dongles for a user with several ones; see db-migration-59.sql.
-INSERT INTO DIAG_TEMPLATE (TEMPLATE_KEY, LANG, SUBJECT, BODY, UPDATED) VALUES
-	('help-devices', 'de', 'Deine PhoneBlock-Dongles',
-	 '<p>Deine Dongles und ihr letzter Kontakt zu PhoneBlock:</p><ul>{devices}</ul><p>In deinen <a href="{settingsUrl}">Einstellungen</a> kannst du jedem Dongle einen Namen geben, der dann in solchen Mails steht.</p>', 0),
-	('help-devices', 'en', 'Your PhoneBlock dongles',
-	 '<p>Your dongles and their last contact with PhoneBlock:</p><ul>{devices}</ul><p>In your <a href="{settingsUrl}">settings</a> you can give each dongle a name, which is then used in mails like this one.</p>', 0);
