@@ -601,6 +601,9 @@ public class DB {
 					// primary key, one summary per number and language (#160), via the script; no
 					// Java hook needed.
 
+					// migration 58 moves greeting and closing of the diagnostics mails to a
+					// template of their own via the script; no Java hook needed.
+
 					users.updateProperty("db.version", Integer.toString(version));
 					session.commit();
 				}

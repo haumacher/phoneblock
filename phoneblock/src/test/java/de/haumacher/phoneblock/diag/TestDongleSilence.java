@@ -37,7 +37,7 @@ public class TestDongleSilence {
 	private DB _db;
 
 	private static class NoopNotifier implements Notifier {
-		@Override public boolean notifyUser(DiagRule r, String s, String o, String u) { return false; }
+		@Override public void notifyUser(UserProblem problem) {}
 		@Override public void notifyDev(DiagRule r, String s, String o, String u) {}
 	}
 
@@ -103,7 +103,7 @@ public class TestDongleSilence {
 
 		DongleSilenceDetector.Stats stats = runSilence(NOW);
 
-		assertEquals(1, stats.notified());
+		assertEquals(1, stats.recorded());
 		assertEquals(1, scalar("SELECT COUNT(*) FROM DIAG_NOTIFICATION"));
 		assertEquals("11111111-1111-1111-1111-111111111111", text("SELECT ORIGIN_ID FROM DIAG_NOTIFICATION"));
 		assertEquals("PENDING", text("SELECT STATE FROM DIAG_NOTIFICATION")); // SHADOW -> dry-run
@@ -143,7 +143,13 @@ public class TestDongleSilence {
 
 		List<String> mails = new ArrayList<>();
 		Notifier notifier = new Notifier() {
-			@Override public boolean notifyUser(DiagRule r, String s, String o, String u) { return mails.add(o); }
+			@Override public void notifyUser(UserProblem problem) {
+				mails.add(problem.originId());
+				try (SqlSession s = _db.openSession()) {
+					problem.recordSent(s.getMapper(DiagnosticsMapper.class), NOW + DAY);
+					s.commit();
+				}
+			}
 			@Override public void notifyDev(DiagRule r, String s, String o, String u) {}
 		};
 		try (Connection c = _dataSource.getConnection(); Statement s = c.createStatement()) {
@@ -152,5 +158,29 @@ public class TestDongleSilence {
 		runSilence(NOW + DAY, notifier);
 		runSilence(NOW + 2 * DAY, notifier);
 		assertEquals(List.of(uuid), mails);
+	}
+
+	/**
+	 * A device without contact for more than a month is given up: no mail when the rule is set to
+	 * LIVE, but the case recorded for it stays open.
+	 */
+	@Test
+	public void testNoMailForDeviceGivenUp() throws Exception {
+		dongleToken("lost@x.de", "11111111-1111-1111-1111-111111111111", NOW - 10 * DAY);
+		runSilence(NOW);
+		assertEquals(1, scalar("SELECT COUNT(*) FROM DIAG_NOTIFICATION"));
+		dongleToken("recent@x.de", "22222222-2222-2222-2222-222222222222", NOW + 5 * DAY);
+
+		List<String> due = new ArrayList<>();
+		Notifier notifier = new Notifier() {
+			@Override public void notifyUser(UserProblem problem) { due.add(problem.userId()); }
+			@Override public void notifyDev(DiagRule r, String s, String o, String u) {}
+		};
+		try (Connection c = _dataSource.getConnection(); Statement s = c.createStatement()) {
+			s.executeUpdate("UPDATE DIAG_RULE SET STATE = 'LIVE' WHERE NAME = '" + DongleSilenceDetector.RULE_NAME + "'");
+		}
+		runSilence(NOW + 21 * DAY, notifier);
+		assertEquals(List.of("recent@x.de"), due);
+		assertEquals("PENDING", text("SELECT STATE FROM DIAG_NOTIFICATION"));
 	}
 }

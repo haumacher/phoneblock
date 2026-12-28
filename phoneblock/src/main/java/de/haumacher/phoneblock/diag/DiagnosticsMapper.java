@@ -184,10 +184,6 @@ public interface DiagnosticsMapper {
 
 	// ---- Notification ledger ----
 
-	@Select("SELECT COUNT(*) FROM DIAG_NOTIFICATION "
-			+ "WHERE RULE_ID = #{ruleId} AND ORIGIN_ID = #{originId} AND STATE IN ('PENDING', 'SENT')")
-	int countActiveNotifications(@Param("ruleId") long ruleId, @Param("originId") String originId);
-
 	/** The origins with an open case of the given rule. */
 	@Select("SELECT DISTINCT ORIGIN_ID FROM DIAG_NOTIFICATION "
 			+ "WHERE RULE_ID = #{ruleId} AND STATE IN ('PENDING', 'SENT')")
@@ -211,18 +207,29 @@ public interface DiagnosticsMapper {
 	int clearNotifications(@Param("ruleId") long ruleId, @Param("originId") String originId,
 			@Param("clearedAt") long clearedAt);
 
-	@Select("SELECT COUNT(*) FROM DIAG_NOTIFICATION WHERE STATE='SENT' AND DRY_RUN=FALSE AND SENT_AT >= #{cutoff}")
-	long countSentSince(long cutoff);
+	/** The origins with an open case the user got a mail about. */
+	@Select("SELECT DISTINCT ORIGIN_ID FROM DIAG_NOTIFICATION "
+			+ "WHERE RULE_ID = #{ruleId} AND STATE = 'SENT' AND DRY_RUN = FALSE")
+	List<String> sentNotificationOrigins(long ruleId);
 
-	@Select("SELECT COUNT(*) FROM DIAG_NOTIFICATION "
-			+ "WHERE STATE='SENT' AND DRY_RUN=FALSE AND USER_ID=#{userId} AND SENT_AT >= #{cutoff}")
-	long countSentForUserSince(@Param("userId") String userId, @Param("cutoff") long cutoff);
+	/**
+	 * The mails sent after the given time, one entry with the receiver per mail.
+	 *
+	 * <p>
+	 * All cases of one mail have the same time. A case closed since then still counts, an alert for
+	 * the developers is no mail.
+	 * </p>
+	 */
+	@Select("SELECT USER_ID FROM (SELECT DISTINCT n.USER_ID, n.SENT_AT FROM DIAG_NOTIFICATION n "
+			+ "JOIN DIAG_RULE r ON r.ID = n.RULE_ID WHERE n.STATE IN ('SENT', 'CLEARED') AND n.DRY_RUN = FALSE "
+			+ "AND r.ACTOR = 'USER' AND n.USER_ID IS NOT NULL AND n.SENT_AT > #{cutoff}) m")
+	List<String> mailsSentSince(long cutoff);
 
 	// ---- Dongle liveness (silence) detection over the TOKENS table ----
 
 	// The latest token per dongle device (device id parsed from the User-Agent),
 	// restricted to devices that were active (LASTACCESS > 0) but have not checked
-	// in since #{cutoff}.
+	// in since #{cutoff}, but still had after #{oldest}.
 	String LATEST_DONGLE_TOKEN = "SELECT DEVICEID, USERID, LASTACCESS, CREATED, ID FROM ("
 			+ "SELECT d.*, ROW_NUMBER() OVER (PARTITION BY DEVICEID ORDER BY CREATED DESC, ID DESC) AS RN FROM ("
 			+ "SELECT t.ID, t.USERID AS USERID, t.CREATED, t.LASTACCESS AS LASTACCESS, "
@@ -230,8 +237,8 @@ public interface DiagnosticsMapper {
 			+ "FROM TOKENS t WHERE t.USERAGENT LIKE 'PhoneBlock-Dongle/%(%)') d) r WHERE r.RN = 1";
 
 	@Select("SELECT DEVICEID, USERID, LASTACCESS FROM (" + LATEST_DONGLE_TOKEN
-			+ ") x WHERE x.LASTACCESS > 0 AND x.LASTACCESS < #{cutoff}")
-	List<SilentDongle> findSilentDongles(long cutoff);
+			+ ") x WHERE x.LASTACCESS > #{oldest} AND x.LASTACCESS < #{cutoff}")
+	List<SilentDongle> findSilentDongles(@Param("oldest") long oldest, @Param("cutoff") long cutoff);
 
 	@Update("UPDATE DIAG_NOTIFICATION SET STATE='CLEARED', CLEARED_AT=#{clearedAt} "
 			+ "WHERE RULE_ID=#{ruleId} AND STATE IN ('PENDING', 'SENT') AND ORIGIN_ID IN ("

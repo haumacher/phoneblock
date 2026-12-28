@@ -170,6 +170,7 @@
 			"post": {
 				"tags": ["author"],
 				"summary": "Create or update a mail template (by templateKey + lang).",
+				"description": "The body of a problem's template is a section of a mail, without greeting and closing: these are in the template 'help-frame', whose placeholder {problems} takes the sections of all problems of the user. The subject of a problem's template is used when the mail is about this kind of problem only. {deviceId} names all devices concerned, separated by commas.",
 				"requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TemplateUpsert" } } } },
 				"responses": {
 					"200": { "description": "The stored template.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Template" } } } },
@@ -180,7 +181,7 @@
 		"/admin/diag/mail/preview": {
 			"post": {
 				"tags": ["experiment"],
-				"summary": "Render a template with placeholder substitution (no side effects).",
+				"summary": "Render the mail about a single problem with the given template (no side effects).",
 				"requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MailPreviewRequest" } } } },
 				"responses": {
 					"200": { "description": "Rendered subject/body.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MailPreview" } } } },

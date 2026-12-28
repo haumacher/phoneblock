@@ -798,11 +798,11 @@ A scheduled reader that tails the server's rolling log, recognizes source-specif
 | `diagnostics/maxLinesPerPoll` | Integer | `50000` | Upper bound on lines processed per transaction; a larger backlog is caught up over successive polls. |
 | `diagnostics/matchIntervalMinutes` | Integer | `60` | How often the rule matcher evaluates the aggregates. |
 | `diagnostics/quietDays` | Integer | `3` | After this many days without a new event, a latched notification is cleared (rearmed) so a recurrence re-notifies. |
-| `diagnostics/userDailyCap` | Integer | `3` | Max diagnostics help mails per user per day. |
-| `diagnostics/globalDailyCap` | Integer | `100` | Max diagnostics help mails across the fleet per day. |
+| `diagnostics/userDailyCap` | Integer | `1` | Max diagnostics help mails per user within 24 hours. One mail has all problems of all devices of the user; what comes up later waits for the next one. |
+| `diagnostics/globalDailyCap` | Integer | `100` | Max diagnostics help mails to all users together within 24 hours. The remaining users get theirs once the cap allows it. |
 | `diagnostics/serverSource` | Boolean | `false` | Also ingest the server's own native WARN/ERROR log lines as `source=SERVER` (the second source). Off by default. |
 | `diagnostics/nodeId` | String | `server` | The `origin_id` used for `SERVER`-source events. |
-| `diagnostics/silenceDays` | Integer | `5` | A dongle whose auth token has not been used (daily self-test) for this many days is treated as silent — nudged via the `"Dongle silent (no contact)"` rule (a heartbeat gap over `TOKENS`, not a log signal). |
+| `diagnostics/silenceDays` | Integer | `10` | A dongle whose auth token has not been used (daily self-test) for this many days is treated as silent — nudged via the `"Dongle silent (no contact)"` rule (a heartbeat gap over `TOKENS`, not a log signal). After 30 days without contact, the device is given up and its user gets no mail any more, so the value must be below 30. |
 
 ### Introspection REST API & token capabilities
 

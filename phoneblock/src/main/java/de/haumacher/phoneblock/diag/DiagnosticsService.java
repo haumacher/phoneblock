@@ -19,7 +19,7 @@ import org.slf4j.LoggerFactory;
 
 import de.haumacher.phoneblock.db.DB;
 import de.haumacher.phoneblock.db.DBService;
-import de.haumacher.phoneblock.mail.MailService;
+import de.haumacher.phoneblock.db.Users;
 import de.haumacher.phoneblock.mail.MailServiceStarter;
 import de.haumacher.phoneblock.scheduler.SchedulerService;
 import jakarta.servlet.ServletContextEvent;
@@ -49,7 +49,6 @@ public class DiagnosticsService implements ServletContextListener {
 	private DiagnosticsAggregator _aggregator;
 	private List<LineRecognizer> _recognizers;
 	private DiagnosticsMatcher _matcher;
-	private Notifier _notifier;
 	private DongleSilenceDetector _silenceDetector;
 
 	private boolean _enabled;
@@ -60,16 +59,15 @@ public class DiagnosticsService implements ServletContextListener {
 	private int _maxLinesPerPoll = 50_000;
 	private int _matchIntervalMinutes = 60;
 	private int _quietDays = 3;
-	private int _userDailyCap = 3;
+	private int _userDailyCap = 1;
 	private int _globalDailyCap = 100;
 	private boolean _serverSource = false;
 	private String _nodeId = "server";
-	private int _silenceDays = 5;
+	private int _silenceDays = 10;
 
 	private ScheduledFuture<?> _ingestTask;
 	private ScheduledFuture<?> _retentionTask;
 	private ScheduledFuture<?> _matchTask;
-	private ScheduledFuture<?> _silenceTask;
 
 	public DiagnosticsService(SchedulerService scheduler, DBService db, MailServiceStarter mail) {
 		_scheduler = scheduler;
@@ -93,8 +91,6 @@ public class DiagnosticsService implements ServletContextListener {
 			? List.of(new DongleRecognizer(), new ServerRecognizer(_nodeId))
 			: List.of(new DongleRecognizer());
 		_matcher = new DiagnosticsMatcher(_quietDays);
-		MailService mailService = _mail == null ? null : _mail.getMailService();
-		_notifier = new MailNotifier(_db, mailService, _userDailyCap, _globalDailyCap);
 		_silenceDetector = new DongleSilenceDetector(_silenceDays);
 
 		LOG.info("Starting diagnostics ingestion from {} every {} min (sample cap {}, retention {} d); "
@@ -107,8 +103,6 @@ public class DiagnosticsService implements ServletContextListener {
 			this::safeRunRetention, 60_000L, 24L * 60 * 60 * 1000, TimeUnit.MILLISECONDS);
 		_matchTask = _scheduler.scheduler().scheduleAtFixedRate(
 			this::safeRunMatch, 90_000L, _matchIntervalMinutes * 60L * 1000L, TimeUnit.MILLISECONDS);
-		_silenceTask = _scheduler.scheduler().scheduleAtFixedRate(
-			this::safeRunSilence, 120_000L, 24L * 60 * 60 * 1000, TimeUnit.MILLISECONDS);
 	}
 
 	@Override
@@ -121,9 +115,6 @@ public class DiagnosticsService implements ServletContextListener {
 		}
 		if (_matchTask != null) {
 			_matchTask.cancel(false);
-		}
-		if (_silenceTask != null) {
-			_silenceTask.cancel(false);
 		}
 	}
 
@@ -146,34 +137,20 @@ public class DiagnosticsService implements ServletContextListener {
 	/**
 	 * Evaluates the active rules against the current aggregates: classifies,
 	 * projects (SHADOW) or sends (LIVE) notifications, and rearms quiet matches.
+	 * The devices without contact for {@code silenceDays} are looked up in the same
+	 * run, so that a user gets one mail about everything.
 	 * Public for verification.
 	 */
 	public void runMatch() {
 		try (SqlSession session = _db.db().openSession()) {
 			DiagnosticsMapper mapper = session.getMapper(DiagnosticsMapper.class);
-			_matcher.run(mapper, _notifier, System.currentTimeMillis());
+			MailNotifier notifier = new MailNotifier(session,
+				_mail == null ? null : _mail.getMailService(), _userDailyCap, _globalDailyCap);
+			long now = System.currentTimeMillis();
+			_matcher.run(mapper, notifier, now);
+			_silenceDetector.run(mapper, session.getMapper(Users.class), notifier, now);
 			session.commit();
-		}
-	}
-
-	private void safeRunSilence() {
-		try {
-			runSilence();
-		} catch (Exception ex) {
-			LOG.error("Diagnostics silence check failed.", ex);
-		}
-	}
-
-	/**
-	 * Nudges (or, in shadow, projects) users whose dongle has stopped its daily
-	 * token checks for {@code silenceDays}. Public for verification.
-	 */
-	public void runSilence() {
-		try (SqlSession session = _db.db().openSession()) {
-			DiagnosticsMapper mapper = session.getMapper(DiagnosticsMapper.class);
-			de.haumacher.phoneblock.db.Users users = session.getMapper(de.haumacher.phoneblock.db.Users.class);
-			_silenceDetector.run(mapper, users, _notifier, System.currentTimeMillis());
-			session.commit();
+			notifier.sendMails(now);
 		}
 	}
 

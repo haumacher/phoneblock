@@ -3,6 +3,9 @@
  */
 package de.haumacher.phoneblock.diag;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,14 +32,20 @@ public class DongleSilenceDetector {
 
 	private static final long DAY_MS = 86_400_000L;
 
+	/**
+	 * A device without contact for longer than this is given up: its user gets no mail any more (e.g.
+	 * when the rule is set to {@code LIVE}).
+	 */
+	static final int MAX_SILENCE_DAYS = 30;
+
 	private final int _silenceDays;
 
 	public DongleSilenceDetector(int silenceDays) {
 		_silenceDays = silenceDays;
 	}
 
-	/** Outcome of one silence pass. */
-	public record Stats(int notified, int cleared) {}
+	/** Outcome of one silence pass: devices newly recorded in SHADOW, and cases closed. */
+	public record Stats(int recorded, int cleared) {}
 
 	public Stats run(DiagnosticsMapper mapper, Users users, Notifier notifier, long now) {
 		DiagRule rule = mapper.getRuleByName(RULE_NAME);
@@ -56,34 +65,33 @@ public class DongleSilenceDetector {
 		// Rearm: a device that has checked in again (last access back within the
 		// window) clears its latched silence notification.
 		int cleared = mapper.clearReturnedSilentNotifications(rule.getId(), cutoff, now);
-		if (live) {
-			// What the rule only recorded in SHADOW must not keep the mail from being sent.
-			cleared += mapper.clearDryRunNotifications(rule.getId(), now);
-		}
 
-		int notified = 0;
-		for (SilentDongle device : mapper.findSilentDongles(cutoff)) {
-			if (mapper.countActiveNotifications(rule.getId(), device.getDeviceId()) > 0) {
+		// A case only recorded in SHADOW must not keep the mail from being sent. It stays open until
+		// then, so the devices given up remain visible.
+		Set<String> known = new HashSet<>(live
+			? mapper.sentNotificationOrigins(rule.getId())
+			: mapper.activeNotificationOrigins(rule.getId()));
+
+		int recorded = 0;
+		for (SilentDongle device : mapper.findSilentDongles(now - MAX_SILENCE_DAYS * DAY_MS, cutoff)) {
+			if (known.contains(device.getDeviceId())) {
 				continue; // already latched — one nudge per silence period.
 			}
 			String userName = users.getUserName(device.getUserId());
 
-			if (!live) {
+			if (live) {
+				notifier.notifyUser(new UserProblem(rule, source, device.getDeviceId(), userName));
+			} else {
 				// SHADOW: project what LIVE would do, send nothing.
 				mapper.insertNotification(source, device.getDeviceId(), userName, rule.getId(),
 					"PENDING", true, now, null);
-				notified++;
-			} else if (notifier.notifyUser(rule, source, device.getDeviceId(), userName)) {
-				mapper.insertNotification(source, device.getDeviceId(), userName, rule.getId(),
-					"SENT", false, now, now);
-				notified++;
+				recorded++;
 			}
 		}
 
-		if (notified > 0 || cleared > 0) {
-			LOG.info("Dongle silence check: {} silent device(s) {}, {} rearmed.",
-				notified, live ? "notified" : "projected (shadow)", cleared);
+		if (recorded > 0 || cleared > 0) {
+			LOG.info("Dongle silence check: {} silent device(s) recorded, {} rearmed.", recorded, cleared);
 		}
-		return new Stats(notified, cleared);
+		return new Stats(recorded, cleared);
 	}
 }
