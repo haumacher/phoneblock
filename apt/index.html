@@ -41,7 +41,8 @@ echo "deb [signed-by=/usr/share/keyrings/phoneblock-dongle.gpg] https://haumache
   | sudo tee /etc/apt/sources.list.d/phoneblock-dongle.list
 sudo apt update
 sudo apt install phoneblock-dongle</code></pre>
-<p>APT wählt die Architektur selbst (amd64, arm64 und armhf werden veröffentlicht).
+<p>APT wählt die Architektur selbst (amd64, arm64 und armhf werden veröffentlicht;
+armhf ab ARMv6, also auch für Raspberry Pi 1 und Zero).
 Welche Version in welchem Kanal liegt, zeigt die Tabelle unten.</p>
 
 <h2>Einrichtung</h2>
@@ -56,9 +57,9 @@ Port, Einstellungen und Fehlersuche:
 <table>
 <tr><th>Suite</th><th>Kanal</th><th>Version</th><th>Architekturen</th></tr>
 <tr><td>bookworm</td><td>stable</td><td>2.0.3</td><td>amd64 arm64 armhf</td></tr>
-<tr><td>bookworm</td><td>beta</td><td>2.0.4~rc1</td><td>amd64 arm64 armhf</td></tr>
+<tr><td>bookworm</td><td>beta</td><td>2.0.4~rc2</td><td>amd64 arm64 armhf</td></tr>
 <tr><td>trixie</td><td>stable</td><td>2.0.3</td><td>amd64 arm64 armhf</td></tr>
-<tr><td>trixie</td><td>beta</td><td>2.0.4~rc1</td><td>amd64 arm64 armhf</td></tr>
+<tr><td>trixie</td><td>beta</td><td>2.0.4~rc2</td><td>amd64 arm64 armhf</td></tr>
 </table>
 
 <footer>
