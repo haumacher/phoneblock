@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import de.haumacher.msgbuf.json.JsonReader;
 import de.haumacher.msgbuf.server.io.ReaderAdapter;
 import de.haumacher.phoneblock.analysis.NumberAnalyzer;
+import de.haumacher.phoneblock.analysis.NumberRejection;
 import de.haumacher.phoneblock.app.LoginFilter;
 import de.haumacher.phoneblock.app.api.model.PhoneNumer;
 import de.haumacher.phoneblock.app.api.model.RateRequest;
@@ -61,6 +62,10 @@ public class RateServlet extends HttpServlet {
 		String dialPrefix = ServletUtil.lookupDialPrefix(req);
 		PhoneNumer number = NumberAnalyzer.parsePhoneNumber(phoneText, dialPrefix);
 		if (number == null) {
+			if (!phoneText.contains("*")) {
+				// Wildcards are already logged by the analyzer.
+				LOG.warn("Rating rejected: {}", describeRejection(phoneText, dialPrefix, req.getHeader("User-Agent")));
+			}
 			ServletUtil.sendError(resp, "Invalid phone number.");
 			return;
 		}
@@ -70,5 +75,36 @@ public class RateServlet extends HttpServlet {
 		
 		ServletUtil.sendMessage(resp, HttpServletResponse.SC_OK, "Rating recorded.");
 	}
-	
+
+	/**
+	 * Describes why the given text is no phone number, without the number itself: it must not
+	 * appear in the log.
+	 */
+	static String describeRejection(String phoneText, String dialPrefix, String userAgent) {
+		NumberRejection rejection = NumberAnalyzer.diagnose(phoneText, dialPrefix);
+
+		StringBuilder result = new StringBuilder();
+		result.append(rejection == null ? "UNKNOWN" : rejection.getReason().name());
+		result.append(", ").append(phoneText.chars().filter(Character::isDigit).count()).append(" digits");
+		if (rejection != null && rejection.getCountryCode() != null) {
+			result.append(", country ").append(rejection.getCountryCode());
+		}
+		if (rejection != null && rejection.getPrefix() != null) {
+			result.append(", area code ").append(rejection.getPrefix()).append(" needs ")
+				.append(rejection.getMinDigits()).append(" digits after the country code, has ")
+				.append(rejection.getDigits());
+		}
+		result.append(", client ").append(clientName(userAgent));
+		return result.toString();
+	}
+
+	/** The product name of the given user agent, without version and device ID. */
+	private static String clientName(String userAgent) {
+		if (userAgent == null) {
+			return "unknown";
+		}
+		String name = userAgent.split("[/(]", 2)[0].replaceAll("[^A-Za-z0-9 ._-]", "").strip();
+		return name.isEmpty() ? "unknown" : name.substring(0, Math.min(name.length(), 40));
+	}
+
 }
