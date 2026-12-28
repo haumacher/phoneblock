@@ -246,6 +246,13 @@ public interface DiagnosticsMapper {
 	int clearReturnedSilentNotifications(@Param("ruleId") long ruleId,
 			@Param("recentCutoff") long recentCutoff, @Param("clearedAt") long clearedAt);
 
+	/** The tokens of all dongles of a user, the latest first (a dongle linked again has several). */
+	@Select("SELECT REGEXP_REPLACE(t.USERAGENT, '.*\\(([0-9a-fA-F-]+)\\).*', '$1') AS DEVICEID, "
+			+ "t.LABEL AS LABEL, t.LASTACCESS AS LASTACCESS FROM TOKENS t JOIN USERS u ON u.ID = t.USERID "
+			+ "WHERE u.LOGIN = #{login} AND t.USERAGENT LIKE 'PhoneBlock-Dongle/%(%)' "
+			+ "ORDER BY t.CREATED DESC, t.ID DESC")
+	List<UserDongle> dongleTokens(String login);
+
 	// ---- Notification audit ----
 
 	// Quoted aliases so H2 keeps the camelCase column labels (unquoted -> uppercased);

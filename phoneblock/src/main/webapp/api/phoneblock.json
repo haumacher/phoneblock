@@ -646,6 +646,40 @@
 				}
 			}
 		},
+		"/device": {
+			"put": {
+				"summary": "Change the name of the calling device",
+				"description": "Changes the label of the API token used. Control characters are removed and the name is cut after 64 characters. An empty name resets the label to 'PhoneBlock-Dongle'. Requires an API token (bearer authentication).",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DeviceInfo"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The device with the name as stored.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DeviceInfo"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The request is not valid JSON."
+					},
+					"401": {
+						"description": "Not authenticated with an API token."
+					}
+				}
+			}
+		},
 		"/link/start": {
 			"post": {
 				"summary": "Start a device-code link to obtain an API token",
@@ -668,7 +702,7 @@
 									"label": {
 										"type": "string",
 										"maxLength": 64,
-										"description": "Device name shown on the confirmation page and used as label of the API token. Defaults to 'PhoneBlock-Dongle'."
+										"description": "Device name used as label of the API token, unless the user enters another one on the confirmation page. Defaults to 'PhoneBlock-Dongle'."
 									}
 								}
 							},
@@ -947,10 +981,28 @@
 		"/test": {
 			"get": {
 				"summary": "Checks connection and authentication. Call to this API can be used when setting up a PhoneBlock connection in a third-party app to verify the user has provided valid credentials.",
+				"parameters": [
+					{
+						"name": "format",
+						"in": "query",
+						"description": "With 'json', the answer is the name the user gave the device using this API token (the label of the token, chosen when linking the device or in the settings) instead of the text 'ok'.",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"json"
+							]
+						}
+					}
+				],
 				"responses": {
 					"200": {
-						"description": "Checks provided authentication token and returns 'ok' on success.",
+						"description": "Checks provided authentication token and returns 'ok' on success, or the name of the device with format=json.",
 						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DeviceInfo"
+								}
+							},
 							"text/plain": {
 								"schema": {
 									"type": "string"
@@ -1874,6 +1926,18 @@
 						"description": "ISO 3166-1 alpha-2 country code (e.g., 'DE', 'US', 'BR'). If provided, the server will convert it to the corresponding dial prefix.",
 						"example": "DE",
 						"nullable": true
+					}
+				}
+			},
+			"DeviceInfo": {
+				"type": "object",
+				"description": "The device using an API token",
+				"properties": {
+					"name": {
+						"type": "string",
+						"maxLength": 64,
+						"description": "The name the user gave the device, empty if it has none.",
+						"example": "Oma"
 					}
 				}
 			},

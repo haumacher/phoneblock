@@ -6,6 +6,7 @@ package de.haumacher.phoneblock.app.api;
 import java.io.IOException;
 
 import de.haumacher.phoneblock.app.LoginFilter;
+import de.haumacher.phoneblock.db.settings.AuthToken;
 import de.haumacher.phoneblock.util.ServletUtil;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -29,6 +30,13 @@ public class TestConnectServlet extends HttpServlet {
 			return;
 		}
 		
+		AuthToken token = LoginFilter.getAuthorization(req);
+		if (token != null && "json".equals(req.getParameter("format"))) {
+			// Only on request: other clients may rely on the text.
+			DeviceServlet.sendName(req, resp, token.getLabel());
+			return;
+		}
+
 		ServletUtil.sendText(resp, "ok");
 	}
 

@@ -3,20 +3,29 @@
  */
 package de.haumacher.phoneblock.diag;
 
+import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.apache.ibatis.session.SqlSession;
+import org.jsoup.nodes.Entities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import de.haumacher.phoneblock.app.SettingsServlet;
+import de.haumacher.phoneblock.app.api.LinkApiServlet;
 import de.haumacher.phoneblock.db.DBUserSettings;
+import de.haumacher.phoneblock.db.DongleNames;
 import de.haumacher.phoneblock.db.Users;
 import de.haumacher.phoneblock.mail.MailService;
 
@@ -38,6 +47,12 @@ public class MailNotifier implements Notifier {
 
 	/** Template with the greeting and the closing around the {@code {problems}} of a mail. */
 	static final String FRAME_KEY = "help-frame";
+
+	/** Template with the list {@code {devices}} for a user with several dongles without a name. */
+	static final String DEVICES_KEY = "help-devices";
+
+	/** Longest list of dongles in a mail. */
+	private static final int MAX_DEVICES = 10;
 
 	/** A rendered mail. */
 	record Mail(String lang, String subject, String body) {}
@@ -138,6 +153,12 @@ public class MailNotifier implements Notifier {
 	 * Renders the mail about the given problems of one user: one section per template that names all
 	 * devices concerned. With a single section, the mail has the subject of its template.
 	 *
+	 * <p>
+	 * A dongle is called by the name its user gave it. If one without a name is concerned and the user
+	 * has several, the mail lists them all with their last contact, so that the user finds out which
+	 * one it is.
+	 * </p>
+	 *
 	 * @return The mail, or <code>null</code> if a template is missing.
 	 */
 	static Mail compose(DiagnosticsMapper mapper, String userLang, Collection<UserProblem> problems) {
@@ -151,6 +172,9 @@ public class MailNotifier implements Notifier {
 		for (UserProblem problem : problems) {
 			byTemplate.computeIfAbsent(problem.rule().getTemplateKey(), key -> new ArrayList<>()).add(problem);
 		}
+
+		Map<String, UserDongle> dongles = dongles(mapper, problems.iterator().next().userId());
+		DateFormat dateFormat = DateFormat.getDateInstance(DateFormat.LONG, Locale.forLanguageTag(frame.getLang()));
 
 		String subject = frame.getSubject();
 		StringBuilder sections = new StringBuilder();
@@ -167,6 +191,8 @@ public class MailNotifier implements Notifier {
 			}
 			Map<String, String> vars = Map.of(
 				"deviceId", String.join(", ", devices),
+				"device", devices.stream().map(id -> describe(dongles, id)).collect(Collectors.joining(", ")),
+				"lastContact", lastContact(dongles, devices, dateFormat),
 				"source", first.source(),
 				"category", first.rule().getCategory(),
 				"userId", first.userId());
@@ -175,7 +201,65 @@ public class MailNotifier implements Notifier {
 				subject = render(template.getSubject(), vars);
 			}
 		}
+
+		boolean unnamed = problems.stream().map(problem -> dongles.get(problem.originId()))
+			.anyMatch(dongle -> dongle != null && !dongle.hasName());
+		if (unnamed && dongles.size() > 1) {
+			DiagTemplate template = resolveTemplate(mapper, DEVICES_KEY, userLang);
+			if (template != null) {
+				sections.append(render(template.getBody(), Map.of(
+					"devices", list(dongles, dateFormat),
+					"settingsUrl", LinkApiServlet.publicBaseUrl() + SettingsServlet.PATH + "#myAPIKeys")));
+			}
+		}
 		return new Mail(frame.getLang(), subject, render(frame.getBody(), Map.of("problems", sections.toString())));
+	}
+
+	/** The dongles of a user by device ID, with the name and the last contact of all their tokens. */
+	private static Map<String, UserDongle> dongles(DiagnosticsMapper mapper, String userId) {
+		Map<String, UserDongle> result = new LinkedHashMap<>();
+		for (UserDongle token : mapper.dongleTokens(userId)) {
+			UserDongle dongle = result.putIfAbsent(token.getDeviceId(), token);
+			if (dongle != null) {
+				if (!dongle.hasName()) {
+					dongle.setLabel(token.getLabel());
+				}
+				dongle.setLastAccess(Math.max(dongle.getLastAccess(), token.getLastAccess()));
+			}
+		}
+		return result;
+	}
+
+	/** The name of a dongle, or its ID if it has none or if another one has the same name. */
+	private static String describe(Map<String, UserDongle> dongles, String deviceId) {
+		UserDongle dongle = dongles.get(deviceId);
+		if (dongle == null) {
+			return "(ID " + Entities.escape(deviceId) + ")";
+		}
+		String id = "(ID " + Entities.escape(dongle.shortId()) + ")";
+		if (!dongle.hasName()) {
+			return id;
+		}
+		String name = "\"" + Entities.escape(dongle.getLabel()) + "\"";
+		boolean unique = dongles.values().stream().filter(other -> dongle.getLabel().equals(other.getLabel())).count() == 1;
+		return unique ? name : name + " " + id;
+	}
+
+	/** The day since which none of the given devices had contact. */
+	private static String lastContact(Map<String, UserDongle> dongles, Collection<String> devices, DateFormat format) {
+		long last = devices.stream().map(dongles::get).filter(Objects::nonNull)
+			.mapToLong(UserDongle::getLastAccess).max().orElse(0);
+		return last == 0 ? "?" : format.format(new Date(last));
+	}
+
+	private static String list(Map<String, UserDongle> dongles, DateFormat format) {
+		return dongles.entrySet().stream()
+			.filter(entry -> entry.getValue().getLastAccess() > 0)
+			.sorted(Comparator.comparingLong(entry -> -entry.getValue().getLastAccess()))
+			.limit(MAX_DEVICES)
+			.map(entry -> "<li>" + (entry.getValue().hasName() ? "" : DongleNames.DEFAULT + " ")
+				+ describe(dongles, entry.getKey()) + ": " + format.format(new Date(entry.getValue().getLastAccess())) + "</li>")
+			.collect(Collectors.joining());
 	}
 
 	/**

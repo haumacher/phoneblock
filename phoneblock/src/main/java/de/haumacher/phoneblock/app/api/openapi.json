@@ -170,7 +170,7 @@
 			"post": {
 				"tags": ["author"],
 				"summary": "Create or update a mail template (by templateKey + lang).",
-				"description": "The body of a problem's template is a section of a mail, without greeting and closing: these are in the template 'help-frame', whose placeholder {problems} takes the sections of all problems of the user. The subject of a problem's template is used when the mail is about this kind of problem only. {deviceId} names all devices concerned, separated by commas.",
+				"description": "The body of a problem's template is a section of a mail, without greeting and closing: these are in the template 'help-frame', whose placeholder {problems} takes the sections of all problems of the user. The subject of a problem's template is used when the mail is about this kind of problem only. {device} is the name of the device concerned (its ID, if the user did not choose one), {lastContact} the day of its last contact, {deviceId} the full ID; several devices are separated by commas.",
 				"requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TemplateUpsert" } } } },
 				"responses": {
 					"200": { "description": "The stored template.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Template" } } } },

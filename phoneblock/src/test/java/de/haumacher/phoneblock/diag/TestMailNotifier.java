@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 
 import de.haumacher.phoneblock.db.DB;
 import de.haumacher.phoneblock.db.TestDB;
+import de.haumacher.phoneblock.db.settings.AuthToken;
 import de.haumacher.phoneblock.db.settings.UserSettings;
 import de.haumacher.phoneblock.mail.DummyMailService;
 import de.haumacher.phoneblock.scheduler.SchedulerService;
@@ -110,14 +111,14 @@ public class TestMailNotifier {
 		assertEquals("Hinweise zu deinem PhoneBlock-Dongle", a.subject());
 		assertEquals(1, count(a.body(), "<p>Hallo,</p>"));
 		assertEquals(1, count(a.body(), "Dein PhoneBlock-Team"));
-		assertTrue(a.body().contains("(Gerät dev-1) aus dem Internet erreichbar"), a.body());
-		assertTrue(a.body().contains("(Gerät dev-2, dev-3) hat sich seit mehreren Tagen"), a.body());
+		assertTrue(a.body().contains("(ID dev-1) aus dem Internet erreichbar"), a.body());
+		assertTrue(a.body().contains("dein PhoneBlock-Dongle (ID dev-2), (ID dev-3) hat sich seit dem"), a.body());
 		assertFalse(a.body().contains("dev-9") || a.body().contains("{"), a.body());
 
 		// A single kind of problem keeps its own subject; other languages fall back to English.
 		Sent b = _mails.get(1);
 		assertEquals("Is your PhoneBlock dongle still there?", b.subject());
-		assertTrue(b.body().startsWith("<p>Hello,</p><p>your PhoneBlock dongle (device dev-9)"), b.body());
+		assertTrue(b.body().startsWith("<p>Hello,</p><p>your PhoneBlock dongle (ID dev-9)"), b.body());
 
 		try (SqlSession session = _db.openSession()) {
 			DiagnosticsMapper mapper = session.getMapper(DiagnosticsMapper.class);
@@ -125,6 +126,38 @@ public class TestMailNotifier {
 			assertEquals(3, mapper.sentNotificationOrigins(
 				mapper.getRuleByName(DongleSilenceDetector.RULE_NAME).getId()).size());
 		}
+	}
+
+	/** A dongle is called by its name; the user is told how to find out which one has none. */
+	@Test
+	public void testDongleNames() throws Exception {
+		String oma = "aaaaaaaa-1111-1111-1111-111111111111";
+		String home = "bbbbbbbb-2222-2222-2222-222222222222";
+		dongle("a", oma, "PhoneBlock-Dongle", NOW - 40 * DAY, NOW - 12 * DAY);
+		run(NOW, 1, 100, (notifier, silent, exposed, rejected) -> notifier.notifyUser(problem(silent, oma, "a")));
+		String single = _mails.get(0).body();
+		assertTrue(single.contains("PhoneBlock-Dongle (ID aaaaaaaa) hat sich seit dem 3. Januar 2027 nicht mehr"), single);
+		assertFalse(single.contains("<li>"), "nothing to choose from");
+
+		dongle("a", home, "Zuhause & <b>Keller</b>", NOW - 30 * DAY, NOW + 2 * DAY);
+		run(NOW + 2 * DAY, 1, 100, (notifier, silent, exposed, rejected) -> notifier.notifyUser(problem(silent, oma, "a")));
+		String several = _mails.get(1).body();
+		assertTrue(several.contains("<ul><li>\"Zuhause &amp; &lt;b&gt;Keller&lt;/b&gt;\": 17. Januar 2027</li>"
+			+ "<li>PhoneBlock-Dongle (ID aaaaaaaa): 3. Januar 2027</li></ul>"), several);
+		assertTrue(several.contains("/settings#myAPIKeys\">Einstellungen</a>"), several);
+		assertFalse(several.contains("{"), several);
+
+		// The name of an older token of the same dongle counts, too.
+		dongle("a", oma, "Oma", NOW - 50 * DAY, NOW - 41 * DAY);
+		run(NOW + 4 * DAY, 1, 100, (notifier, silent, exposed, rejected) -> notifier.notifyUser(problem(silent, oma, "a")));
+		String named = _mails.get(2).body();
+		assertTrue(named.contains("PhoneBlock-Dongle \"Oma\" hat sich seit dem 3. Januar 2027 nicht mehr"), named);
+		assertFalse(named.contains("<li>"), named);
+	}
+
+	private void dongle(String user, String deviceId, String label, long created, long lastAccess) {
+		_db.createAuthToken(AuthToken.create().setUserName(user).setLabel(label).setCreated(created).setImplicit(false)
+			.setUserAgent("PhoneBlock-Dongle/2.0.3 (esp32s3) (" + deviceId + ")").setLastAccess(lastAccess));
 	}
 
 	/** A problem found after the mail of the day waits for the next day, also if the first one is over. */
@@ -174,11 +207,15 @@ public class TestMailNotifier {
 		assertEquals(1, run(NOW, 1, 100, report), "sent as soon as it is possible");
 	}
 
-	/** The real migration script turns the old texts, also changed ones, into the new ones. */
+	/** The real migration scripts turn the old texts, also changed ones, into the new ones. */
 	@Test
 	public void testMigration() throws Exception {
 		List<String> expected = bodies();
-		execute("DELETE FROM DIAG_TEMPLATE WHERE TEMPLATE_KEY = 'help-frame'");
+		execute("DELETE FROM DIAG_TEMPLATE WHERE TEMPLATE_KEY IN ('help-frame', 'help-devices')");
+		for (String[] text : new String[][] {{"de", "{device}", "(Gerät {deviceId})"}, {"en", "{device}", "(device {deviceId})"},
+				{"de", "seit dem {lastContact}", "seit mehreren Tagen"}, {"en", "since {lastContact}", "for several days"}}) {
+			execute("UPDATE DIAG_TEMPLATE SET BODY = REPLACE(BODY, '" + text[1] + "', '" + text[2] + "') WHERE LANG = '" + text[0] + "'");
+		}
 		for (String[] word : new String[][] {{"Gerät", "Geraet"}, {"geräte", "geraete"}, {"prüfe", "pruefe"}, {"für", "fuer"},
 				{"oberfläche", "oberflaeche"}, {"außer", "ausser"}}) {
 			execute("UPDATE DIAG_TEMPLATE SET BODY = REPLACE(BODY, '" + word[0] + "', '" + word[1] + "') WHERE LANG = 'de'");
@@ -187,13 +224,14 @@ public class TestMailNotifier {
 		execute("UPDATE DIAG_TEMPLATE SET BODY = '<p>Hello,</p>' || BODY || '<p>Best regards,<br/>Your PhoneBlock team</p>' WHERE LANG = 'en'");
 		assertFalse(expected.equals(bodies()));
 
-		try (Connection c = _dataSource.getConnection();
-				InputStreamReader in = new InputStreamReader(
-					DB.class.getResourceAsStream("db-migration-58.sql"), StandardCharsets.UTF_8)) {
-			ScriptRunner runner = new ScriptRunner(c);
-			runner.setLogWriter(null);
-			runner.setStopOnError(true);
-			runner.runScript(in);
+		for (String script : List.of("db-migration-58.sql", "db-migration-59.sql")) {
+			try (Connection c = _dataSource.getConnection();
+					InputStreamReader in = new InputStreamReader(DB.class.getResourceAsStream(script), StandardCharsets.UTF_8)) {
+				ScriptRunner runner = new ScriptRunner(c);
+				runner.setLogWriter(null);
+				runner.setStopOnError(true);
+				runner.runScript(in);
+			}
 		}
 		assertEquals(expected, bodies());
 	}
