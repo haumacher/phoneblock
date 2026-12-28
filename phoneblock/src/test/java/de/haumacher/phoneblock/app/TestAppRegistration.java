@@ -33,6 +33,16 @@ public class TestAppRegistration {
 		assertRedirect("SmartCallShield", "smartcallshield", "auth");
 	}
 
+	@Test
+	void testSpamIdent() {
+		assertRedirect("SpamIdent", "spamident", "phoneblock-auth");
+	}
+
+	@Test
+	void testCallGate() {
+		assertRedirect("CallGate", "callgate", "phoneblock-auth");
+	}
+
 	private static void assertRedirect(String appId, String scheme, String host) {
 		// A state with characters that need encoding must arrive unchanged after decoding (#840).
 		String state = "a1/b2+c3=&x y";

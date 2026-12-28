@@ -107,6 +107,8 @@ Before integrating, you need to register your app with PhoneBlock to receive an 
 - `MySciFiPhoneApp` → Redirects to `myscifiphone://phoneblock-auth` (Android phone app MySci_Fi_Phone_App; `state` round-tripped for CSRF protection; User-Agent `MySciFiPhoneApp/…`)
 - `phony` → Redirects to `phony://phoneblock-auth` (iOS CallKit call blocker; `state` round-tripped for CSRF protection; User-Agent `Phony/…`)
 - `SmartCallShield` → Redirects to `smartcallshield://auth` (Android call screening; `state` round-tripped for CSRF protection; User-Agent `SmartCallShield/…`)
+- `SpamIdent` → Redirects to `spamident://phoneblock-auth` (iOS CallKit call blocker; `state` round-tripped for CSRF protection; User-Agent `SpamIdent/…`)
+- `CallGate` → Redirects to `callgate://phoneblock-auth` (Android call filter; `state` round-tripped for CSRF protection; User-Agent `CallGate/…`)
 
 ### Step 5: Token Reception
 
@@ -305,9 +307,71 @@ sha1_prefix10 = hashlib.sha1(prefix10.encode()).hexdigest().upper()
 sha1_prefix100 = hashlib.sha1(prefix100.encode()).hexdigest().upper()
 ```
 
-**Privacy Note:** The SHA1 hash ensures that PhoneBlock never receives the actual phone number, only its hash. PhoneBlock only maintains a lookup table for hash values of numbers with SPAM reports. This is the recommended method for call screening apps to protect user privacy.
+**Privacy Note:** The SHA1 hash ensures that PhoneBlock never receives the actual phone number, only its hash. PhoneBlock only maintains a lookup table for hash values of numbers with SPAM reports. The hash of a reported number can still be linked to that number. For call screening, prefer [`/api/check-prefix`](#2-check-phone-number-hash-prefix-most-private), which does not tell the server which number was checked.
 
-### 2. Check Phone Number (Direct Lookup)
+### 2. Check Phone Number (Hash Prefix, Most Private)
+
+**Endpoint:** `GET /api/check-prefix?sha1={prefix}`
+
+Check a phone number by sending only the first characters of its SHA1 hash. The answer contains all entries whose hash starts with them, and your app looks for the caller's number on the device. The server does not learn which number was checked.
+
+**Authentication:** Required (Bearer token)
+
+**Parameters:**
+- `sha1` (required): The first characters of the SHA1 hash of the phone number in international format (see *Hash Computation* above): 4 to 40 hex digits, an even number of them. 4 are recommended; the more you send, the easier the number can be identified.
+- `prefix10` (optional): The same for the phone number with the last digit removed (for range-based spam detection)
+- `prefix100` (optional): The same for the phone number with the last two digits removed (for range-based spam detection)
+- `format` (optional): Response format - `json` (default) or `xml`
+
+**Request Example** (for `+49123456789`, whose hash starts with `5C97`):
+```http
+GET /phoneblock/api/check-prefix?sha1=5C97&prefix10=F6E8&prefix100=A4C6&format=json HTTP/1.1
+Host: phoneblock.net
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+User-Agent: MyApp/1.0.0
+```
+
+**Response** (shortened):
+```json
+{
+  "numbers": [
+    {
+      "phone": "+49123456789",
+      "votes": 42,
+      "rating": "D_POLL",
+      "whiteListed": false,
+      "blackListed": false
+    }
+  ],
+  "range10": [
+    { "prefix": "+4912345678", "votes": 24, "cnt": 5 }
+  ],
+  "range100": [
+    { "prefix": "+491234567", "votes": 78, "cnt": 12 }
+  ]
+}
+```
+
+**Matching on the Device:**
+1. **Most entries are other numbers.** In `numbers`, use only the entry whose `phone` equals the caller's number in international format. If there is none, there are no votes for this number, which does not mean that it is safe.
+2. `whiteListed` and `blackListed` are the user's personal lists and take precedence over all votes: always allow or always block the call.
+3. Otherwise, compare `votes` with your threshold for a single number.
+4. For spam ranges, use only the entry of `range100` whose `prefix` equals the caller's number without its last two digits. If there is none, use the entry of `range10` whose `prefix` equals the number without its last digit. Compare its `votes` with your threshold for ranges. `cnt` is the number of spam numbers known in the range. Do not add the votes of the two ranges: the larger one includes the smaller one.
+
+**Report the Call After a Match:** `POST /api/report-call/{phone}`
+
+With this lookup, the server no longer sees which spam numbers are active. If the caller turned out to be spam, please report the call, provided the user has agreed to that. It keeps the blocklist up to date. This is not a rating; for that, use `/api/rate`.
+
+```http
+POST /phoneblock/api/report-call/+49123456789 HTTP/1.1
+Host: phoneblock.net
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+User-Agent: MyApp/1.0.0
+```
+
+The answer is `204 No Content`, whether the number is known or not.
+
+### 3. Check Phone Number (Direct Lookup)
 
 **Endpoint:** `GET /api/num/{phone}`
 
@@ -327,7 +391,7 @@ User-Agent: MyApp/1.0.0
 
 **Response:** Same as `/api/check` endpoint
 
-### 3. Report Phone Number
+### 4. Report Phone Number
 
 **Endpoint:** `POST /api/rate`
 
@@ -372,7 +436,7 @@ Content-Type: text/plain
 Rating recorded.
 ```
 
-### 4. Personal Blacklist Management
+### 5. Personal Blacklist Management
 
 **Endpoint:** `GET /api/blacklist`
 
@@ -427,7 +491,7 @@ Content-Type: text/plain
 Number removed from blacklist.
 ```
 
-### 5. Personal Whitelist Management
+### 6. Personal Whitelist Management
 
 **Endpoint:** `GET /api/whitelist`
 
@@ -439,7 +503,7 @@ Remove a number from the whitelist.
 
 Both endpoints work identically to the blacklist endpoints but for numbers marked as legitimate.
 
-### 6. Account Management
+### 7. Account Management
 
 **Endpoint:** `GET /api/account`
 
@@ -472,14 +536,14 @@ Update account settings (e.g., sync device locale).
 }
 ```
 
-### 7. Community Blocklist Download
+### 8. Community Blocklist Download
 
 **Endpoint:** `GET /api/blocklist`
 
 Download the community-maintained blocklist for offline filtering. This is primarily intended for routers, PBX systems, or apps that need offline blocklist capabilities.
 
 **Important Notes:**
-- For real-time call screening in mobile apps, use the `/check` or `/num` endpoints instead. Only use the blocklist endpoint if you need offline blocking capabilities.
+- For real-time call screening in mobile apps, use the `/check-prefix`, `/check` or `/num` endpoints instead. Only use the blocklist endpoint if you need offline blocking capabilities.
 - **CRITICAL: Randomize synchronization times** - Never use fixed sync times (e.g., daily at 3am). Use randomized intervals (e.g., 23-25 hours) to distribute server load evenly throughout the day. Fixed sync times create load spikes that harm service availability for all users.
 - **This endpoint returns ONLY community data** - it does NOT include user-specific personalizations (personal blacklist/whitelist). For complete call filtering, you must also retrieve and check the user's personal lists via `/api/blacklist` and `/api/whitelist`.
 - **Personal whitelist overrides community blocklist** - Always allow calls from numbers on the user's whitelist, even if they appear in the community blocklist.
@@ -623,7 +687,7 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 
 **Best Practices:**
 - **Future-proof hybrid approach (RECOMMENDED):** Combine dynamic lookups with local blocklist fallback for best results:
-  - When online: Use `/check` endpoint for real-time lookups - this provides the most current data and preserves community feedback loops
+  - When online: Use the `/check-prefix` endpoint (and report spam calls with `/report-call`) or the `/check` endpoint for real-time lookups - this provides the most current data and preserves community feedback loops
   - When offline: Fall back to locally cached blocklist for basic protection
   - Why this matters: Local-only blocking eliminates automatic feedback as numbers accumulate more votes, potentially harming list quality. If community feedback becomes critical, PhoneBlock may limit future blocklist downloads to only high-confidence numbers. Apps using the hybrid approach will continue to access the full dataset via dynamic lookups while maintaining offline functionality.
 - Store the blocklist locally in a database (SQLite, etc.)
@@ -634,7 +698,7 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 - **Always sync and check personal black/whitelist separately** - personal lists take precedence over community data
 - Update personal lists when users add/remove numbers via your app's UI
 
-### 8. Test Connectivity
+### 9. Test Connectivity
 
 **Endpoint:** `GET /api/test-connect`
 
@@ -762,7 +826,7 @@ function checkNumber(phone):
 
 ### 3. Privacy by Default
 
-- **Always use SHA1 hashing** (`/api/check`) for call screening
+- **Always use SHA1 hashing** for call screening: `/api/check-prefix` (most private) or `/api/check`
 - Never log phone numbers in plain text
 - Store minimal data locally
 
