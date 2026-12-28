@@ -174,13 +174,8 @@ public class DiagnosticsMatcher {
 		}
 
 		if (DiagRule.ACTOR_USER.equals(rule.getActor())) {
-			boolean sent = notifier.notifyUser(rule, source, origin.getOriginId(), origin.getUserId());
-			if (sent) {
-				mapper.insertNotification(source, origin.getOriginId(), origin.getUserId(), rule.getId(),
-					"SENT", false, now, now);
-				return true;
-			}
-			// Suppressed (kill switch / cap / no address) — leave unlatched to retry.
+			// Not latched before the mail is sent, see MailNotifier.sendMails().
+			notifier.notifyUser(new UserProblem(rule, source, origin.getOriginId(), origin.getUserId()));
 			return false;
 		}
 

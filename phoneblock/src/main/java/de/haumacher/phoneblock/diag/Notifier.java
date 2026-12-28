@@ -13,13 +13,15 @@ package de.haumacher.phoneblock.diag;
 public interface Notifier {
 
 	/**
-	 * Attempts to send a user help mail for a {@code USER}-actor rule.
+	 * Reports a problem for a {@code USER}-actor rule.
 	 *
-	 * @return {@code true} if a mail was actually sent (the matcher then latches
-	 *         it as {@code SENT}); {@code false} if suppressed (kill switch, cap,
-	 *         no address) so the matcher leaves it unlatched to retry later.
+	 * <p>
+	 * Nothing is sent at once: the problems of a user go into one mail at the end of the run. Until
+	 * the mail is sent, there is no case, so a problem whose mail is held back (kill switch, cap, no
+	 * address) is reported again by the next run.
+	 * </p>
 	 */
-	boolean notifyUser(DiagRule rule, String source, String originId, String userId);
+	void notifyUser(UserProblem problem);
 
 	/** Emits a developer alert for a {@code DEV}-actor rule (firmware/server bugs). */
 	void notifyDev(DiagRule rule, String source, String originId, String userId);

@@ -39,15 +39,24 @@ public class TestDiagnosticsMatcher {
 	private DB _db;
 	private DiagRule _seededExposed;
 
-	/** Records notifier calls; notifyUser returns a configurable result. */
+	/** Records notifier calls; whether the mails are sent is configurable. */
 	private static class CapturingNotifier implements Notifier {
 		final List<String> userCalls = new ArrayList<>();
 		final List<String> devCalls = new ArrayList<>();
 		boolean userResult = false;
 
-		@Override public boolean notifyUser(DiagRule rule, String source, String originId, String userId) {
-			userCalls.add(originId);
-			return userResult;
+		final List<UserProblem> pending = new ArrayList<>();
+
+		@Override public void notifyUser(UserProblem problem) {
+			userCalls.add(problem.originId());
+			pending.add(problem);
+		}
+
+		void sendMails(DiagnosticsMapper mapper, long now) {
+			if (userResult) {
+				pending.forEach(problem -> problem.recordSent(mapper, now));
+			}
+			pending.clear();
 		}
 		@Override public void notifyDev(DiagRule rule, String source, String originId, String userId) {
 			devCalls.add(originId);
@@ -124,10 +133,12 @@ public class TestDiagnosticsMatcher {
 		}
 	}
 
-	private DiagnosticsMatcher.MatchStats runMatcher(Notifier notifier, long now) {
+	private DiagnosticsMatcher.MatchStats runMatcher(CapturingNotifier notifier, long now) {
 		DiagnosticsMatcher matcher = new DiagnosticsMatcher(3);
 		try (SqlSession s = _db.openSession()) {
-			DiagnosticsMatcher.MatchStats stats = matcher.run(s.getMapper(DiagnosticsMapper.class), notifier, now);
+			DiagnosticsMapper mapper = s.getMapper(DiagnosticsMapper.class);
+			DiagnosticsMatcher.MatchStats stats = matcher.run(mapper, notifier, now);
+			notifier.sendMails(mapper, now);
 			s.commit();
 			return stats;
 		}

@@ -702,7 +702,7 @@ public class DiagnosticsApiServlet extends HttpServlet {
 		});
 	}
 
-	/** Renders a template with placeholder substitution — no side effects. */
+	/** Renders the mail about a single problem with the given template — no side effects. */
 	private void mailPreview(HttpServletRequest req, HttpServletResponse resp, DiagnosticsMapper mapper)
 			throws IOException {
 		Map<String, String> body = readObject(req);
@@ -717,19 +717,21 @@ public class DiagnosticsApiServlet extends HttpServlet {
 			ServletUtil.sendMessage(resp, HttpServletResponse.SC_NOT_FOUND, "No such template: " + key);
 			return;
 		}
-		Map<String, String> vars = Map.of(
-			"deviceId", body.getOrDefault("originId", "<device>"),
-			"source", body.getOrDefault("source", ""),
-			"category", body.getOrDefault("category", ""),
-			"userId", body.getOrDefault("userId", ""));
-		String subject = MailNotifier.render(tpl.getSubject(), vars);
-		String rendered = MailNotifier.render(tpl.getBody(), vars);
+		DiagRule rule = new DiagRule();
+		rule.setTemplateKey(key);
+		rule.setCategory(body.getOrDefault("category", ""));
+		MailNotifier.Mail mail = MailNotifier.compose(mapper, lang, List.of(new UserProblem(rule,
+			body.getOrDefault("source", ""), body.getOrDefault("originId", "<device>"), body.getOrDefault("userId", ""))));
+		if (mail == null) {
+			ServletUtil.sendMessage(resp, HttpServletResponse.SC_NOT_FOUND, "No such template: " + MailNotifier.FRAME_KEY);
+			return;
+		}
 		writeJson(resp, w -> {
 			w.beginObject();
 			w.name("templateKey").value(key);
 			w.name("lang").value(tpl.getLang());
-			w.name("subject").value(subject);
-			w.name("body").value(rendered);
+			w.name("subject").value(mail.subject());
+			w.name("body").value(mail.body());
 			w.endObject();
 		});
 	}
