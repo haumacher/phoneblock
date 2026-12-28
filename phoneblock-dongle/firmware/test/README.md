@@ -1,8 +1,10 @@
 # Firmware-Tests
 
 Host-basierte Tests für die pure-C-Parser und die Linux-Plattformdienste der
-Firmware. Keine ESP-IDF-Toolchain, keine QEMU-Emulation — `make test` braucht
-nur `gcc` (mit pthreads) und läuft in wenigen Sekunden.
+Firmware. Keine ESP-IDF-Toolchain, keine QEMU-Emulation. `make test` führt alle
+Tests aus und besteht aus zwei Teilen: `make test-host` braucht nur `gcc` (mit
+pthreads), `make test-linux` zusätzlich einige Entwicklungspakete (siehe unten).
+Fehlen sie, bricht `make test` mit einem Hinweis ab.
 
 Die JSON-Tests ziehen `cJSON` aus
 `$(IDF_PATH)/components/json/cJSON/` (nur die `.c`-/`.h`-Dateien, keine
@@ -20,7 +22,7 @@ sonst bricht `make test` mit genau diesem Hinweis ab.
 
 ```bash
 cd phoneblock-dongle/firmware/test
-make test
+make -j8 test
 ```
 
 Bei Fehlschlägen erscheint pro betroffenem Testfall eine Zeile mit
@@ -30,7 +32,7 @@ Funktionsname, Input, erwartetem Wert und tatsächlichem Wert.
 
 Die portablen Firmwaremodule lassen sich auch für Linux bauen; die
 Plattformschicht ist geteilt (`../core/platform_linux.c`: libc und pthreads,
-läuft in `make test` mit; `../core/platform_linux_net.c`: libcurl und OpenSSL,
+läuft in `make test-host` mit; `../core/platform_linux_net.c`: libcurl und OpenSSL,
 nur in `make test-linux`). Nötig sind die Build-Abhängigkeiten aus
 `../../debian/control` (`Build-Depends`).
 
