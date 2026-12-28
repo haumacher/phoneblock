@@ -387,7 +387,7 @@ test_platform_linux_net: test_platform_linux_net.c linux_test_util.h \
 # The library of the firmware modules that the Linux tests link, and the
 # service itself, come from ../linux/Makefile, shared with debian/rules
 # (#624). Its dependency check applies to these goals.
-LINUX_GOALS := linux-firmware phoneblock_linux test-linux test_sip_digest_linux test_api_linux test_link_linux test_web_http_linux test_web_calls_linux test_web_wifi_linux test_webhook_linux test_web_dialog_linux test_web_rec_linux test_web_i18n_linux test_mail_status_linux test_web_exposure_linux test_web_phonebook_linux test_auth_level_probe_linux test_rtp_linux
+LINUX_GOALS := test linux-firmware phoneblock_linux test-linux test_sip_digest_linux test_api_linux test_link_linux test_web_http_linux test_web_calls_linux test_web_wifi_linux test_webhook_linux test_web_dialog_linux test_web_rec_linux test_web_i18n_linux test_mail_status_linux test_web_exposure_linux test_web_phonebook_linux test_auth_level_probe_linux test_rtp_linux
 include ../linux/Makefile
 
 # The SIP digest response (sip_register.c) against RFC 2617 and long nonces.
@@ -515,7 +515,11 @@ test_sip_response: test_sip_response.c ../main/sip_response.c ../main/sip_respon
                    ../core/dial_rules.c
 	$(CC) $(CFLAGS) -fsanitize=address test_sip_response.c ../main/sip_response.c ../core/sip_parse.c ../core/dial_rules.c ../main/audio.c -o $@
 
-test: $(BINS)
+# Everything. `test-host` alone needs no Linux development packages, but then
+# the network, API, web server and mail tests are missing.
+test: test-host test-linux
+
+test-host: $(BINS)
 	@set -e; for b in $(BINS); do echo "→ $$b"; ./$$b; done
 	@echo "→ test-signing-roundtrip.sh"; ./test-signing-roundtrip.sh
 	@# The web UI's dialog set builder against test_dialog.c's vector (needs node).
@@ -572,4 +576,4 @@ test-linux: linux-firmware phoneblock_linux $(LINUX_BINS)
 clean::
 	rm -f $(BINS) $(LINUX_BINS) cjson.o $(LFS_CORE) spiffs_core_*.o
 
-.PHONY: linux-firmware phoneblock_linux test test-linux clean
+.PHONY: linux-firmware phoneblock_linux test test-host test-linux clean
