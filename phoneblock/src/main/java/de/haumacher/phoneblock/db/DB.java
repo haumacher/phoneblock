@@ -604,6 +604,9 @@ public class DB {
 					// migration 58 moves greeting and closing of the diagnostics mails to a
 					// template of their own via the script; no Java hook needed.
 
+					// migration 59 lets the diagnostics mails name a dongle and its last contact
+					// via the script; no Java hook needed.
+
 					users.updateProperty("db.version", Integer.toString(version));
 					session.commit();
 				}
@@ -860,6 +863,10 @@ public class DB {
 					result.setLastAccess(now);
 					result.setUserAgent(userAgent);
 
+					if (isFirstAccess && !result.isImplicit()) {
+						keepDongleName(users, result);
+					}
+
 					if (renew) {
 						LOG.info("Renewing autorization token for user {}.", result.getUserName());
 						renewToken(users, result);
@@ -894,6 +901,26 @@ public class DB {
 			TokenInfo.logParseFailure(LOG, token, e);
 			return null;
 		}
+	}
+
+	/**
+	 * Gives the new token of a dongle that was linked again the name the dongle had before, unless
+	 * the user chose one.
+	 */
+	private void keepDongleName(Users users, DBAuthToken token) {
+		String deviceId = parseDongleAgent(token.getUserAgent()).deviceId();
+		if (deviceId == null || DongleNames.isName(token.getLabel())) {
+			return;
+		}
+		users.getExplicitTokens(token.getUserId()).stream()
+			.filter(other -> other.getId() != token.getId())
+			.filter(other -> deviceId.equals(parseDongleAgent(other.getUserAgent()).deviceId()))
+			.filter(other -> DongleNames.isName(other.getLabel()))
+			.max(Comparator.comparingLong(AuthToken::getCreated))
+			.ifPresent(other -> {
+				users.renameAuthToken(token.getUserId(), token.getId(), other.getLabel());
+				token.setLabel(other.getLabel());
+			});
 	}
 
 	/** Changes the secret to invalidate the old token and exchange it with a new token. */

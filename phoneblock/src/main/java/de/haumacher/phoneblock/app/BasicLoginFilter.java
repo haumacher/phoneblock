@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import de.haumacher.phoneblock.ab.CreateABServlet;
 import de.haumacher.phoneblock.ab.ListABServlet;
 import de.haumacher.phoneblock.app.api.AccountManagementServlet;
+import de.haumacher.phoneblock.app.api.DeviceServlet;
 import de.haumacher.phoneblock.app.api.BlocklistServlet;
 import de.haumacher.phoneblock.app.api.LoginTicketServlet;
 import de.haumacher.phoneblock.app.api.NumServlet;
@@ -46,6 +47,7 @@ import jakarta.servlet.http.HttpServletResponse;
 	CreateABServlet.PATH,
 	ListABServlet.PATH,
 	AccountManagementServlet.PATH,
+	DeviceServlet.PATH,
 	PersonalizationServlet.BLACKLIST_PATTERN,
 	PersonalizationServlet.WHITELIST_PATTERN,
 	BlocklistServlet.PATH,
@@ -93,6 +95,7 @@ public class BasicLoginFilter extends LoginFilter {
 		case PrefixCheckServlet.PATH:
 		case ReportCallServlet.PATH:
 		case PartnerReportsServlet.PATH:
+		case DeviceServlet.PATH:
 			return false;
 		default:
 			return true;
@@ -106,6 +109,7 @@ public class BasicLoginFilter extends LoginFilter {
 		case PrefixCheckServlet.PATH:
 		case ReportCallServlet.PATH:
 		case PartnerReportsServlet.PATH:
+		case DeviceServlet.PATH:
 			return false;
 		default:
 			return true;
@@ -119,6 +123,7 @@ public class BasicLoginFilter extends LoginFilter {
 		case PrefixCheckServlet.PATH:
 		case ReportCallServlet.PATH:
 		case PartnerReportsServlet.PATH:
+		case DeviceServlet.PATH:
 			return false;
 		default:
 			return true;
@@ -137,6 +142,7 @@ public class BasicLoginFilter extends LoginFilter {
 		case PersonalizationServlet.BLACKLIST_PATH:
 		case PersonalizationServlet.WHITELIST_PATH:
 		case AccountManagementServlet.PATH:
+		case DeviceServlet.PATH:
 		case LoginTicketServlet.PATH:
 			return authorization.isAccessRate();
 		case CreateABServlet.PATH:

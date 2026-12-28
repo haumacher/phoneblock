@@ -56,6 +56,15 @@
 				</div>
 			</div>
 			<div class="field">
+				<label class="label" data-tx="t0021:4b07e7f0" for="link-name">Name für das Gerät</label>
+				<div class="control">
+					<input autocomplete="off" class="input" id="link-name" maxlength="64" name="name" th:value="${linkName}" type="text"/>
+				</div>
+				<p class="help" data-tx="t0022:7107ebac">
+					Unter diesem Namen findest Du das Gerät in Deinen Einstellungen und in den Mails von PhoneBlock wieder.
+				</p>
+			</div>
+			<div class="field">
 				<p class="control">
 					<button class="button is-primary" type="submit">
 						<span class="icon"><i class="fa-solid fa-link"></i></span>

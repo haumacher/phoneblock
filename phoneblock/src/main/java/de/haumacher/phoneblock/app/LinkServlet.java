@@ -8,11 +8,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Base64;
 
-import de.haumacher.phoneblock.app.api.DeviceLinks;
 import de.haumacher.phoneblock.app.api.DeviceLinks.Decision;
 import de.haumacher.phoneblock.app.api.DeviceLinks.LinkInfo;
+import de.haumacher.phoneblock.app.api.DeviceLinks;
 import de.haumacher.phoneblock.app.api.WrongCodeLimit;
 import de.haumacher.phoneblock.app.render.TemplateRenderer;
+import de.haumacher.phoneblock.db.DongleNames;
 import de.haumacher.phoneblock.db.settings.UserSettings;
 import de.haumacher.phoneblock.random.SecureRandomService;
 import de.haumacher.phoneblock.util.ServletUtil;
@@ -48,6 +49,9 @@ public class LinkServlet extends HttpServlet {
 	/** Parameter carrying the user code. */
 	public static final String CODE_PARAM = "code";
 
+	/** Parameter carrying the name the user chose for the device. */
+	public static final String NAME_PARAM = "name";
+
 	/** Parameter carrying the CSRF nonce. */
 	public static final String CSRF_PARAM = "csrf";
 
@@ -65,6 +69,9 @@ public class LinkServlet extends HttpServlet {
 
 	/** Template variable: the code entered by the user (re-filled into the entry form). */
 	private static final String CODE_VAR = "linkCode";
+
+	/** Template variable: the name of the device offered in the entry form. */
+	private static final String NAME_VAR = "linkName";
 
 	/** Template variable: error key shown on the entry view. */
 	private static final String ERROR_VAR = "linkError";
@@ -122,11 +129,13 @@ public class LinkServlet extends HttpServlet {
 		// Typing in the code the device shows is the consent: no second confirmation step.
 		DeviceLinks links = DeviceLinks.getInstance();
 		LinkInfo link = links.find(code);
-		Decision decision = link == null ? Decision.UNKNOWN : links.approve(code, user);
+		Decision decision = link == null ? Decision.UNKNOWN : links.approve(code, user, req.getParameter(NAME_PARAM));
 		switch (decision) {
 			case OK:
 				req.setAttribute(VIEW_VAR, "done");
-				req.setAttribute(LINK_VAR, link);
+				String name = req.getParameter(NAME_PARAM);
+				req.setAttribute(LINK_VAR, !DongleNames.isName(name) ? link
+					: new LinkInfo(link.userCode(), DongleNames.toLabel(name), link.appId(), link.state()));
 				render(req, resp);
 				return;
 			case ALREADY_APPROVED:
@@ -149,6 +158,7 @@ public class LinkServlet extends HttpServlet {
 	private void showEntry(HttpServletRequest req, HttpServletResponse resp, String code, String error) throws IOException {
 		req.setAttribute(VIEW_VAR, "enter");
 		req.setAttribute(CODE_VAR, code == null ? "" : code);
+		req.setAttribute(NAME_VAR, DongleNames.toLabel(req.getParameter(NAME_PARAM)));
 		req.setAttribute(CSRF_VAR, csrfToken(req.getSession()));
 		req.setAttribute(ACCOUNT_VAR, accountName(req));
 		if (error != null) {

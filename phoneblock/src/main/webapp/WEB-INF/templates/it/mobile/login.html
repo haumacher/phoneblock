@@ -24,9 +24,16 @@
 
 		<form method="post" th:action="@{/create-token}">
 			<input name="appId" th:value="${appId}" type="hidden"/>
-			<input name="tokenLabel" th:value="${tokenLabel}" type="hidden"/>
+			<input name="tokenLabel" th:unless="${appId == 'PhoneBlockDongle'}" th:value="${tokenLabel}" type="hidden"/>
 			<input name="callback" th:value="${callback}" type="hidden"/>
 			<input name="state" th:value="${state}" type="hidden"/>
+			<div class="field" th:if="${appId == 'PhoneBlockDongle'}">
+				<label class="label" data-tx="t0007:246ccb6e" for="dongle-name">Nome del dongle</label>
+				<div class="control">
+					<input autocomplete="off" class="input" id="dongle-name" maxlength="64" name="tokenLabel" th:value="${#strings.isEmpty(tokenLabel) ? 'PhoneBlock-Dongle' : tokenLabel}" type="text"/>
+				</div>
+				<p class="help" data-tx="t0008:eeff619b">Con questo nome potrai trovare il dongle nelle tue impostazioni e nelle e-mail di PhoneBlock.</p>
+			</div>
 			<div class="field is-grouped">
 			  <p class="control">
 			    <button class="button is-primary" type="submit">

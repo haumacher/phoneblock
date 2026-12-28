@@ -613,6 +613,12 @@ message LinkPollRequest {
 	string deviceCode;
 }
 
+/** The device using an API token, see <code>/api/device</code>. */
+message DeviceInfo {
+	/** The name the user gave the device, empty if it has none. */
+	string name;
+}
+
 /** Response of <code>POST /api/link/poll</code>. */
 message LinkPollResponse {
 	/** One of <code>pending</code>, <code>slow_down</code>, <code>approved</code>, <code>denied</code>, <code>expired</code>. */

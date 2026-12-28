@@ -14,6 +14,8 @@ import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import de.haumacher.phoneblock.db.DongleNames;
+
 /**
  * In-memory store of open device-code links (#621, RFC 8628 style).
  *
@@ -176,7 +178,7 @@ public class DeviceLinks {
 		final String deviceCode;
 		final String userCode;
 		final String appId;
-		final String label;
+		String label;
 		final String client;
 		final long expires;
 
@@ -355,7 +357,23 @@ public class DeviceLinks {
 	 * @param userName The user who confirms, the token is created for this user.
 	 */
 	public synchronized Decision approve(String userCode, String userName) {
-		return decide(userCode, userName, State.APPROVED);
+		return approve(userCode, userName, null);
+	}
+
+	/**
+	 * Confirms an open link for the given user.
+	 *
+	 * @param userCode The code as entered by the user.
+	 * @param userName The user who confirms, the token is created for this user.
+	 * @param name The name the user chose for the device. If there is none (<code>null</code>, empty
+	 *        or the {@link #DEFAULT_LABEL} offered), the label sent by the device is kept.
+	 */
+	public synchronized Decision approve(String userCode, String userName, String name) {
+		Decision decision = decide(userCode, userName, State.APPROVED);
+		if (decision == Decision.OK && DongleNames.isName(name)) {
+			lookup(userCode).label = cleanLabel(name);
+		}
+		return decision;
 	}
 
 	/**
@@ -491,7 +509,7 @@ public class DeviceLinks {
 	 * The label stored for a link: trimmed, control characters removed, at most
 	 * {@link #MAX_LABEL_LENGTH} characters, {@link #DEFAULT_LABEL} if empty.
 	 */
-	static String cleanLabel(String label) {
+	public static String cleanLabel(String label) {
 		if (label == null) {
 			return DEFAULT_LABEL;
 		}

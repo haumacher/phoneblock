@@ -5,6 +5,7 @@ import java.io.IOException;
 import de.haumacher.phoneblock.app.render.TemplateRenderer;
 import de.haumacher.phoneblock.db.DB;
 import de.haumacher.phoneblock.db.DBService;
+import de.haumacher.phoneblock.db.DongleNames;
 import de.haumacher.phoneblock.db.settings.AuthToken;
 import de.haumacher.phoneblock.util.LoopbackCallbacks;
 import de.haumacher.phoneblock.util.ServletUtil;
@@ -104,6 +105,10 @@ public class CreateAuthTokenServlet extends HttpServlet {
 		long now = System.currentTimeMillis();
 		DB db = DBService.getInstance();
 		String label = req.getParameter(TOKEN_LABEL);
+		if (APP_ID_DONGLE.equals(appId)) {
+			// The name entered by the user.
+			label = DongleNames.toLabel(label);
+		}
 		AuthToken loginToken = db.createAPIToken(user, now, req.getHeader("User-Agent"), label);
 
 		String redirectUrl = redirectUrl(appId, loginToken.getToken(), req.getParameter(STATE), callback,
