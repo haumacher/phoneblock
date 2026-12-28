@@ -153,7 +153,7 @@ static void test_direct_match_with_unknown_fields(void)
             "\"phone\":\"+49301234567\","
             "\"votes\":42,"
             "\"votesWildcard\":120,"
-            "\"rating\":\"C_POLL\","
+            "\"rating\":\"D_POLL\","
             "\"whiteListed\":false,"
             "\"blackListed\":false,"
             "\"archived\":false,"
