@@ -177,6 +177,18 @@ public class CreateAuthTokenServlet extends HttpServlet {
 				redirectUrl = ServletUtil.withParam(redirectUrl,
 					STATE, state);
 				break;
+			case "SpamIdent":
+				redirectUrl = ServletUtil.withParam("spamident://phoneblock-auth",
+					TOKEN_PARAM, token);
+				redirectUrl = ServletUtil.withParam(redirectUrl,
+					STATE, state);
+				break;
+			case "CallGate":
+				redirectUrl = ServletUtil.withParam("callgate://phoneblock-auth",
+					TOKEN_PARAM, token);
+				redirectUrl = ServletUtil.withParam(redirectUrl,
+					STATE, state);
+				break;
 			case APP_ID_DONGLE:
 				redirectUrl = ServletUtil.withParam(callback,
 					TOKEN_PARAM, token);

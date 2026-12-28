@@ -34,7 +34,9 @@ public class StatsController extends DefaultController {
 		Map.entry("Telqivo", "Telqivo"),
 		Map.entry("MySciFiPhoneApp", "MySci_Fi_Phone_App"),
 		Map.entry("Phony", "Phony"),
-		Map.entry("SmartCallShield", "Smart Call Shield"));
+		Map.entry("SmartCallShield", "Smart Call Shield"),
+		Map.entry("SpamIdent", "Spam-Ident"),
+		Map.entry("CallGate", "CallGate"));
 
 	/**
 	 * Number of clients visible by default in the installation statistics. The smaller ones can be
@@ -65,6 +67,8 @@ public class StatsController extends DefaultController {
 		"rgb(180, 180, 80)",
 		"rgb(128, 128, 128)",
 		"rgb(170, 0, 90)",
+		"rgb(0, 100, 50)",
+		"rgb(110, 70, 30)",
 	};
 
 	@Override

@@ -5,11 +5,14 @@ package de.haumacher.phoneblock.app.render.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +33,28 @@ public class TestStatsController {
 		assertEquals("Telqivo", StatsController.KNOWN_AGENTS.get("Telqivo"));
 		assertEquals("Phony", StatsController.KNOWN_AGENTS.get("Phony"));
 		assertEquals("Smart Call Shield", StatsController.KNOWN_AGENTS.get("SmartCallShield"));
+		assertEquals("Spam-Ident", StatsController.KNOWN_AGENTS.get("SpamIdent"));
+		assertEquals("CallGate", StatsController.KNOWN_AGENTS.get("CallGate"));
+	}
+
+	/**
+	 * With all clients turned on in the legend, no two lines look the same.
+	 */
+	@Test
+	void testEveryClientHasItsOwnColor() throws Exception {
+		Map<String, List<Integer>> perAgent = new LinkedHashMap<>();
+		for (String agent : StatsController.KNOWN_AGENTS.keySet()) {
+			perAgent.put(agent, List.of(1, 2));
+		}
+
+		JsonNode datasets = new ObjectMapper()
+			.readTree(StatsController.installationDatasets(perAgent, List.of(1, 2), "Answerbots"));
+
+		Set<String> colors = new HashSet<>();
+		for (JsonNode dataset : datasets) {
+			String color = dataset.get("borderColor").asText();
+			assertTrue(colors.add(color), dataset.get("label").asText() + ": " + color);
+		}
 	}
 
 	/**
