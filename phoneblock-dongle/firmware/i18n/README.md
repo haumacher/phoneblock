@@ -95,6 +95,13 @@ cd i18n/l10n && gradle translateArb
 # 3. Review + commit the updated l10n/**/*_<lang>.arb.
 ```
 
+- Run it **twice** before the commit: up to plugin 1.1.5, new keys are appended in the first run and
+  sorted only in the second, which costs nothing.
+- To translate a key again, set its `x-translated` in the German ARB to a stale value
+  (`"00000000"`). Removing it only stamps the new checksum and keeps the old translations.
+- Wrong terms are fixed in the shared `glossary/de-<lang>.tsv`, not in generated ARBs.
+- A run may only reorder `l10n/dialog/*.arb`; revert that unless the dialog sentences changed.
+
 Edit German only: `l10n/mail/mail_de.arb` and `l10n/ui/ui_de.arb`. A new
 locale: add it to `targetLangs` in `l10n/mail/build.gradle` +
 `l10n/ui/build.gradle` and to `languages.txt`.

@@ -1797,8 +1797,9 @@ static void handle_ack(sip_ctx_t *c, const char *req, int req_len,
         if (src.len > 0 && d->rtp_dest_valid) {
             // PCMA at 8 kHz → 8000 bytes == 1 s, so duration_us = bytes * 125.
             // Add a short tail margin so the last frame is delivered before BYE.
-            int64_t duration_us = (int64_t)src.len * 125LL;
-            pb_log_info(TAG, "ACK received → streaming announcement (%u bytes ≈ %lld ms), then BYE",
+            // The noise before the announcement (rtp.h) counts as well.
+            int64_t duration_us = RTP_LEAD_IN_MS * 1000LL + (int64_t)src.len * 125LL;
+            pb_log_info(TAG, "ACK received → streaming announcement (%u bytes, %lld ms with the lead-in), then BYE",
                      (unsigned)src.len, (long long)(duration_us / 1000));
             rtp_srtp_tx_t srtp = { .enabled = d->srtp_tx };
             if (d->srtp_tx) {

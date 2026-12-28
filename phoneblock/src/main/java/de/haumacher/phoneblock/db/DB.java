@@ -30,6 +30,7 @@ import java.util.GregorianCalendar;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -3947,7 +3948,7 @@ public class DB {
 	static final int ACTIVE_DAYS = 30;
 
 	/**
-	 * Key of the dongle line in {@link #getActiveInstallationsHistory(int, long)}: the User-Agent
+	 * Key of the dongle line in {@link #getActiveInstallationsHistory(int, long, Set)}: the User-Agent
 	 * product token of the dongle.
 	 */
 	public static final String DONGLE_AGENT = "PhoneBlock-Dongle";
@@ -4062,12 +4063,14 @@ public class DB {
 	 * answering machines by their last successful registration.
 	 * </p>
 	 *
+	 * @param knownAgents The User-Agent product tokens to report. Uses of other agents are left
+	 *        out.
 	 * @return Three-element array: index 0 is a list of date labels, index 1 is a
-	 *         {@code LinkedHashMap<String, List<Integer>>} of per-UA-prefix active use counts (top
-	 *         5 by the value of the last day, then "OTHER"), index 2 is a list of active cloud
-	 *         answering machine counts.
+	 *         {@code LinkedHashMap<String, List<Integer>>} of active use counts per known agent
+	 *         with at least one active use in the window (largest value of the last day first),
+	 *         index 2 is a list of active cloud answering machine counts.
 	 */
-	public Object[] getActiveInstallationsHistory(int days, long now) {
+	public Object[] getActiveInstallationsHistory(int days, long now, Set<String> knownAgents) {
 		DayWindow window = DayWindow.before(now, days);
 
 		List<AgentUses> agentUses;
@@ -4096,34 +4099,14 @@ public class DB {
 			perAgent.put(DONGLE_AGENT, total);
 		}
 
-		// The top 5 UA prefixes by the value of the last day.
+		// The known agents, by the value of the last day.
 		int last = days - 1;
-		List<String> topAgents = perAgent.entrySet().stream()
-			.sorted(Comparator.comparingInt((Entry<String, int[]> e) -> last < 0 ? 0 : e.getValue()[last]).reversed()
+		LinkedHashMap<String, List<Integer>> perAgentData = new LinkedHashMap<>();
+		perAgent.entrySet().stream()
+			.filter(e -> knownAgents.contains(e.getKey()))
+			.sorted(Comparator.comparingInt((Entry<String, int[]> e) -> e.getValue()[last]).reversed()
 				.thenComparing(Entry::getKey))
-			.limit(5)
-			.map(Entry::getKey)
-			.collect(Collectors.toList());
-
-		java.util.LinkedHashMap<String, List<Integer>> perAgentData = new java.util.LinkedHashMap<>();
-		for (String agent : topAgents) {
-			perAgentData.put(agent, DayWindow.toList(perAgent.get(agent)));
-		}
-		int[] other = null;
-		for (Entry<String, int[]> entry : perAgent.entrySet()) {
-			if (topAgents.contains(entry.getKey())) {
-				continue;
-			}
-			if (other == null) {
-				other = window.newSeries();
-			}
-			for (int i = 0; i < days; i++) {
-				other[i] += entry.getValue()[i];
-			}
-		}
-		if (other != null) {
-			perAgentData.put("OTHER", DayWindow.toList(other));
-		}
+			.forEach(e -> perAgentData.put(e.getKey(), DayWindow.toList(e.getValue())));
 
 		int[] answerbots = window.newSeries();
 		for (UseDays uses : answerbotUses) {

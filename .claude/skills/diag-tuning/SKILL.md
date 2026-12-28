@@ -53,7 +53,9 @@ Per log line: **scrub → normalize → signature**.
    `<ARG>`, `<UUID>`, `<TOKEN>`, `<username>`, etc. — this is what produces the
    `<N>` you see in signatures. Because scrub runs *before* normalize, a scrub
    rule matches the **raw** text, and its output is what gets normalized.
-3. **Signature** = the normalized+scrubbed string; its content hash is `sigId`.
+3. **Signature** = the normalized+scrubbed string; its content hash is `sigId`:
+   `sha1("<SOURCE>\n" + signature)`, verified for `DONGLE`. `list_signatures` cuts off rare
+   signatures: compute the id and call `get_signature` or `origin_timeline` directly.
 
 The retained **sample** is scrubbed-but-not-normalized, so `get_signature` shows
 you the real raw tail — that is what you design a rule against.
