@@ -5,7 +5,9 @@ package de.haumacher.phoneblock.diag;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -44,6 +46,9 @@ public class DiagnosticsMatcher {
 	public DiagnosticsMatcher(int quietDays) {
 		_quietMs = quietDays * 86_400_000L;
 	}
+
+	/** The latest event of an origin that a rule matches, with the source of its signature. */
+	private record Match(String source, OriginRow origin) {}
 
 	/** Outcome of one matcher pass. */
 	public record MatchStats(int rules, int matched, int notified, int cleared, int classified) {}
@@ -97,8 +102,14 @@ public class DiagnosticsMatcher {
 				LOG.warn("Diagnostics rule {} ('{}') has an invalid regex — skipped.", rule.getId(), rule.getName());
 				continue;
 			}
+			if (DongleSilenceDetector.RULE_NAME.equals(rule.getName())) {
+				continue; // Matches no signature: the detector opens and closes its cases itself.
+			}
 			boolean live = DiagRule.LIVE.equals(rule.getState());
 
+			// A case belongs to the rule and the origin, not to a single signature: what counts is
+			// the latest event of all signatures the rule matches.
+			Map<String, Match> latestByOrigin = new LinkedHashMap<>();
 			for (SignatureRow sig : mapper.listSignatures(rule.getSource(), false)) {
 				if (rule.getMatchTag() != null && !rule.getMatchTag().equals(sig.getTag())) {
 					continue;
@@ -115,16 +126,32 @@ public class DiagnosticsMatcher {
 
 				for (OriginRow origin : mapper.originsOverThreshold(
 						sig.getSigId(), rule.getMinEvents(), rule.getMinDistinctDays())) {
-					boolean recent = origin.getLastSeen() >= now - _quietMs;
-					boolean active = mapper.countActiveNotifications(rule.getId(), origin.getOriginId()) > 0;
+					latestByOrigin.merge(origin.getOriginId(), new Match(sig.getSource(), origin),
+						(a, b) -> b.origin().getLastSeen() > a.origin().getLastSeen() ? b : a);
+				}
+			}
+			latestByOrigin.values().removeIf(match -> match.origin().getLastSeen() < now - _quietMs);
 
-					if (recent && !active && !DiagRule.ACTOR_NONE.equals(rule.getActor())) {
-						if (handleMatch(mapper, notifier, rule, sig.getSource(), origin, now)) {
-							notified++;
-						}
-					} else if (!recent && active) {
-						cleared += mapper.clearNotifications(rule.getId(), origin.getOriginId(), now);
-					}
+			if (live) {
+				// What the rule only recorded in SHADOW must not keep the mail from being sent.
+				cleared += mapper.clearDryRunNotifications(rule.getId(), now);
+			}
+
+			// Close what is quiet, and what a changed rule no longer matches.
+			Set<String> active = new HashSet<>(mapper.activeNotificationOrigins(rule.getId()));
+			for (String originId : active) {
+				if (!latestByOrigin.containsKey(originId)) {
+					cleared += mapper.clearNotifications(rule.getId(), originId, now);
+				}
+			}
+
+			if (DiagRule.ACTOR_NONE.equals(rule.getActor())) {
+				continue;
+			}
+			for (Match match : latestByOrigin.values()) {
+				if (!active.contains(match.origin().getOriginId())
+						&& handleMatch(mapper, notifier, rule, match.source(), match.origin(), now)) {
+					notified++;
 				}
 			}
 		}

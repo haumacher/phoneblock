@@ -56,6 +56,10 @@ public class DongleSilenceDetector {
 		// Rearm: a device that has checked in again (last access back within the
 		// window) clears its latched silence notification.
 		int cleared = mapper.clearReturnedSilentNotifications(rule.getId(), cutoff, now);
+		if (live) {
+			// What the rule only recorded in SHADOW must not keep the mail from being sent.
+			cleared += mapper.clearDryRunNotifications(rule.getId(), now);
+		}
 
 		int notified = 0;
 		for (SilentDongle device : mapper.findSilentDongles(cutoff)) {
