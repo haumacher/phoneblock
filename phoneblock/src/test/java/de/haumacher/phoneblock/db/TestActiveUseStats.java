@@ -11,6 +11,7 @@ import java.sql.Statement;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import javax.sql.DataSource;
 
@@ -63,7 +64,7 @@ public class TestActiveUseStats {
 
 	@Test
 	public void testNoData() {
-		Object[] history = _db.getActiveInstallationsHistory(DAYS, NOW);
+		Object[] history = history();
 
 		@SuppressWarnings("unchecked")
 		List<String> labels = (List<String>) history[0];
@@ -123,7 +124,7 @@ public class TestActiveUseStats {
 	}
 
 	@Test
-	public void testTopAgentsByLastDay() {
+	public void testKnownAgentsByLastDay() {
 		// Many uses in the past, none on the last day.
 		for (int n = 0; n < 3; n++) {
 			addToken("Old/1.0", windowDay(-100), windowDay(10), false);
@@ -135,10 +136,33 @@ public class TestActiveUseStats {
 		addToken("E/1.0", windowDay(-100), NOW, false);
 		addToken("E/1.0", windowDay(-100), NOW, false);
 
-		Map<String, List<Integer>> perAgent = perAgent(history());
-		assertEquals(List.of("E", "A", "B", "C", "D", "OTHER"), List.copyOf(perAgent.keySet()));
-		assertEquals(series(range(0, 39, 3)), perAgent.get("OTHER"));
+		Map<String, List<Integer>> perAgent = perAgent(history("Old", "A", "B", "C", "D", "E"));
+		assertEquals(List.of("E", "A", "B", "C", "D", "Old"), List.copyOf(perAgent.keySet()));
+		assertEquals(series(range(0, 39, 3)), perAgent.get("Old"));
 		assertEquals(series(range(80, DAYS - 1, 1)), perAgent.get("D"));
+	}
+
+	@Test
+	public void testUnknownAgentsLeftOut() {
+		addToken("SpamBlocker/1.0", windowDay(-100), NOW, false);
+		for (int n = 0; n < 3; n++) {
+			addToken("Mozilla/5.0", windowDay(-100), NOW, false);
+		}
+		addToken("", windowDay(-100), NOW, false);
+		addToken("PhoneBlock-Dongle/1.0", windowDay(-100), NOW, false);
+
+		assertEquals(Map.of("SpamBlocker", series(range(0, DAYS - 1, 1))), perAgent(history("SpamBlocker")));
+	}
+
+	@Test
+	public void testKnownAgentWithoutActiveUseLeftOut() {
+		addToken("SpamBlocker/1.0", windowDay(-100), NOW, false);
+		// Silent long before the window.
+		addToken("PhoneBlockMobile/1.0", windowDay(-100), windowDay(-40), false);
+		addToken("PhoneBlock-Dongle/1.0", windowDay(-100), windowDay(-40), false);
+
+		assertEquals(Map.of("SpamBlocker", series(range(0, DAYS - 1, 1))),
+			perAgent(history("SpamBlocker", "PhoneBlockMobile", "PhoneBlock-Dongle", "kallm")));
 	}
 
 	@Test
@@ -159,7 +183,11 @@ public class TestActiveUseStats {
 	}
 
 	private Object[] history() {
-		return _db.getActiveInstallationsHistory(DAYS, NOW);
+		return history("SpamBlocker", "PhoneBlockMobile", "FRITZOS_CardDAV_Client");
+	}
+
+	private Object[] history(String... knownAgents) {
+		return _db.getActiveInstallationsHistory(DAYS, NOW, Set.of(knownAgents));
 	}
 
 	@SuppressWarnings("unchecked")

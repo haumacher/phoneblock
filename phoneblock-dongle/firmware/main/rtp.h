@@ -27,11 +27,18 @@ typedef struct {
     uint8_t key[RTP_SRTP_KEY_LEN];
 } rtp_srtp_tx_t;
 
-// Spawn a FreeRTOS task that streams the opened announcement `src` to
-// `dest` as G.711 A-law (PCMA) RTP, 20 ms / 160-byte frames at 50
-// packets/s, then exits. The task reads `src` frame-by-frame (so a
-// custom announcement file is streamed straight from flash, never
-// buffered whole) and closes it when done.
+// Quiet line noise sent before the first word of every answered call (#927).
+// Callers missed the start of the announcement: the audio path to them is not
+// necessarily open yet when the ACK arrives. Noise rather than silence, so
+// the line does not seem dead. A pause in the recording is no substitute, the
+// upload trims it.
+#define RTP_LEAD_IN_MS 2000
+
+// Spawn a FreeRTOS task that streams RTP_LEAD_IN_MS of line noise and then
+// the opened announcement `src` to `dest` as G.711 A-law (PCMA) RTP,
+// 20 ms / 160-byte frames at 50 packets/s, then exits. The task reads `src`
+// frame-by-frame (so a custom announcement file is streamed straight from
+// flash, never buffered whole) and closes it when done.
 //
 // If `srtp` is non-NULL and srtp->enabled, the outbound stream is
 // protected as SRTP (AES_CM_128_HMAC_SHA1_80) with the given master key;
@@ -54,7 +61,8 @@ void rtp_play_audio(const struct sockaddr_in *dest,
 // Spawn a task that holds the interactive dialog (dialog.h) with the caller
 // at `dest`, from the clip set `set` on the device (dialog_store.h), until
 // rtp_request_abort() or until the caller's media stops (DIALOG_RX_TIMEOUT_MS
-// without a packet — there is no time cap); then it exits and
+// without a packet — there is no time cap); it starts with RTP_LEAD_IN_MS of
+// line noise. Then it exits and
 // rtp_streaming_active() turns false, which is the SIP task's cue to send
 // its BYE. Two-way: it receives the caller's RTP on the shared socket,
 // decrypts it with `srtp_rx_key` (the remote's 30-byte SDES key+salt from

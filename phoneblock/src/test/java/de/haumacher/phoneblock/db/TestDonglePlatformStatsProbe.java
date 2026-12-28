@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import javax.sql.DataSource;
 
@@ -83,7 +84,8 @@ public class TestDonglePlatformStatsProbe {
 			platforms);
 
 		@SuppressWarnings("unchecked")
-		Map<String, List<Integer>> perAgent = (Map<String, List<Integer>>) _db.getActiveInstallationsHistory(DAYS, NOW)[1];
+		Map<String, List<Integer>> perAgent = (Map<String, List<Integer>>) _db.getActiveInstallationsHistory(DAYS, NOW,
+			Set.of(DB.DONGLE_AGENT))[1];
 		assertEquals(series(range(0, DAYS - 1, 1)), perAgent.get(DB.DONGLE_AGENT));
 	}
 

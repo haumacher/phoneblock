@@ -142,6 +142,14 @@ is the wrong build — go back to step 2. `dbg_corefile` (instead of
 
 ## 4. Read the dump
 
+**First look for the heap guard** (`main/heap_guard.c`, since 1.5.2): `strings <dump> | grep -A5
+PBHEAPGUARD1`. If the marker is there, the panic was deliberate and its reason names the damaged
+block, the block before it (`prev blk=… size=…`, the one that overflowed), the memory around it and
+the last activities; no gdb is needed for that. Without the marker it is an ordinary crash.
+
+An upload after an OTA update can be filed under the version running *afterwards*: compare
+`app_elf_sha256`.
+
 Key fields at the top (the register/cause names below are Xtensa, i.e. ESP32
 and ESP32-S3; a C3 dump shows RISC-V `mcause`/`mtval`/`ra`/`sp`/`a0–a7`
 instead — `mcause` 5/7 = load/store access fault, 2 = illegal instruction,
@@ -185,7 +193,9 @@ wrote out of bounds — don't file a bug against the IDF component.
 Single dumps prove corruption reached the field but rarely name the write. To
 catch it at the source:
 - **`CONFIG_HEAP_POISONING_COMPREHENSIVE`** (Component config → Heap memory
-  debugging) on a test/beta build. It brackets every allocation with head/tail
+  debugging) **on a test device only, never in a build for users, betas included** (decided
+  2026-07-27): it costs the contiguous memory TLS needs, so it causes failures of its own, and it
+  turns silent damage into visible crashes. In the field the heap guard does this job. It brackets every allocation with head/tail
   canaries and fills freed memory; the *next* heap op over a smashed region
   aborts with the offending allocation's info instead of crashing later
   elsewhere. Add periodic `heap_caps_check_integrity_all(true)` to shorten the
@@ -198,6 +208,13 @@ catch it at the source:
   that's the HTTP request path (header values, URI, query, POST body).
 - `CONFIG_HEAP_TRACING` (leaks / alloc history) and, on Xtensa, a watchpoint in
   `dbg_corefile`'s gdb can corner a repeating offender.
+
+**Open finding (2.0.2, 2026-11-22).** Three devices tripped the heap guard at the same address:
+previous block `0x3ffcf3b0`, overwritten by about 150 bytes of received WiFi frames, next to the end
+mark (`0xdeadbeef`) of the WiFi library's own buffers. So the writer is the WiFi receive path, not our
+code. 2.0.3 is built with ESP-IDF v5.5.6 (#780), which may contain the fix; only field reports can
+tell. Watch dumps from 2.0.3 on for this address. An audit of our code for overflows (2026-07-27)
+found nothing further.
 
 ## Caveats
 
