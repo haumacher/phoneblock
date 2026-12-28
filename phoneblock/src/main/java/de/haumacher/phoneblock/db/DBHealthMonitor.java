@@ -3,8 +3,12 @@
  */
 package de.haumacher.phoneblock.db;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -40,6 +44,11 @@ import jakarta.servlet.ServletContextListener;
  * <code>info.FILE_SIZE</code> grows without any pinning session means background compaction cannot
  * keep up with the write churn.</li>
  * </ul>
+ *
+ * <p>
+ * It also reports an error if the disk of the database file runs low: once a write fails, H2 closes
+ * the database.
+ * </p>
  */
 public class DBHealthMonitor implements ServletContextListener {
 
@@ -56,11 +65,23 @@ public class DBHealthMonitor implements ServletContextListener {
 	 */
 	private static final long STALE_MILLIS = 60_000;
 
+	/** Free disk space that even a small database needs. */
+	private static final long MIN_FREE_BYTES = 1L << 30;
+
+	/** Minimum time in milliseconds between two reports of low disk space. */
+	private static final long LOW_SPACE_REPORT_INTERVAL = 3_600_000L;
+
 	private final SchedulerService _scheduler;
 
 	private final DBService _dbService;
 
 	private ScheduledFuture<?> _task;
+
+	/** The database file, kept to check the disk also while the database does not answer. */
+	private Path _file;
+
+	/** Time of the last report of low disk space, {@code 0} while there is enough. */
+	private long _lowSpaceReported;
 
 	/**
 	 * Creates a {@link DBHealthMonitor}.
@@ -139,9 +160,58 @@ public class DBHealthMonitor implements ServletContextListener {
 				Integer.valueOf(poolActive));
 
 			checkSessions(statement);
+
+			_file = databaseFile(statement);
 		} catch (Exception ex) {
 			LOG.error("Failed to collect DB health metrics.", ex);
 		}
+
+		if (_file != null) {
+			try {
+				checkFreeSpace(_file, Files.getFileStore(_file).getUsableSpace(), Files.size(_file),
+					System.currentTimeMillis());
+			} catch (IOException ex) {
+				LOG.error("Failed to check the free disk space of the database.", ex);
+			}
+		}
+	}
+
+	/**
+	 * The file of the database, or {@code null} for a database in memory.
+	 */
+	static Path databaseFile(Statement statement) throws SQLException {
+		try (ResultSet result = statement.executeQuery("SELECT DATABASE_PATH()")) {
+			String path = result.next() ? result.getString(1) : null;
+			return path == null ? null : Path.of(path + ".mv.db");
+		}
+	}
+
+	/**
+	 * Reports an error if the disk space is low, at most once an hour.
+	 *
+	 * @return Whether an error was reported.
+	 */
+	boolean checkFreeSpace(Path file, long freeBytes, long databaseBytes, long now) {
+		if (!isSpaceLow(freeBytes, databaseBytes)) {
+			_lowSpaceReported = 0;
+			return false;
+		}
+		if (_lowSpaceReported != 0 && now - _lowSpaceReported < LOW_SPACE_REPORT_INTERVAL) {
+			return false;
+		}
+		_lowSpaceReported = now;
+		LOG.error("Low disk space for the database {}: {} MB free, the database has {} MB. "
+				+ "H2 closes the database when a write fails.",
+			file, Long.valueOf(freeBytes >> 20), Long.valueOf(databaseBytes >> 20));
+		return true;
+	}
+
+	/**
+	 * Whether less space is free than the database occupies: it can grow by its own size within
+	 * minutes when a job changes many rows, because H2 reuses replaced pages only later.
+	 */
+	static boolean isSpaceLow(long freeBytes, long databaseBytes) {
+		return freeBytes < Math.max(MIN_FREE_BYTES, databaseBytes);
 	}
 
 	private Map<String, String> readStoreInfo(Statement statement) throws Exception {

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,6 +40,9 @@ import jakarta.servlet.ServletContextListener;
  * @author <a href="mailto:haui@haumacher.de">Bernhard Haumacher</a>
  */
 public class AddressBookCache implements ServletContextListener {
+
+	/** Appended to the name of a personal block whose number is also the name of a common block. */
+	private static final String PERSONAL_SUFFIX = "-own";
 	
 	private static final Logger LOG = LoggerFactory.getLogger(AddressBookCache.class);
 
@@ -185,27 +189,38 @@ public class AddressBookCache implements ServletContextListener {
 
 			// Common buckets + personal singletons (deduplicated against common).
 			List<NumberBlock> blocks = new ArrayList<>(common.blocks());
-			List<String> personalSingletons = new ArrayList<>();
+			Set<String> personalSingletons = new LinkedHashSet<>();
 			for (String phoneId : personalizations) {
 				String phone = NumberAnalyzer.toInternationalFormat(phoneId);
-				if (common.covers(phone)) {
+				if (common.covers(phone) || !personalSingletons.add(phone)) {
 					continue;
 				}
-				blocks.add(new NumberBlock(phone, List.of(phone)));
-				personalSingletons.add(phone);
+				blocks.add(personalBlock(common, phone));
 			}
 			// Personal wildcards (#377): emitted as their own '<prefix>*' blocks. A passive
 			// list cannot carve a more-specific personal exclusion out of a wildcard, so the
 			// fine-grained longest-match override stays a device-side capability.
 			for (String wildcardId : wildcards) {
 				String wildcard = NumberAnalyzer.toInternationalFormat(wildcardId) + "*";
-				blocks.add(new NumberBlock(wildcard, List.of(wildcard)));
-				personalSingletons.add(wildcard);
+				if (personalSingletons.add(wildcard)) {
+					blocks.add(personalBlock(common, wildcard));
+				}
 			}
 			String etag = CollectionEtag.compose(common.blocksHash(),
-				CollectionEtag.hashPersonalSingletons(personalSingletons), settingsHash);
+				CollectionEtag.hashPersonalSingletons(List.copyOf(personalSingletons)), settingsHash);
 			return LoadResult.create(blocks, settingsHash, etag, "common+personal", common::fragments, contact);
 		}
+	}
+
+	/**
+	 * The block of a single personal number or wildcard.
+	 *
+	 * <p>Named like the number itself, unless this is also the prefix naming a block of the common
+	 * list: the names identify the contacts of the address book and must be unique.</p>
+	 */
+	private static NumberBlock personalBlock(CommonList common, String number) {
+		String name = common.hasBlock(number) ? number + PERSONAL_SUFFIX : number;
+		return new NumberBlock(name, List.of(number));
 	}
 
 	private static final class LoadResult {
@@ -377,6 +392,7 @@ public class AddressBookCache implements ServletContextListener {
 	 */
 	static final class CommonList {
 		private final List<NumberBlock> _blocks;
+		private final Set<String> _names;
 		private final Set<String> _concrete;
 		private final List<String> _wildcardPrefixes;
 		private final String _blocksHash;
@@ -403,9 +419,11 @@ public class AddressBookCache implements ServletContextListener {
 				fragments.put(b, new BlockFragments());
 			}
 			_fragments = fragments;
+			Set<String> names = new HashSet<>();
 			Set<String> concrete = new HashSet<>();
 			List<String> wildcards = new ArrayList<>();
 			for (NumberBlock b : blocks) {
+				names.add(b.getName());
 				for (String n : b.getNumbers()) {
 					if (n.endsWith("*")) {
 						wildcards.add(n.substring(0, n.length() - 1));
@@ -415,6 +433,7 @@ public class AddressBookCache implements ServletContextListener {
 				}
 			}
 			Collections.sort(wildcards);
+			_names = names;
 			_concrete = concrete;
 			_wildcardPrefixes = wildcards;
 			_blocksHash = CollectionEtag.hashBlocks(blocks);
@@ -452,6 +471,13 @@ public class AddressBookCache implements ServletContextListener {
 		 */
 		String blocksHash() {
 			return _blocksHash;
+		}
+
+		/**
+		 * Whether a block of this list has the given name.
+		 */
+		boolean hasBlock(String name) {
+			return _names.contains(name);
 		}
 
 		/**

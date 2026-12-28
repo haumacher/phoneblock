@@ -17,6 +17,13 @@ MANAGER_PASSWORD=
 # Where backups go: $BACKUP_DIR/<context>/<timestamp>-<version>/{db/,<context>.war}
 #BACKUP_DIR=/var/backups/phoneblock
 
+# Backups to keep per context after a successful deployment (0 keeps all). Each holds a full copy of
+# the database.
+#BACKUP_KEEP=3
+
+# Space in MB that must stay free after the backup, otherwise nothing is deployed.
+#MIN_FREE_MB=4096
+
 # Directory with the H2 database files of a context (h2.mv.db, ...); %s is the context name.
 # Must match the db/url JNDI setting in the context descriptor.
 #DB_DIR_TEMPLATE=/var/lib/tomcat10/work/%s

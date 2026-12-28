@@ -36,7 +36,7 @@ Configuration for the embedded H2 database used by PhoneBlock.
 | `db/port` | Integer | `9095` | TCP port for external database access. Set to `0` to disable DB server |
 | `db/sendHelpMails` | Boolean | `false` | Automatically send help emails when user inactivity is detected |
 | `db/sendWelcomeMails` | Boolean | `false` | Send welcome emails after first blocklist synchronization |
-| `db/monitorIntervalMinutes` | Integer | `5` | Interval for logging H2 store health metrics (file size, fill rate, pinning sessions). Set to `0` to disable |
+| `db/monitorIntervalMinutes` | Integer | `5` | Interval for logging H2 store health metrics (file size, fill rate, pinning sessions) and for checking the free disk space (an error is logged if less is free than the database occupies, at least 1 GB). Set to `0` to disable |
 
 **Compaction:** append `;AUTO_COMPACT_FILL_RATE=50` to `db/url` on a server with a large database.
 With H2's default (90), rewriting live pages took most of the CPU time of the database threads. In
