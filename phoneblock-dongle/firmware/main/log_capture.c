@@ -181,6 +181,19 @@ int log_capture_suppressed(char level, const char *tag, const char *msg)
     return 0;
 }
 
+// See log_capture_errors_as_warnings() in the header.
+static __thread bool s_errors_as_warnings;
+
+void log_capture_errors_as_warnings(bool on)
+{
+    s_errors_as_warnings = on;
+}
+
+bool log_capture_has_errors_as_warnings(void)
+{
+    return s_errors_as_warnings;
+}
+
 // ---------------------------------------------------------------------------
 // ESP-IDF log hook. Compiled out on the host.
 // ---------------------------------------------------------------------------
@@ -368,7 +381,7 @@ static int log_hook(const char *fmt, va_list ap)
     // ~48 B frame is the only added stack (the format scratch is static),
     // which the small-stack tasks have margin for.
     int level = 0;
-    if      (lvl == 'E') level = ESP_LOG_ERROR;
+    if      (lvl == 'E') level = s_errors_as_warnings ? ESP_LOG_WARN : ESP_LOG_ERROR;
     else if (lvl == 'W') level = ESP_LOG_WARN;
     else if (lvl == 'I' && config_log_info()) level = ESP_LOG_INFO;
 

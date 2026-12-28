@@ -31,6 +31,14 @@ typedef struct {
 // sched_retry_delay_s() for "not again".
 #define SCHED_NEVER_S UINT32_MAX
 
+// Seconds until the next run of a job that runs every interval_s ± jitter_s
+// (jitter_s < interval_s) and is retried once, retry_s after a failure.
+// *retrying is the job's state: whether the run that just ended was that
+// retry. `ok` and `rnd` as for sched_retry_delay_s().
+uint32_t sched_retry_once_delay_s(uint32_t interval_s, uint32_t jitter_s,
+                                  uint32_t retry_s, bool ok, bool *retrying,
+                                  uint32_t rnd);
+
 // Seconds until the job's next run after an attempt that succeeded (`ok`)
 // or failed. *backoff_s is the job's current backoff: a failure waits that
 // long and doubles it (capped at max_s), a success resets it to min_s.

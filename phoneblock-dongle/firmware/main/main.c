@@ -215,7 +215,7 @@ void app_main(void)
 
     if (token_set) {
         ESP_LOGI(TAG, "initial self-test");
-        phoneblock_selftest(NULL);
+        phoneblock_selftest(NULL, false);
     } else {
         ESP_LOGI(TAG, "PhoneBlock token not configured yet — set via web UI");
     }

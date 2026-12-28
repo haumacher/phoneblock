@@ -4661,7 +4661,7 @@ static web_http_error_t handle_token_test(web_http_request_t *req)
     // Only a 401/403 blames the token; a network or server failure must
     // not send the user off to request a new one.
     const char *code, *message;
-    switch (phoneblock_selftest(NULL)) {
+    switch (phoneblock_selftest(NULL, false)) {
     case PB_SELFTEST_OK:
         code = "ok";
         message = "Token valid — PhoneBlock reachable.";
