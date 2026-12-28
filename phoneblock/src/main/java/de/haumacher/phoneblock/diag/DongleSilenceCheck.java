@@ -17,11 +17,14 @@ import org.apache.ibatis.session.SqlSession;
  */
 public record DongleSilenceCheck(boolean enabled, int silenceDays) implements ProblemCheck {
 
+	/** See {@link ProblemCheck#name()}. */
+	public static final String NAME = "dongle-silent";
+
 	private static final long DAY_MS = 86_400_000L;
 
 	@Override
 	public String name() {
-		return "dongle-silent";
+		return NAME;
 	}
 
 	@Override

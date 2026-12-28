@@ -40,6 +40,9 @@ public class TestMigration60 {
 	/** The migrations that built the diagnostics tables up to version 59. */
 	private static final int[] DIAG_MIGRATIONS = {46, 47, 49, 50, 51, 52, 58, 59};
 
+	/** All checks whose mails are off by default. */
+	private static final List<String> CHECKS = List.of("dongle-exposed", "dongle-rejected", "dongle-silent", "address-book");
+
 	private static final String DEVICE = "aaaaaaaa-1111-1111-1111-11111111111";
 
 	@TempDir
@@ -102,7 +105,7 @@ public class TestMigration60 {
 		}
 
 		List<String> mails = new ArrayList<>();
-		DB db = new DB(new java.security.SecureRandom(), DBConfig.create().setSendHelpMails(true), _dataSource,
+		DB db = new DB(new java.security.SecureRandom(), DBConfig.create(), _dataSource,
 			IndexUpdateService.NONE, _scheduler, null);
 		try {
 			assertEquals(List.of("60"), strings("SELECT VAL FROM PROPERTIES WHERE NAME = 'db.version'"));
@@ -125,7 +128,7 @@ public class TestMigration60 {
 
 			// Nobody is told again: not about the silent dongle with a mail, the address book or the answerbot.
 			execute("DELETE FROM TOKENS WHERE USERAGENT NOT LIKE '%" + DEVICE + "5)'");
-			System.setProperty("diagnostics.sendMails", "true");
+			CHECKS.forEach(check -> System.setProperty("diagnostics.mails." + check, "true"));
 			NotificationService service = new NotificationService(() -> db, () -> new DummyMailService() {
 				@Override
 				public boolean sendNotificationMail(UserSettings user, String subject, String html) {
@@ -143,7 +146,7 @@ public class TestMigration60 {
 			assertEquals(1, mails.size(), "without the case it is sent");
 			service.contextDestroyed(null);
 		} finally {
-			System.clearProperty("diagnostics.sendMails");
+			CHECKS.forEach(check -> System.clearProperty("diagnostics.mails." + check));
 			db.shutdown();
 			execute("SHUTDOWN");
 		}

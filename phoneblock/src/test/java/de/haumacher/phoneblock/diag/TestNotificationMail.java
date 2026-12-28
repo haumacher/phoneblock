@@ -32,7 +32,7 @@ public class TestNotificationMail {
 	private static final String SETTINGS = "https://phoneblock.net/phoneblock/settings";
 	private static final String OPT_OUT = "/settings#myMailNotifications";
 
-	private static final List<ProblemCheck> CHECKS = NotificationService.checks(true, true, 3, 10);
+	private static final List<ProblemCheck> CHECKS = NotificationService.checks(name -> true, 3, 10);
 
 	/** Each kind of mail has its own subject, all values, and the hint how to turn it off. */
 	@Test

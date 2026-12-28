@@ -12,22 +12,22 @@ import de.haumacher.phoneblock.db.Users;
 /**
  * Finds answerbots the server has switched off, because they could no longer be registered at the
  * box of their user.
+ *
+ * @param enabled See {@link ProblemCheck#enabled()}.
  */
-public record AnswerbotCheck() implements ProblemCheck {
+public record AnswerbotCheck(boolean enabled) implements ProblemCheck {
+
+	/** See {@link ProblemCheck#name()}. */
+	public static final String NAME = "answerbot-disabled";
 
 	@Override
 	public String name() {
-		return "answerbot-disabled";
+		return NAME;
 	}
 
 	@Override
 	public String source() {
 		return "ANSWERBOT";
-	}
-
-	@Override
-	public boolean enabled() {
-		return true;
 	}
 
 	@Override

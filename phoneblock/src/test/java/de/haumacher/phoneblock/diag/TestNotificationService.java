@@ -17,8 +17,10 @@ import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -58,6 +60,10 @@ public class TestNotificationService {
 	private static final long NOW = LocalDateTime.of(2027, 1, 15, 18, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
 
 	private static final String FRITZBOX = "FRITZOS_CardDAV_Client/1.0";
+
+	/** The names of all checks. */
+	private static final String[] ALL = {
+		"dongle-exposed", "address-book", "answerbot-disabled", "dongle-rejected", "dongle-silent" };
 
 	private static final String DEVICE_1 = "aaaaaaaa-1111-1111-1111-111111111111";
 	private static final String DEVICE_2 = "bbbbbbbb-2222-2222-2222-222222222222";
@@ -403,7 +409,7 @@ public class TestNotificationService {
 		assertEquals(Map.of("a", Reason.OPTED_OUT), run(NOW + DAY).withheld());
 		_db.setMailNotifications("a", true);
 		assertEquals("PhoneBlock: Dein Anrufbeantworter",
-			service(true, true, 100).dryRun(NOW + 2 * DAY, "a").preview().subject());
+			service(100, ALL).dryRun(NOW + 2 * DAY, "a").preview().subject());
 
 		assertEquals(1, mailsInDays(NOW + 2 * DAY, 5));
 		assertEquals("PhoneBlock: Dein Anrufbeantworter", mail("a").subject());
@@ -460,25 +466,48 @@ public class TestNotificationService {
 
 	// ---- Who gets no mail ----
 
-	/** The limit counts the mails of all kinds in one run; the rest follows on the next days, nobody twice. */
+	/** The limit counts the mails of each kind in one run; the rest follows on the next days, nobody twice. */
 	@Test
 	void testLimit() throws Exception {
-		addressBookUser("a", NOW - 10 * DAY);
-		addressBookUser("b", NOW - 10 * DAY);
-		failedAnswerbot("c", "bot", NOW - 4 * DAY);
-		dongle("d", DEVICE_1, "Flur", NOW - 20 * DAY);
-		dongle("e", DEVICE_2, "Flur", NOW - 20 * DAY);
+		for (String user : List.of("a", "b", "c", "d", "e")) {
+			addressBookUser(user, NOW - 10 * DAY);
+		}
+		failedAnswerbot("f", "bot", NOW - 4 * DAY);
+		dongle("g", DEVICE_1, "Flur", NOW - 20 * DAY);
 
-		NotificationService service = service(true, true, 2);
+		NotificationService service = service(2, ALL);
 		Result first = service.run(NOW);
-		assertEquals(2, first.mails());
+		// Many address books do not delay the mails about something else.
+		assertEquals(Set.of("a@example.com", "b@example.com", "f@example.com", "g@example.com"), Set.copyOf(receivers()));
+		assertEquals(4, first.mails());
 		assertEquals(3, first.waiting());
-		assertEquals(2, count("DIAG_NOTIFICATION"));
+		assertEquals(4, count("DIAG_NOTIFICATION"));
 		assertEquals(2, service.run(NOW + DAY).mails());
 		assertEquals(1, service.run(NOW + 2 * DAY).mails());
 		assertEquals(0, service.run(NOW + 3 * DAY).mails());
-		assertEquals(5, receivers().stream().distinct().count());
-		assertEquals(5, MAILS.size());
+		assertEquals(7, receivers().stream().distinct().count());
+		assertEquals(7, MAILS.size());
+	}
+
+	/** Whoever gets a mail anyway is told everything new, also what is over its own limit. */
+	@Test
+	void testLimitWithSeveralProblems() throws Exception {
+		String refused = "web_auth: request from the internet refused";
+		user("a");
+		addressBookUser("b", NOW - 10 * DAY);
+		user("c");
+		ingest("a", "web_auth", refused, "device-a", 1, NOW);
+		ingest("b", "web_auth", refused, "device-b", 1, NOW);
+		ingest("c", "web_auth", refused, "device-c", 1, NOW);
+
+		NotificationService service = service(1, ALL);
+		Result first = service.run(NOW);
+		assertEquals(List.of("a@example.com", "b@example.com"), receivers());
+		assertEquals(1, first.waiting());
+		assertEquals(3, count("DIAG_NOTIFICATION"));
+		assertTrue(html("b").contains("Internet erreichbar"), html("b"));
+		assertEquals(1, service.run(NOW + DAY).mails());
+		assertEquals(3, MAILS.size());
 	}
 
 	/** With the mails about dongles off, the user is told about the address book only. */
@@ -489,7 +518,7 @@ public class TestNotificationService {
 		dongle("b", DEVICE_2, "Flur", NOW - 20 * DAY);
 		failedAnswerbot("c", "bot", NOW - 4 * DAY);
 
-		Result result = service(true, false, 100).run(NOW);
+		Result result = service(100, AddressBookCheck.NAME, AnswerbotCheck.NAME).run(NOW);
 		assertEquals(List.of("a@example.com", "c@example.com"), receivers());
 		assertFalse(html("a").contains("Internet erreichbar"), html("a"));
 		assertEquals(Map.of("b", Reason.SWITCHED_OFF), result.withheld());
@@ -501,8 +530,43 @@ public class TestNotificationService {
 		clean();
 		addressBookUser("a", NOW - 10 * DAY);
 		dongle("b", DEVICE_2, "Flur", NOW - 20 * DAY);
-		assertEquals(Map.of("a", Reason.SWITCHED_OFF), service(false, true, 100).run(NOW).withheld());
+		assertEquals(Map.of("a", Reason.SWITCHED_OFF), service(100, DongleSilenceCheck.NAME).run(NOW).withheld());
 		assertEquals(List.of("b@example.com"), receivers());
+	}
+
+	/** Each kind of mail has its own setting. Without any, only the mails about answerbots are on. */
+	@Test
+	void testSettingPerCheck() {
+		assertEquals(List.of("answerbot-disabled"), switchedOn());
+		for (String check : ALL) {
+			String property = "diagnostics.mails." + check;
+			try {
+				System.setProperty(property, "true");
+				assertEquals(new HashSet<>(List.of(check, "answerbot-disabled")), Set.copyOf(switchedOn()));
+				System.setProperty(property, "false");
+				assertEquals(check.equals("answerbot-disabled") ? List.of() : List.of("answerbot-disabled"), switchedOn());
+			} finally {
+				System.clearProperty(property);
+			}
+		}
+	}
+
+	private static List<String> switchedOn() {
+		return NotificationService.checks(NotificationService::mailsEnabled, 3, 10).stream()
+			.filter(ProblemCheck::enabled).map(ProblemCheck::name).toList();
+	}
+
+	/** Mails about one problem of a dongle are sent, those about another one wait. */
+	@Test
+	void testDongleMailsOneByOne() throws Exception {
+		dongle("a", DEVICE_1, "Flur", NOW - 20 * DAY);
+		user("b");
+		ingest("b", "web_auth", "web_auth: request from the internet refused", DEVICE_2, 1, NOW);
+
+		Result result = service(100, DongleLogCheck.EXPOSED).run(NOW);
+		assertEquals(List.of("b@example.com"), receivers());
+		assertEquals(Map.of("a", Reason.SWITCHED_OFF), result.withheld());
+		assertEquals(1, check(result, "dongle-silent").newUsers());
 	}
 
 	/** No address, sending fails, no mail service: no case, so that the mail follows. */
@@ -521,7 +585,7 @@ public class TestNotificationService {
 
 		address("a");
 		BROKEN.clear();
-		assertEquals(0, new NotificationService(() -> _db, () -> null, NotificationService.checks(true, true, 3, 10), 100)
+		assertEquals(0, new NotificationService(() -> _db, () -> null, NotificationService.checks(name -> true, 3, 10), 100)
 			.run(NOW).mails());
 		assertEquals(2, run(NOW + DAY).mails());
 	}
@@ -539,7 +603,7 @@ public class TestNotificationService {
 			@Override public boolean enabled() { return true; }
 			@Override public List<Problem> find(SqlSession session, long now) { throw new IllegalStateException("Test."); }
 		};
-		Result result = new NotificationService(() -> _db, () -> MAIL, List.of(broken, new AnswerbotCheck()), 100).run(NOW + DAY);
+		Result result = new NotificationService(() -> _db, () -> MAIL, List.of(broken, new AnswerbotCheck(true)), 100).run(NOW + DAY);
 		assertTrue(check(result, "dongle-silent").failed());
 		assertEquals(1, result.mails());
 		assertEquals(2, scalar("SELECT COUNT(*) FROM DIAG_NOTIFICATION WHERE STATE = 'SENT'"));
@@ -551,7 +615,7 @@ public class TestNotificationService {
 		for (int n = 0; n < 20; n++) {
 			addressBookUser("u" + n, NOW - 10 * DAY);
 		}
-		NotificationService service = service(true, true, 100);
+		NotificationService service = service(100, ALL);
 		ExecutorService threads = Executors.newFixedThreadPool(4);
 		for (int n = 0; n < 4; n++) {
 			threads.submit(() -> service.run(NOW));
@@ -584,7 +648,7 @@ public class TestNotificationService {
 		}
 		execute("UPDATE TOKENS SET LASTACCESS = " + NOW + " WHERE LABEL = 'Keller'");
 
-		NotificationService service = service(true, true, 2);
+		NotificationService service = service(2, ALL);
 		String before = dump();
 		Result dry = service.dryRun(NOW, "b");
 		assertEquals(before, dump());
@@ -608,7 +672,7 @@ public class TestNotificationService {
 	@Test
 	void testPreviewWhileSwitchedOff() throws Exception {
 		dongle("a", DEVICE_1, "Flur", NOW - 20 * DAY);
-		NotificationService service = service(false, false, 100);
+		NotificationService service = service(100);
 		Result result = service.dryRun(NOW, "a");
 		assertEquals(0, result.mails());
 		assertEquals(Map.of("a", Reason.SWITCHED_OFF), result.withheld());
@@ -626,7 +690,7 @@ public class TestNotificationService {
 		allProblems("a");
 		user("admin");
 		String before = dump();
-		assertEquals(5, service(false, false, 0).sendSamples(_db.getSettings("admin"), NOW));
+		assertEquals(5, service(0).sendSamples(_db.getSettings("admin"), NOW));
 		assertEquals(before, dump());
 		assertEquals(List.of("admin@example.com"), receivers().stream().distinct().toList());
 		assertEquals(5, MAILS.stream().map(Sent::subject).distinct().count());
@@ -635,12 +699,14 @@ public class TestNotificationService {
 
 	// ---- Helpers ----
 
-	private static NotificationService service(boolean addressBook, boolean dongles, int limit) {
-		return new NotificationService(() -> _db, () -> MAIL, NotificationService.checks(addressBook, dongles, 3, 10), limit);
+	/** The service with only the given mails switched on. */
+	private static NotificationService service(int limit, String... enabled) {
+		return new NotificationService(() -> _db, () -> MAIL,
+			NotificationService.checks(List.of(enabled)::contains, 3, 10), limit);
 	}
 
 	private static Result run(long now) {
-		return service(true, true, 100).run(now);
+		return service(100, ALL).run(now);
 	}
 
 	/** The number of mails sent by one run a day. */

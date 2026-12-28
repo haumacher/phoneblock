@@ -27,9 +27,6 @@ public class DBConfig extends de.haumacher.msgbuf.data.AbstractDataObject implem
 	/** @see #getPort() */
 	public static final String PORT__PROP = "port";
 
-	/** @see #isSendHelpMails() */
-	public static final String SEND_HELP_MAILS__PROP = "sendHelpMails";
-
 	/** @see #isSendWelcomeMails() */
 	public static final String SEND_WELCOME_MAILS__PROP = "sendWelcomeMails";
 
@@ -40,8 +37,6 @@ public class DBConfig extends de.haumacher.msgbuf.data.AbstractDataObject implem
 	private String _password = "";
 
 	private int _port = 0;
-
-	private boolean _sendHelpMails = false;
 
 	private boolean _sendWelcomeMails = false;
 
@@ -135,26 +130,6 @@ public class DBConfig extends de.haumacher.msgbuf.data.AbstractDataObject implem
 	}
 
 	/**
-	 * Whether to send mails to users whose Fritz!Box no longer fetches the address book.
-	 */
-	public final boolean isSendHelpMails() {
-		return _sendHelpMails;
-	}
-
-	/**
-	 * @see #isSendHelpMails()
-	 */
-	public de.haumacher.phoneblock.db.config.DBConfig setSendHelpMails(boolean value) {
-		internalSetSendHelpMails(value);
-		return this;
-	}
-
-	/** Internal setter for {@link #isSendHelpMails()} without chain call utility. */
-	protected final void internalSetSendHelpMails(boolean value) {
-		_sendHelpMails = value;
-	}
-
-	/**
 	 * Whether to send welcome mails after the blocklist has been synchronized the first time.
 	 */
 	public final boolean isSendWelcomeMails() {
@@ -186,7 +161,6 @@ public class DBConfig extends de.haumacher.msgbuf.data.AbstractDataObject implem
 			USER__PROP, 
 			PASSWORD__PROP, 
 			PORT__PROP, 
-			SEND_HELP_MAILS__PROP, 
 			SEND_WELCOME_MAILS__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
@@ -216,7 +190,6 @@ public class DBConfig extends de.haumacher.msgbuf.data.AbstractDataObject implem
 			case USER__PROP: return getUser();
 			case PASSWORD__PROP: return getPassword();
 			case PORT__PROP: return getPort();
-			case SEND_HELP_MAILS__PROP: return isSendHelpMails();
 			case SEND_WELCOME_MAILS__PROP: return isSendWelcomeMails();
 			default: return null;
 		}
@@ -229,7 +202,6 @@ public class DBConfig extends de.haumacher.msgbuf.data.AbstractDataObject implem
 			case USER__PROP: internalSetUser((String) value); break;
 			case PASSWORD__PROP: internalSetPassword((String) value); break;
 			case PORT__PROP: internalSetPort((int) value); break;
-			case SEND_HELP_MAILS__PROP: internalSetSendHelpMails((boolean) value); break;
 			case SEND_WELCOME_MAILS__PROP: internalSetSendWelcomeMails((boolean) value); break;
 		}
 	}
@@ -257,8 +229,6 @@ public class DBConfig extends de.haumacher.msgbuf.data.AbstractDataObject implem
 		out.value(getPassword());
 		out.name(PORT__PROP);
 		out.value(getPort());
-		out.name(SEND_HELP_MAILS__PROP);
-		out.value(isSendHelpMails());
 		out.name(SEND_WELCOME_MAILS__PROP);
 		out.value(isSendWelcomeMails());
 	}
@@ -270,7 +240,6 @@ public class DBConfig extends de.haumacher.msgbuf.data.AbstractDataObject implem
 			case USER__PROP: setUser(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case PASSWORD__PROP: setPassword(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case PORT__PROP: setPort(in.nextInt()); break;
-			case SEND_HELP_MAILS__PROP: setSendHelpMails(in.nextBoolean()); break;
 			case SEND_WELCOME_MAILS__PROP: setSendWelcomeMails(in.nextBoolean()); break;
 			default: super.readField(in, field);
 		}

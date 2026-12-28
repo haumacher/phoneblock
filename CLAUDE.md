@@ -426,7 +426,8 @@ When modifying `phoneblock-shared/`:
 
 ```bash
 cd phoneblock
-mvn -Pwith-deepl auto-translate:translate@translate-web-templates
+mvn -Pwith-deepl auto-translate:translate@translate-web-templates    # WEB-INF/templates
+mvn -Pwith-deepl auto-translate:translate@translate-mail-templates   # mail/templates
 ```
 
 Only new and changed units are sent to DeepL. To translate single units again (after a change of the
