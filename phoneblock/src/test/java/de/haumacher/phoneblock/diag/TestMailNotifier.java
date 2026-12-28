@@ -110,8 +110,8 @@ public class TestMailNotifier {
 		assertEquals("Hinweise zu deinem PhoneBlock-Dongle", a.subject());
 		assertEquals(1, count(a.body(), "<p>Hallo,</p>"));
 		assertEquals(1, count(a.body(), "Dein PhoneBlock-Team"));
-		assertTrue(a.body().contains("(Geraet dev-1) aus dem Internet erreichbar"), a.body());
-		assertTrue(a.body().contains("(Geraet dev-2, dev-3) hat sich seit mehreren Tagen"), a.body());
+		assertTrue(a.body().contains("(Gerät dev-1) aus dem Internet erreichbar"), a.body());
+		assertTrue(a.body().contains("(Gerät dev-2, dev-3) hat sich seit mehreren Tagen"), a.body());
 		assertFalse(a.body().contains("dev-9") || a.body().contains("{"), a.body());
 
 		// A single kind of problem keeps its own subject; other languages fall back to English.
@@ -179,6 +179,10 @@ public class TestMailNotifier {
 	public void testMigration() throws Exception {
 		List<String> expected = bodies();
 		execute("DELETE FROM DIAG_TEMPLATE WHERE TEMPLATE_KEY = 'help-frame'");
+		for (String[] word : new String[][] {{"Gerät", "Geraet"}, {"geräte", "geraete"}, {"prüfe", "pruefe"}, {"für", "fuer"},
+				{"oberfläche", "oberflaeche"}, {"außer", "ausser"}}) {
+			execute("UPDATE DIAG_TEMPLATE SET BODY = REPLACE(BODY, '" + word[0] + "', '" + word[1] + "') WHERE LANG = 'de'");
+		}
 		execute("UPDATE DIAG_TEMPLATE SET BODY = '<p>Hallo,</p>' || BODY || '<p>Viele Gruesse<br/>Dein PhoneBlock-Team</p>' WHERE LANG = 'de'");
 		execute("UPDATE DIAG_TEMPLATE SET BODY = '<p>Hello,</p>' || BODY || '<p>Best regards,<br/>Your PhoneBlock team</p>' WHERE LANG = 'en'");
 		assertFalse(expected.equals(bodies()));

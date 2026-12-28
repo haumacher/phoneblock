@@ -802,7 +802,7 @@ A scheduled reader that tails the server's rolling log, recognizes source-specif
 | `diagnostics/globalDailyCap` | Integer | `100` | Max diagnostics help mails to all users together within 24 hours. The remaining users get theirs once the cap allows it. |
 | `diagnostics/serverSource` | Boolean | `false` | Also ingest the server's own native WARN/ERROR log lines as `source=SERVER` (the second source). Off by default. |
 | `diagnostics/nodeId` | String | `server` | The `origin_id` used for `SERVER`-source events. |
-| `diagnostics/silenceDays` | Integer | `10` | A dongle whose auth token has not been used (daily self-test) for this many days is treated as silent — nudged via the `"Dongle silent (no contact)"` rule (a heartbeat gap over `TOKENS`, not a log signal). After 30 days without contact, the device is given up and its user gets no mail any more, so the value must be below 30. |
+| `diagnostics/silenceDays` | Integer | `10` | A dongle whose auth token has not been used (daily self-test) for this many days is treated as silent — nudged via the `"Dongle silent (no contact)"` rule (a heartbeat gap over `TOKENS`, not a log signal). One mail per silence: another one follows only if the device was back in between. |
 
 ### Introspection REST API & token capabilities
 

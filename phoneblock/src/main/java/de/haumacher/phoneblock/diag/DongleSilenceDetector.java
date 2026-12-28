@@ -32,12 +32,6 @@ public class DongleSilenceDetector {
 
 	private static final long DAY_MS = 86_400_000L;
 
-	/**
-	 * A device without contact for longer than this is given up: its user gets no mail any more (e.g.
-	 * when the rule is set to {@code LIVE}).
-	 */
-	static final int MAX_SILENCE_DAYS = 30;
-
 	private final int _silenceDays;
 
 	public DongleSilenceDetector(int silenceDays) {
@@ -66,14 +60,14 @@ public class DongleSilenceDetector {
 		// window) clears its latched silence notification.
 		int cleared = mapper.clearReturnedSilentNotifications(rule.getId(), cutoff, now);
 
-		// A case only recorded in SHADOW must not keep the mail from being sent. It stays open until
-		// then, so the devices given up remain visible.
+		// One mail per silence, however long it lasts: only a device that was back in between gets
+		// another one. A case only recorded in SHADOW does not count as mail; recordSent() replaces it.
 		Set<String> known = new HashSet<>(live
 			? mapper.sentNotificationOrigins(rule.getId())
 			: mapper.activeNotificationOrigins(rule.getId()));
 
 		int recorded = 0;
-		for (SilentDongle device : mapper.findSilentDongles(now - MAX_SILENCE_DAYS * DAY_MS, cutoff)) {
+		for (SilentDongle device : mapper.findSilentDongles(cutoff)) {
 			if (known.contains(device.getDeviceId())) {
 				continue; // already latched — one nudge per silence period.
 			}
