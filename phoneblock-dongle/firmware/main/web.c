@@ -3749,6 +3749,146 @@ static web_http_error_t handle_phonebooks(web_http_request_t *req)
     return WEB_HTTP_OK;
 }
 
+// The phonebook a request is about: the one picked in the dialog (`pick`, ""
+// if none; *have_pick tells whether it was usable), else the stored selection.
+// Writes its ID to `out`; *moved: the stored book was found under that new
+// ID. On false the answer is sent.
+static bool phonebook_target(web_http_request_t *req, const char *pick,
+                             char *out, size_t cap, bool *have_pick, bool *moved)
+{
+    *moved = false;
+    *have_pick = pick[0] != '\0' && pick[strspn(pick, "0123456789")] == '\0';
+    snprintf(out, cap, "%s", *have_pick ? pick : config_fritzbox_phonebook());
+    if (!out[0]) {
+        // No target yet: the UI reacts to this by fetching /api/phonebooks
+        // and asking which phonebook to use.
+        send_fail_code(req, "409 Conflict", "no_phonebook",
+                       "No phone book selected yet.");
+        return false;
+    }
+
+    // A stored ID needs re-checking before use: NewPhonebookID is positional,
+    // so creating a phonebook shifts every later ID down by one and the
+    // stored number can end up denoting a different book than the user chose
+    // — including a writable one, where the contact would land silently in
+    // the wrong place. The cached name is what makes that detectable.
+    // A freshly picked ID comes from a list the user just saw, so it needs
+    // no check.
+    const char *want = config_fritzbox_phonebook_name();
+    if (*have_pick || !want[0]) return true;
+
+    char actual[TR064_PB_NAME_CAP] = "";
+    int nerr = tr064_phonebook_name(config_sip_host(), 49000,
+                                    config_fritzbox_app_user(),
+                                    config_fritzbox_app_pass(),
+                                    (int)strtol(out, NULL, 10),
+                                    actual, sizeof(actual),
+                                    NULL, NULL, 0);
+    if (nerr != PB_OK) {
+        send_fail_code(req, "502 Bad Gateway", "tr064",
+                       "Fritz!Box did not answer.");
+        return false;
+    }
+    if (strcmp(actual, want) == 0) return true;
+
+    // Shifted. Look for the chosen name again and follow it; only when it is
+    // gone entirely does the user have to decide anew.
+    pb_log_warn(TAG, "phonebook %s is now '%s', not '%s' — re-resolving",
+                out, actual, want);
+    tr064_phonebook_t *books =
+        malloc(sizeof(tr064_phonebook_t) * TR064_MAX_PHONEBOOKS);
+    int count = 0;
+    if (books && tr064_phonebook_list(config_sip_host(), 49000,
+                                      config_fritzbox_app_user(),
+                                      config_fritzbox_app_pass(),
+                                      books, TR064_MAX_PHONEBOOKS,
+                                      &count, NULL, NULL, 0) == PB_OK) {
+        for (int i = 0; i < count && !*moved; i++) {
+            if (books[i].writable && strcmp(books[i].name, want) == 0) {
+                snprintf(out, cap, "%d", books[i].id);
+                *moved = true;
+            }
+        }
+    }
+    free(books);
+    if (!*moved) {
+        send_fail_code(req, "409 Conflict", "phonebook_moved",
+                       "The selected phone book no longer exists.");
+        return false;
+    }
+    pb_log_info(TAG, "phonebook '%s' moved to ID %s", want, out);
+    return true;
+}
+
+// fb_contact_match_fn: appends {uid, name} to the cJSON array `ctx`.
+static void add_match(const char *uid, const char *name, void *ctx)
+{
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "uid", uid);
+    cJSON_AddStringToObject(o, "name", name);
+    cJSON_AddItemToArray(ctx, o);
+}
+
+// GET /api/phonebook/search?q=…[&phonebook_id=0]
+// Contacts whose name contains `q`, from the phonebook new contacts go into:
+// {ok, contacts: [{uid, name}, …], more}. At most FB_CONTACT_MAX_MATCHES;
+// `more` tells that there are others. The first step of adding a number to an
+// existing contact, so it is open to the same clients as /api/phonebook/add.
+// `phonebook_id` is not stored here, but still a choice that needs the login.
+static web_http_error_t handle_phonebook_search(web_http_request_t *req)
+{
+    REQUIRE_START_ACTION(req);
+    // Every byte of the text may arrive as %XX.
+    char raw[FB_CONTACT_QUERY_CAP * 3 + 32] = "";
+    char query[FB_CONTACT_QUERY_CAP + 1] = "";
+    char pb_id_s[8] = "";
+    if (web_http_get_query_string(req, raw, sizeof(raw)) == WEB_HTTP_OK) {
+        form_get(raw, "q", query, sizeof(query));
+        if (form_get(raw, "phonebook_id", pb_id_s, sizeof(pb_id_s))
+                && web_auth_is_guest(req)) {
+            web_auth_send_login_required(req);
+            return WEB_HTTP_OK;
+        }
+    }
+    if (!fritzbox_reachable()) {
+        send_fail_code(req, "409 Conflict", "no_fritzbox",
+                       "No Fritz!Box app credentials — run the Fritz!Box setup.");
+        return WEB_HTTP_OK;
+    }
+    if (!query[strspn(query, " \t\r\n")] || strlen(query) >= FB_CONTACT_QUERY_CAP) {
+        send_fail_code(req, "400 Bad Request", "invalid_query",
+                       "Search text missing or too long.");
+        return WEB_HTTP_OK;
+    }
+
+    char target[8];
+    bool have_pick, moved;
+    if (!phonebook_target(req, pb_id_s, target, sizeof(target), &have_pick, &moved)) {
+        return WEB_HTTP_OK;
+    }
+
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddBoolToObject(root, "ok", true);
+    cJSON *arr = cJSON_AddArrayToObject(root, "contacts");
+    bool more = false;
+    char msg[128] = "";
+    int err = tr064_phonebook_search(config_sip_host(), 49000,
+                                     config_fritzbox_app_user(),
+                                     config_fritzbox_app_pass(),
+                                     (int)strtol(target, NULL, 10), query,
+                                     add_match, arr, &more,
+                                     NULL, msg, sizeof(msg));
+    if (err != PB_OK) {
+        cJSON_Delete(root);
+        send_fail_code(req, "502 Bad Gateway", "tr064",
+                       msg[0] ? msg : "Fritz!Box did not answer.");
+        return WEB_HTTP_OK;
+    }
+    cJSON_AddBoolToObject(root, "more", more);
+    send_json(req, root);
+    return WEB_HTTP_OK;
+}
+
 // POST /api/phonebook/add
 // Body (URL-encoded): number=…&name=…&type=home&vip=0[&phonebook_id=0&phonebook_name=…]
 //
@@ -3758,6 +3898,11 @@ static web_http_error_t handle_phonebooks(web_http_request_t *req)
 // unwritable is not persisted. Without it the stored selection is used,
 // and if there is none the UI is told to ask (code "no_phonebook").
 // The pick is a setting: without a login (#890) it is refused.
+//
+// With `uid` (from /api/phonebook/search) the number is added to that contact
+// instead (#918); `name` and `vip` are ignored then, the contact keeps its
+// own. Nothing is written if it has the number already ("has_number") or does
+// not fit our buffer ("contact_too_large").
 static web_http_error_t handle_phonebook_add(web_http_request_t *req)
 {
     REQUIRE_START_ACTION(req);
@@ -3790,12 +3935,14 @@ static web_http_error_t handle_phonebook_add(web_http_request_t *req)
     char name[TR064_CONTACT_NAME_CAP + 1] = "";
     char type[16]   = "";
     char vip_s[4]   = "";
+    char uid[32]    = "";
     char pb_id_s[8] = "";
     char pb_name[TR064_PB_NAME_CAP] = "";
     form_get(body, "number", number, sizeof(number));
     form_get(body, "name",   name,   sizeof(name));
     form_get(body, "type",   type,   sizeof(type));
     form_get(body, "vip",    vip_s,  sizeof(vip_s));
+    bool existing = form_get(body, "uid", uid, sizeof(uid));
     bool have_pick = form_get(body, "phonebook_id", pb_id_s, sizeof(pb_id_s));
     form_get(body, "phonebook_name", pb_name, sizeof(pb_name));
     free(body);
@@ -3814,7 +3961,12 @@ static web_http_error_t handle_phonebook_add(web_http_request_t *req)
 
     // Validated here as well as in tr064_build_contact_arg so the caller
     // gets a specific reason instead of a generic "invalid argument".
-    if (!name[0] || strlen(name) >= TR064_CONTACT_NAME_CAP) {
+    if (existing) {
+        if (!uid[0] || uid[strspn(uid, "0123456789")] || strlen(uid) >= FB_CONTACT_UID_CAP) {
+            send_fail_code(req, "400 Bad Request", "invalid_uid", "Not a contact ID.");
+            return WEB_HTTP_OK;
+        }
+    } else if (!name[0] || strlen(name) >= TR064_CONTACT_NAME_CAP) {
         send_fail_code(req, "400 Bad Request", "invalid_name",
                        "Name missing or too long.");
         return WEB_HTTP_OK;
@@ -3830,78 +3982,39 @@ static web_http_error_t handle_phonebook_add(web_http_request_t *req)
         return WEB_HTTP_OK;
     }
 
-    if (have_pick) {
-        for (const char *p = pb_id_s; *p; p++) {
-            if (*p < '0' || *p > '9') { have_pick = false; break; }
-        }
-        if (!pb_id_s[0]) have_pick = false;
-    }
-    const char *target = have_pick ? pb_id_s : config_fritzbox_phonebook();
-    if (!target[0]) {
-        // No target yet: the UI reacts to this by fetching /api/phonebooks
-        // and asking which phonebook to use.
-        send_fail_code(req, "409 Conflict", "no_phonebook",
-                       "No phone book selected yet.");
+    char target[8];
+    bool moved = false;
+    if (!phonebook_target(req, pb_id_s, target, sizeof(target), &have_pick, &moved)) {
         return WEB_HTTP_OK;
-    }
-
-    // A stored ID needs re-checking before use: NewPhonebookID is positional,
-    // so creating a phonebook shifts every later ID down by one and the
-    // stored number can end up denoting a different book than the user chose
-    // — including a writable one, where the contact would land silently in
-    // the wrong place. The cached name is what makes that detectable.
-    // A freshly picked ID (have_pick) comes from a list the user just saw, so
-    // it needs no check.
-    char resolved[8] = "";
-    if (!have_pick && config_fritzbox_phonebook_name()[0]) {
-        const char *want = config_fritzbox_phonebook_name();
-        char actual[TR064_PB_NAME_CAP] = "";
-        int nerr = tr064_phonebook_name(config_sip_host(), 49000,
-                                              config_fritzbox_app_user(),
-                                              config_fritzbox_app_pass(),
-                                              (int)strtol(target, NULL, 10),
-                                              actual, sizeof(actual),
-                                              NULL, NULL, 0);
-        if (nerr != PB_OK) {
-            send_fail_code(req, "502 Bad Gateway", "tr064",
-                           "Fritz!Box did not answer.");
-            return WEB_HTTP_OK;
-        }
-        if (strcmp(actual, want) != 0) {
-            // Shifted. Look for the chosen name again and follow it; only
-            // when it is gone entirely does the user have to decide anew.
-            pb_log_warn(TAG, "phonebook %s is now '%s', not '%s' — re-resolving",
-                     target, actual, want);
-            tr064_phonebook_t *books =
-                malloc(sizeof(tr064_phonebook_t) * TR064_MAX_PHONEBOOKS);
-            int count = 0;
-            if (books && tr064_phonebook_list(config_sip_host(), 49000,
-                                              config_fritzbox_app_user(),
-                                              config_fritzbox_app_pass(),
-                                              books, TR064_MAX_PHONEBOOKS,
-                                              &count, NULL, NULL, 0) == PB_OK) {
-                for (int i = 0; i < count; i++) {
-                    if (books[i].writable && strcmp(books[i].name, want) == 0) {
-                        snprintf(resolved, sizeof(resolved), "%d", books[i].id);
-                        break;
-                    }
-                }
-            }
-            free(books);
-            if (!resolved[0]) {
-                send_fail_code(req, "409 Conflict", "phonebook_moved",
-                               "The selected phone book no longer exists.");
-                return WEB_HTTP_OK;
-            }
-            pb_log_info(TAG, "phonebook '%s' moved to ID %s", want, resolved);
-            target = resolved;
-        }
     }
 
     int  code = 0;
     char msg[128] = "";
-    char uid[32]  = "";
-    int err = tr064_phonebook_add(config_sip_host(), 49000,
+    int err;
+    if (existing) {
+        tr064_contact_result_t result = tr064_phonebook_add_number(
+            config_sip_host(), 49000, config_fritzbox_app_user(),
+            config_fritzbox_app_pass(), (int)strtol(target, NULL, 10),
+            uid, number, type, config_dial_prefix(),
+            name, TR064_CONTACT_NAME_CAP, &code, msg, sizeof(msg));
+        if (result == TR064_CONTACT_HAS_NUMBER) {
+            send_fail_code(req, "409 Conflict", "has_number",
+                           "The contact already has this number.");
+            return WEB_HTTP_OK;
+        }
+        if (result == TR064_CONTACT_GONE) {
+            send_fail_code(req, "409 Conflict", "no_contact",
+                           "The contact no longer exists.");
+            return WEB_HTTP_OK;
+        }
+        if (result == TR064_CONTACT_TOO_LARGE) {
+            send_fail_code(req, "409 Conflict", "contact_too_large",
+                           "The contact is too large to be changed here.");
+            return WEB_HTTP_OK;
+        }
+        err = result == TR064_CONTACT_OK ? PB_OK : PB_FAIL;
+    } else {
+        err = tr064_phonebook_add(config_sip_host(), 49000,
                                         config_fritzbox_app_user(),
                                         config_fritzbox_app_pass(),
                                         (int)strtol(target, NULL, 10),
@@ -3909,6 +4022,7 @@ static web_http_error_t handle_phonebook_add(web_http_request_t *req)
                                         vip_s[0] == '1',
                                         uid, sizeof(uid),
                                         &code, msg, sizeof(msg));
+    }
     if (err != PB_OK) {
         // 713 is the box's answer for a phonebook that mirrors an online
         // address book (CardDAV / Google): those are read-only for
@@ -3927,9 +4041,9 @@ static web_http_error_t handle_phonebook_add(web_http_request_t *req)
     // Remember the target only now that a write to it has actually worked.
     // Also persists a re-resolved ID, so the shift is corrected once instead
     // of being chased again on every add.
-    if (have_pick || resolved[0]) {
+    if (have_pick || moved) {
         config_update_t u = {
-            .fritzbox_phonebook      = have_pick ? pb_id_s : resolved,
+            .fritzbox_phonebook      = target,
             .fritzbox_phonebook_name = have_pick ? pb_name : NULL,
         };
         if (config_update(&u) != PB_KV_OK) {
@@ -3962,6 +4076,7 @@ static web_http_error_t handle_phonebook_add(web_http_request_t *req)
     cJSON *root = cJSON_CreateObject();
     cJSON_AddBoolToObject  (root, "ok", true);
     cJSON_AddStringToObject(root, "uid", uid);
+    cJSON_AddStringToObject(root, "name", name);
     cJSON_AddStringToObject(root, "phonebook_id", target);
     cJSON_AddBoolToObject  (root, "whitelisted", whitelisted);
     cJSON_AddNumberToObject(root, "calls_updated", touched);
@@ -4749,6 +4864,7 @@ static const web_http_route_t URIS[] = {
     { .uri = "/api/phonebooks",         .method = WEB_HTTP_GET,  .handler = handle_phonebooks },
     { .uri = "/api/dev/i18n",           .method = WEB_HTTP_POST, .handler = handle_dev_i18n_upload,
       .max_body = STORAGE_DIALOG_PLAIN_FS_MAX },
+    { .uri = "/api/phonebook/search",   .method = WEB_HTTP_GET,  .handler = handle_phonebook_search },
     { .uri = "/api/phonebook/add",      .method = WEB_HTTP_POST, .handler = handle_phonebook_add },
     { .uri = "/api/rate",               .method = WEB_HTTP_POST, .handler = handle_rate },
     { .uri = "/api/whitelist",          .method = WEB_HTTP_POST, .handler = handle_whitelist },

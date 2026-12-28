@@ -103,6 +103,7 @@ static const struct { const char *method, *uri; int kind; const char *body; } k_
     { "GET",  "/api/recording",            VIEW,    NULL },
     { "POST", "/api/rate",                 ACTION,  "number=x&rating=G_FRAUD" },
     { "POST", "/api/whitelist",            ACTION,  "number=x" },
+    { "GET",  "/api/phonebook/search",     ACTION,  NULL },
     { "POST", "/api/phonebook/add",        ACTION,  "number=x&name=Jane" },
     { "POST", "/api/calls/clear",          ACTION,  "" },
     { "POST", "/api/recording/delete",     ACTION,  "" },
@@ -590,7 +591,12 @@ static void check_levels(uint16_t port)
         REQUIRE(strcmp(config_fritzbox_phonebook_name(), "Family") == 0);
         REQUIRE(strcmp(stored("fb_pb_id"), "2") == 0);
     }
-    // With the session the pick passes (and fails at the unreachable box).
+    REQUIRE(call(port, "GET", "/api/phonebook/search?q=a&phonebook_id=1", "", NULL) == 401);
+    REQUIRE(strstr(s_resp, "login_required") != NULL);
+    // The chosen book passes, and with the session the pick does, too (and
+    // fails at the unreachable box).
+    REQUIRE(call(port, "GET", "/api/phonebook/search?q=a", "", NULL) == 502);
+    REQUIRE(call(port, "GET", "/api/phonebook/search?q=a&phonebook_id=1", COOKIE, NULL) == 502);
     REQUIRE(call(port, "POST", "/api/phonebook/add", COOKIE, picks[0]) == 502);
 
     // Switching between the levels: with the session only, checked values.
