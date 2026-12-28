@@ -42,3 +42,16 @@ uint32_t sched_retry_delay_s(const sched_retry_t *job, bool ok,
     *backoff_s = delay >= job->max_s / 2 ? job->max_s : delay * 2;
     return delay;
 }
+
+uint32_t sched_retry_once_delay_s(uint32_t interval_s, uint32_t jitter_s,
+                                  uint32_t retry_s, bool ok, bool *retrying,
+                                  uint32_t rnd)
+{
+    if (!ok && !*retrying) {
+        *retrying = true;
+        return retry_s;
+    }
+    *retrying = false;
+    if (jitter_s == 0) return interval_s;
+    return interval_s - jitter_s + rnd % (2u * jitter_s);
+}

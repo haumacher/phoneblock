@@ -104,15 +104,19 @@ answers `401 {"ok":false,"reason":"login_required"}`:
 |-------|------|
 | `GET /api/status` (reduced, see below), `GET /api/calls`, `GET /api/recording` | viewing |
 | `POST /api/rate`, `/api/whitelist`, `/api/phonebook/add`, `/api/calls/clear`, `/api/recording/delete` | action |
+| `GET /api/phonebook/search` | action |
 
 - The option **"Start page read-only without login"** takes the actions away.
 - **`/api/status` is reduced** to what the start page shows, built from its
   own list of fields (`send_guest_status()`), not by removing fields from the
   full answer: a field added to the full answer is not exposed by accident.
   While the setup is incomplete it answers `401`, and the page shows the login.
-- **`/api/phonebook/add` refuses a `phonebook_id`** without a session, because
-  that choice is stored as a setting. The contact goes into the phone book
-  already chosen.
+- **`/api/phonebook/add` and `/api/phonebook/search` refuse a `phonebook_id`**
+  without a session, because that choice is stored as a setting. They use the
+  phone book already chosen.
+- **`/api/phonebook/search`** (#918) finds the contact a caller's number is
+  added to. It answers the names and IDs of at most 10 contacts, no numbers. It
+  counts as an action, so a read-only start page cannot read contact names.
 - **`/auth/login-link` keeps needing the session**: it signs the browser in to
   the owner's PhoneBlock account. The page shows the numbers as plain text.
 - The UI hides what a visitor cannot use, but the firmware enforces all of it.

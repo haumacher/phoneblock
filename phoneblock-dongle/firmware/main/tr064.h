@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "fb_contact.h"
 #include "sip_client_pick.h"
 
 // TR-064 auto-provisioning: the dongle uses the Fritz!Box's SOAP API
@@ -222,6 +223,46 @@ int tr064_phonebook_add(
     int phonebook_id,
     const char *name, const char *number, const char *type, bool vip,
     char *out_uid, size_t uid_cap,
+    int *out_err_code, char *out_err_msg, size_t err_msg_cap);
+
+// Find contacts of phonebook `phonebook_id` whose name contains `query`
+// (fb_contact.h): `on_match` gets the UniqueID and name of the first
+// FB_CONTACT_MAX_MATCHES, `*out_more` tells whether there are others.
+//
+// The box has no search, so this downloads the phonebook and reads it as a
+// stream: one GetPhonebook call plus the download, with a fixed ~1 KB of RAM.
+// Matches may have been reported before a download fails, so the caller must
+// drop them on an error.
+int tr064_phonebook_search(
+    const char *host, int port,
+    const char *user, const char *pass,
+    int phonebook_id, const char *query,
+    fb_contact_match_fn on_match, void *ctx, bool *out_more,
+    int *out_err_code, char *out_err_msg, size_t err_msg_cap);
+
+typedef enum {
+    TR064_CONTACT_OK = 0,
+    TR064_CONTACT_HAS_NUMBER,   // nothing written: the number is there already
+    TR064_CONTACT_GONE,         // no contact with this UniqueID (any more)
+    TR064_CONTACT_TOO_LARGE,    // nothing written: the entry exceeds our buffer
+    TR064_CONTACT_READ_ONLY,    // the phonebook is synced (UPnPError 713)
+    TR064_CONTACT_FAILED,       // anything else, see the out_err_* values
+} tr064_contact_result_t;
+
+// Add `number` to the existing contact `uid` of phonebook `phonebook_id`:
+// GetPhonebookEntryUID, insert the number (fb_contact_add_number()),
+// SetPhonebookEntryUID. Everything else in the entry goes back as the box
+// sent it, and an entry that did not arrive whole is never written.
+//
+// `dial_prefix` (config_dial_prefix()) serves the comparison with the numbers
+// already there. `out_name` receives the contact's name, also for
+// TR064_CONTACT_HAS_NUMBER.
+tr064_contact_result_t tr064_phonebook_add_number(
+    const char *host, int port,
+    const char *user, const char *pass,
+    int phonebook_id, const char *uid,
+    const char *number, const char *type, const char *dial_prefix,
+    char *out_name, size_t name_cap,
     int *out_err_code, char *out_err_msg, size_t err_msg_cap);
 
 // Two-factor-authentication helpers

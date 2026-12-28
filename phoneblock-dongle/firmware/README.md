@@ -258,7 +258,7 @@ Content-Type: application/sdp
 
 Der Dongle antwortet auf eingehende INVITEs mit dem vollständigen
 Dialog: `100 Trying` → Caller-Lookup via PhoneBlock-API → bei Spam
-`200 OK` + SDP + 9,84 s RTP-Ansage + `BYE`, sonst `486 Busy Here`.
+`200 OK` + SDP + 2 s Leitungsrauschen + 9,84 s RTP-Ansage + `BYE`, sonst `486 Busy Here`.
 Das komplette Verhalten, inkl. Retransmit-Dedupe, CANCEL-Handling und
 Tonausspielung, landet im gleichen `sip_register.c`.
 

@@ -12,6 +12,7 @@
 #include "config.h"
 #include "linux_test_util.h"
 #include "log_capture.h"
+#include "selftest.h"
 #include "stats.h"
 
 static int server_fd;
@@ -119,7 +120,7 @@ int main(void)
     REQUIRE(pthread_create(&server_thread, NULL, serve_test_endpoint, NULL) == 0);
 
     api_phases_t phases = {0};
-    REQUIRE(phoneblock_selftest(&phases) == PB_SELFTEST_OK);
+    REQUIRE(phoneblock_selftest(&phases, false) == PB_SELFTEST_OK);
     REQUIRE(phases.valid);
     REQUIRE(phases.total_us > 0);
     pb_check_result_t result;
@@ -132,7 +133,8 @@ int main(void)
     REQUIRE(phoneblock_post_log(log_body, sizeof(log_body) - 1) == 200);
     REQUIRE(api_token_is_valid());
     // A rejected token fails the self-test and flips the token flag.
-    REQUIRE(phoneblock_selftest(NULL) == PB_SELFTEST_REJECTED);
+    // The server answered: an error, even if the caller would retry (#914).
+    REQUIRE(phoneblock_selftest(NULL, true) == PB_SELFTEST_REJECTED);
     REQUIRE(!api_token_is_valid());
     // A failure names the URL and shows a body in short: an HTML page by
     // its title, a text quoted (#532).
@@ -142,8 +144,9 @@ int main(void)
     snprintf(expected, sizeof(expected),
              "self-test: HTTP 401 from %s/api/test: \"bad token\"", base_url);
     REQUIRE(strcmp(errors[0].message, expected) == 0);
+    REQUIRE(errors[0].level == STATS_LOG_LEVEL_ERROR);
     // A 502 is the server's problem, not the token's.
-    REQUIRE(phoneblock_selftest(NULL) == PB_SELFTEST_SERVER);
+    REQUIRE(phoneblock_selftest(NULL, false) == PB_SELFTEST_SERVER);
     REQUIRE(stats_snapshot_errors(errors, 4) >= 1);
     snprintf(expected, sizeof(expected),
              "self-test: HTTP 502 from %s/api/test: "
@@ -165,12 +168,35 @@ int main(void)
     // Nothing listens on port 1: the connection never comes up.
     config_update_t unreachable = { .phoneblock_base_url = "http://127.0.0.1:1" };
     REQUIRE(config_update(&unreachable) == 0);
-    REQUIRE(phoneblock_selftest(NULL) == PB_SELFTEST_UNREACHABLE);
+    REQUIRE(phoneblock_selftest(NULL, false) == PB_SELFTEST_UNREACHABLE);
     stats_snapshot_counters(&c);
     REQUIRE(c.last_api_failed);
     REQUIRE(c.last_api_failure.kind == API_FAIL_CONNECT);
     REQUIRE(c.last_api_failure.detail[0] != '\0');
     REQUIRE(c.last_api_duration_us == last_ok_us);
+
+    // Issue #914: the scheduled self-test is retried once. The first failure
+    // is only a warning, so that it sends no status mail (mail.c looks for new
+    // errors), but the dashboard may show it. Nothing is uploaded either:
+    // even with an unsent error in the ring there is no attempt that fails.
+    stats_clear_errors();
+    stats_record_error(STATS_LOG_LEVEL_ERROR, "test", "not sent yet");
+    REQUIRE(config_crash_report_enabled());
+    REQUIRE(!selftest_run(true));
+    int n = stats_snapshot_errors(errors, 4);
+    REQUIRE(n == 2);
+    REQUIRE(errors[0].level == STATS_LOG_LEVEL_WARN);
+    REQUIRE(strncmp(errors[0].message, "self-test transport: ", 21) == 0);
+    stats_snapshot_counters(&c);
+    REQUIRE(c.last_api_failed);
+    // The retry fails too: an error, as before.
+    stats_clear_errors();
+    REQUIRE(!selftest_run(false));
+    n = stats_snapshot_errors(errors, 4);
+    REQUIRE(n == 2);
+    REQUIRE(errors[1].level == STATS_LOG_LEVEL_ERROR);
+    REQUIRE(strncmp(errors[1].message, "self-test transport: ", 21) == 0);
+    REQUIRE(strncmp(errors[0].message, "log upload transport: ", 22) == 0);
 
     close(server_fd);
     REQUIRE(config_erase() == 0);

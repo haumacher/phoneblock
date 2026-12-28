@@ -283,8 +283,8 @@ The method is the personal skills `dev-workflow`, `triage-tickets`, `implement-t
 its own tools (`diag-tuning`, `dongle-crash-analysis`). What the method takes from this project:
 
 - **Pull-request mode**: branch (`issue-<n>-<topic>`, `dongle-<topic>`, `fix-<topic>`) from where
-  the change ships, PR, `gh pr merge --merge --delete-branch` only when the owner agrees. Commit
-  titles carry the component prefix (`Dongle: …`, `CardDAV: …`).
+  the change ships, PR, `gh pr merge --merge --delete-branch` on your own once review and gate are
+  green. Commit titles carry the component prefix (`Dongle: …`, `CardDAV: …`).
 - **Queue**: the issues of `haumacher/phoneblock`; labels `ready-for-impl`, `release-pending`,
   `postponed`, `feedback-required`, plus component and kind labels.
 - **Gate**, every toolchain the change touches: `mvn -B clean install >/tmp/pb-build.log 2>&1`
@@ -293,15 +293,21 @@ its own tools (`diag-tuning`, `dongle-crash-analysis`). What the method takes fr
   app that changed; `make test IDF_PATH=~/tools/esp/esp-idf` in `phoneblock-dongle/firmware/test`
   and the firmware builds for esp32, esp32c3 and esp32s3. A changed German source has its
   generated siblings in the same commit.
-- **Worktrees** `../pb-1`, `pb-2`, `pb-3` are parked on their same-named branches; each needs
-  `phoneblock/bin/setup-local.sh`, and agents there use `mvn verify`, never `install`.
-- **The dongle rig** `http://answerbot` is one shared device: save `/api/errors` and `/api/status`
-  before a reflash, flash by `POST /api/firmware`, check that `uptime_s` dropped, and call it with
-  `scripts/fake-call.py <bare number> answerbot` (a display name skips the blocklist check).
-  **pb-test** reads live data (`phoneblock/bin/deploy-test.sh`).
+- **Workspaces** `../pb-1`, `pb-2`, `pb-3` belong to the sessions started in them and are parked
+  on their same-named branches. Prepare your own, and every temporary worktree, with the skill
+  `setup-workspace` and `phoneblock/bin/setup-local.sh`.
+- **The dongle test devices** are shared; their addresses and the only number allowed for spam tests
+  are in `~/.config/phoneblock/test-devices` (not in the repository). How to flash and test:
+  `phoneblock-dongle/firmware/CLAUDE.md`, "Testing on a device". **pb-test** reads live data (`phoneblock/bin/deploy-test.sh`).
 - **Releases are the owner's action** (signing key, deploy, store keystore): make them ready. A
   user-visible change adds a line to the upcoming notes (`release-notes/<version>.md`,
   `phoneblock-dongle/firmware/release-notes/<version>.md`, the fastlane changelog of the app).
+- **Never loosen the Content-Security-Policy** (`ContentSecurityPolicyFilter`), not even for one
+  path. Change the code that violates it (external file, same-origin URL); a change of the policy is
+  only ever a question to the owner.
+- **Whoever changes a German text runs its translation** before the commit and commits all generated
+  languages with it. No build does it later: the translation needs the opt-in profile `with-deepl`.
+  Check in `git status` that the other languages changed.
 - The server talks to a fleet it cannot update (dongles, apps, Fritz!Boxes): every API response,
   blocklist format, CardDAV rendering and auth flow changes additively only.
 
@@ -415,6 +421,18 @@ When modifying `phoneblock-shared/`:
 - **ALL other language directories are auto-generated** - Never edit them directly, including en-US (ar, da, el, en-US, es, fr, it, nb, nl, pl, sv, uk, zh-Hans, etc.)
 - Translation tool automatically generates all other languages from de/ sources during build
 
+**Running the translation** of the web and mail templates:
+
+```bash
+cd phoneblock
+mvn -Pwith-deepl auto-translate:translate@translate-web-templates
+```
+
+Only new and changed units are sent to DeepL. To translate single units again (after a change of the
+glossary `glossary/de-<lang>.tsv`, for example), set the checksum in their `data-tx` in the target
+file to `00000000` and run it, for one language with `-Dtranslate.targetLangs=en-US`. Never delete the
+target file for that: everything is translated anew and changes its wording.
+
 **Page Title Translations:**
 - When creating new pages, add page title keys to `phoneblock/src/main/java/Messages_de.properties`
 - Format: `page.{page-name}.title=German Title Text`
@@ -490,6 +508,11 @@ Java `ResourceBundle` keys used by the web app live in `phoneblock/src/main/java
 2. Run `./gradlew translateArb` from `phoneblock_mobile/` (translates via DeepL)
 3. Run `flutter gen-l10n` from `phoneblock_mobile/` (regenerates Dart code)
 4. Use in code: `AppLocalizations.of(context)!.myKey`
+
+Run `translateArb` **twice**: up to plugin 1.1.5, new keys are appended in the first run and sorted
+only in the second, which costs nothing. `phoneblock_mobile/gradlew` is a link to a file Flutter
+generates; if it dangles, run a Gradle 8 from `~/.gradle/wrapper/dists/` (the system's Gradle is too
+old).
 
 **All three steps (edit, translate, gen-l10n) MUST be done together. Never commit with only step 1 done.**
 

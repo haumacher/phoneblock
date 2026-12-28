@@ -239,7 +239,7 @@ int main(int argc, char **argv)
     // reachable on a fresh install to set things up.
     if (config_phoneblock_token()[0]) {
         pb_log_info("linux", "initial self-test");
-        phoneblock_selftest(NULL);
+        phoneblock_selftest(NULL, false);
     } else {
         pb_log_info("linux", "PhoneBlock token not configured yet");
     }

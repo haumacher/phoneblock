@@ -888,6 +888,10 @@ function pbErrorText(d){
   if (code === 'not_writable')  return t('pb.dialog.error.not_writable');
   if (code === 'invalid_name')  return t('pb.dialog.error.name');
   if (code === 'invalid_number') return t('pb.dialog.error.number');
+  if (code === 'invalid_query') return t('pb.dialog.error.query');
+  if (code === 'has_number')    return t('pb.dialog.error.has_number');
+  if (code === 'no_contact')    return t('pb.dialog.error.no_contact');
+  if (code === 'contact_too_large') return t('pb.dialog.error.too_large');
   return t('pb.dialog.error.generic',
            {msg: (d && d.message) || t('pb.dialog.error.unreachable')});
 }
@@ -902,17 +906,30 @@ function pbBuildDialog(){
   wrap.style.display = 'none';
   wrap.innerHTML = ''
     + '<div>'
-    + '<h3>' + esc(t('pb.dialog.title')) + '</h3>'
+    + '<h3 id="pbTitle"></h3>'
     + '<p class="muted">' + esc(t('pb.dialog.intro')) + '</p>'
     + '<p class="status-line"><strong id="pbDlgNum"></strong></p>'
-    + '<label>' + esc(t('pb.dialog.name'))
+    + '<label>' + esc(t('pb.dialog.mode'))
+    + '<select id="pbMode">'
+    +   '<option value="new">' + esc(t('pb.dialog.mode.new')) + '</option>'
+    +   '<option value="existing">' + esc(t('pb.dialog.mode.existing')) + '</option>'
+    + '</select></label>'
+    + '<label id="pbNameRow">' + esc(t('pb.dialog.name'))
     + '<input type="text" id="pbName" maxlength="47" autocomplete="off"></label>'
+    + '<div id="pbFindRow">'
+    + '<label>' + esc(t('pb.dialog.search'))
+    + '<input type="text" id="pbQuery" maxlength="47" autocomplete="off"></label>'
+    + '<p class="actions"><button id="pbFind" class="btn-ghost">'
+    +   esc(t('pb.dialog.search.go')) + '</button></p>'
+    + '</div>'
+    + '<label id="pbContactRow">' + esc(t('pb.dialog.contact'))
+    + '<select id="pbContact"></select></label>'
     + '<label>' + esc(t('pb.dialog.type'))
     + '<select id="pbType">'
     +   PB_TYPES.map(ty => '<option value="' + ty + '">'
     +     esc(t('pb.dialog.type.' + ty)) + '</option>').join('')
     + '</select></label>'
-    + '<label class="check">'
+    + '<label class="check" id="pbVipRow">'
     + '  <input type="checkbox" id="pbVip">'
     + '  <span>' + esc(t('pb.dialog.vip')) + '</span>'
     + '</label>'
@@ -920,8 +937,7 @@ function pbBuildDialog(){
     + '<select id="pbBook"></select></label>'
     + '<p id="pbDlgMsg" class="muted msg-line"></p>'
     + '<p class="actions">'
-    + '  <button id="pbSave" class="btn-primary">'
-    +   esc(t('pb.dialog.save')) + '</button>'
+    + '  <button id="pbSave" class="btn-primary"></button>'
     + '  <button id="pbCancel" class="btn-ghost">'
     +   esc(t('pb.dialog.cancel')) + '</button>'
     + '</p>'
@@ -933,7 +949,115 @@ function pbBuildDialog(){
   // Clicking the backdrop cancels; clicks inside the card must not.
   wrap.onclick = (e) => { if (e.target === wrap) wrap.style.display = 'none'; };
   $('pbSave').onclick = pbSubmit;
+  $('pbMode').onchange = pbShowMode;
+  $('pbFind').onclick = pbSearch;
+  $('pbQuery').onkeydown = (e) => {
+    if (e.key === 'Enter'){ e.preventDefault(); return pbSearch(); }
+  };
+  // The contacts found are those of one phone book.
+  $('pbBook').onchange = pbClearContacts;
   return wrap;
+}
+
+const pbExisting = () => $('pbMode').value === 'existing';
+
+// The fields of "new contact" or of "add to an existing contact" (#918).
+function pbShowMode(){
+  const ex = pbExisting();
+  $('pbTitle').textContent = t(ex ? 'pb.dialog.title.existing' : 'pb.dialog.title');
+  $('pbSave').textContent = t(ex ? 'pb.dialog.add' : 'pb.dialog.save');
+  $('pbNameRow').style.display = $('pbVipRow').style.display = ex ? 'none' : '';
+  $('pbFindRow').style.display = ex ? '' : 'none';
+  pbClearContacts();
+  pbSetMsg($('pbDlgMsg'), '');
+  $(ex ? 'pbQuery' : 'pbName').focus();
+}
+
+function pbClearContacts(){
+  $('pbContact').innerHTML = '';
+  $('pbContactRow').style.display = 'none';
+}
+
+// Lists the contacts whose name contains the text typed.
+async function pbSearch(){
+  const msg = $('pbDlgMsg');
+  const find = $('pbFind');
+  if (find.disabled) return;
+  const q = $('pbQuery').value.trim();
+  pbClearContacts();
+  if (!q){
+    pbSetMsg(msg, t('pb.dialog.error.query'), 'var(--err)');
+    return;
+  }
+  const params = new URLSearchParams();
+  params.append('q', q);
+  const book = pbPickedBook();
+  if (book) params.append('phonebook_id', book.value);
+  find.disabled = true;
+  pbSetMsg(msg, t('pb.dialog.search.working'));
+  const dlg = pbDlgEl;
+  let d = {};
+  try {
+    const r = await fetch('api/phonebook/search?' + params.toString());
+    d = await r.json().catch(() => ({}));
+    if (!r.ok) d.ok = false;
+  } catch (_){ /* handled as a failure below */ }
+  // Meanwhile opened for another caller, or switched to a new contact.
+  if (dlg !== pbDlgEl) return;
+  find.disabled = false;
+  if (!pbExisting()) return;
+  if (!d.ok){
+    if (!await pbAskBook(d)) pbSetMsg(msg, pbErrorText(d), 'var(--err)');
+    return;
+  }
+  const sel = $('pbContact');
+  for (const c of (d.contacts || [])){
+    const o = document.createElement('option');
+    o.value = c.uid;
+    o.textContent = c.name;
+    sel.appendChild(o);
+  }
+  if (!(d.contacts || []).length){
+    pbSetMsg(msg, t('pb.dialog.search.none'));
+    return;
+  }
+  sel.selectedIndex = 0;
+  $('pbContactRow').style.display = '';
+  pbSetMsg(msg, d.more ? t('pb.dialog.search.more') : '');
+}
+
+// The phone book picked in the dialog, null while none was asked for. Only
+// sent when the user actually picked a target: the firmware persists the
+// selection only for an explicit pick that then worked.
+function pbPickedBook(){
+  const book = $('pbBook');
+  if ($('pbBookRow').style.display === 'none' || !book.value) return null;
+  const opt = book.options[book.selectedIndex];
+  return {value: book.value, name: (opt && opt.dataset.name) || ''};
+}
+
+// "No phonebook chosen yet" and "that one is read-only" are both answered by
+// showing the picker rather than by an error the user can do nothing with.
+// True if the answer `d` was one of these.
+async function pbAskBook(d){
+  if (d.code !== 'no_phonebook' && d.code !== 'not_writable'
+      && d.code !== 'phonebook_moved') return false;
+  const msg = $('pbDlgMsg');
+  // Choosing one is a setting, so without a login there is no picker (#890).
+  if (guest){
+    pbSetMsg(msg, t('pb.dialog.error.login'), 'var(--err)');
+    return true;
+  }
+  pbClearContacts();
+  $('pbBookRow').style.display = '';
+  if (await pbLoadBooks($('pbBook'), msg)){
+    const warn = d.code === 'not_writable' || d.code === 'phonebook_moved';
+    pbSetMsg(msg, d.code === 'not_writable' ? t('pb.dialog.error.not_writable')
+                : d.code === 'phonebook_moved' ? t('pb.dialog.error.moved')
+                : t(pbExisting() ? 'pb.dialog.pick.existing' : 'pb.dialog.pick'),
+             warn ? 'var(--err)' : 'var(--muted)');
+  }
+  return true;
 }
 
 function pbOpenAddContact(number){
@@ -944,36 +1068,38 @@ function pbOpenAddContact(number){
   $('pbVip').checked = false;
   $('pbType').selectedIndex = 0;
   $('pbBookRow').style.display = 'none';
-  pbSetMsg($('pbDlgMsg'), '');
   $('pbSave').disabled = false;
   pbDlgEl.style.display = 'flex';
-  $('pbName').focus();
+  $('pbMode').value = 'new';
+  pbShowMode();
 }
 
 async function pbSubmit(){
   const msg  = $('pbDlgMsg');
   const save = $('pbSave');
+  const ex   = pbExisting();
   const name = $('pbName').value.trim();
-  if (!name){
-    pbSetMsg(msg, t('pb.dialog.error.name'), 'var(--err)');
+  const uid  = $('pbContact').value;
+  if (ex ? !uid : !name){
+    pbSetMsg(msg, t(ex ? 'pb.dialog.error.contact' : 'pb.dialog.error.name'), 'var(--err)');
     return;
   }
   save.disabled = true;
-  pbSetMsg(msg, t('pb.dialog.working'));
+  pbSetMsg(msg, t(ex ? 'pb.dialog.adding' : 'pb.dialog.working'));
 
   const body = new URLSearchParams();
   body.append('number', pbDlgNumber);
-  body.append('name', name);
   body.append('type', $('pbType').value);
-  body.append('vip', $('pbVip').checked ? '1' : '0');
-  // Only sent when the user actually picked a target: the firmware
-  // persists the selection only for an explicit pick that then worked.
-  const bookRow = $('pbBookRow');
-  const book    = $('pbBook');
-  if (bookRow.style.display !== 'none' && book.value){
+  if (ex){
+    body.append('uid', uid);
+  } else {
+    body.append('name', name);
+    body.append('vip', $('pbVip').checked ? '1' : '0');
+  }
+  const book = pbPickedBook();
+  if (book){
     body.append('phonebook_id', book.value);
-    const opt = book.options[book.selectedIndex];
-    body.append('phonebook_name', (opt && opt.dataset.name) || '');
+    body.append('phonebook_name', book.name);
   }
 
   let d = {};
@@ -989,35 +1115,12 @@ async function pbSubmit(){
   } catch (_){ /* handled as a failure below */ }
 
   if (ok){
-    pbSetMsg(msg, t('pb.dialog.done'), 'var(--ok)');
+    pbSetMsg(msg, ex ? t('pb.dialog.added', {name: d.name}) : t('pb.dialog.done'), 'var(--ok)');
     setTimeout(() => { if (pbDlgEl) pbDlgEl.style.display = 'none'; }, 700);
     await refreshAll();
     return;
   }
-  // "No phonebook chosen yet" and "that one is read-only" are both
-  // answered by showing the picker rather than by an error the user can
-  // do nothing with.
-  if (d.code === 'no_phonebook' || d.code === 'not_writable'
-      || d.code === 'phonebook_moved'){
-    // Choosing one is a setting, so without a login there is no picker (#890).
-    if (guest){
-      pbSetMsg(msg, t('pb.dialog.error.login'), 'var(--err)');
-      save.disabled = false;
-      return;
-    }
-    bookRow.style.display = '';
-    const loaded = await pbLoadBooks($('pbBook'), msg);
-    if (loaded){
-      const warn = d.code === 'not_writable' || d.code === 'phonebook_moved';
-      pbSetMsg(msg, d.code === 'not_writable' ? t('pb.dialog.error.not_writable')
-                  : d.code === 'phonebook_moved' ? t('pb.dialog.error.moved')
-                  : t('pb.dialog.pick'),
-               warn ? 'var(--err)' : 'var(--muted)');
-    }
-    save.disabled = false;
-    return;
-  }
-  pbSetMsg(msg, pbErrorText(d), 'var(--err)');
+  if (!await pbAskBook(d)) pbSetMsg(msg, pbErrorText(d), 'var(--err)');
   save.disabled = false;
 }
 

@@ -86,6 +86,29 @@ int main(void)
     b = 0;
     assert(sched_retry_delay_s(&i18n, false, &b, 0) == 300 && b == 600);
 
+    // --- One retry (sched_retry_once_delay_s) ---------------------------
+    // The self-test: daily +/- 30 min, one retry 10 min after a failure.
+    bool retrying = false;
+#define NEXT(ok, rnd) sched_retry_once_delay_s(86400, 1800, 600, ok, &retrying, rnd)
+    // Success -> daily, spread over [interval - jitter, interval + jitter).
+    assert(NEXT(true, 0) == 86400 - 1800);
+    assert(!retrying);
+    assert(NEXT(true, 3599) == 86400 + 1799);
+    assert(!retrying);
+    // Failure -> 10 min, second failure -> daily: only one retry.
+    assert(NEXT(false, 0) == 600);
+    assert(retrying);
+    assert(NEXT(false, 0) == 86400 - 1800);
+    assert(!retrying);
+    // The next daily run has its own retry again; if that succeeds -> daily.
+    assert(NEXT(false, 0) == 600);
+    assert(retrying);
+    assert(NEXT(true, 0) == 86400 - 1800);
+    assert(!retrying);
+#undef NEXT
+    // No jitter: exactly the interval.
+    assert(sched_retry_once_delay_s(86400, 0, 600, true, &retrying, 777) == 86400);
+
     printf("test_sched_time: OK\n");
     return 0;
 }

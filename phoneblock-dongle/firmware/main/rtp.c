@@ -277,6 +277,7 @@ nat_mapping_t rtp_probe_nat_mapping(const char *primary_stun)
 #define FRAME_BYTES      FRAME_SAMPLES // 1 byte per sample for PCMA
 #define FRAME_MS         20
 #define RTP_HEADER_BYTES 12
+#define LEAD_IN_FRAMES   (RTP_LEAD_IN_MS / FRAME_MS)
 #define PT_PCMA          8
 
 // Abort flag. Single-call-at-a-time semantics elsewhere in the SIP
@@ -476,6 +477,36 @@ static void rtp_tx_frame(rtp_tx_t *tx, uint8_t pkt[RTP_HEADER_BYTES + FRAME_BYTE
     }
 }
 
+// Peak amplitude of uniform white noise whose RMS is `db` dBFS: a uniform
+// distribution over [-a, a] has an RMS of a/sqrt(3), so the configured level
+// is the level the caller actually hears.
+static int noise_amp_from_db(int db)
+{
+    double a = 32768.0 * pow(10.0, (double)db / 20.0) * sqrt(3.0);
+    if (a < 1.0)     return 1;
+    if (a > 32767.0) return 32767;
+    return (int)a;
+}
+
+// One outbound 20 ms frame: continuous comfort noise, with up to `clip_n`
+// samples of the prompt (A-law `clip`) mixed on top. Running the noise under
+// the speech instead of only between prompts keeps the line sounding the same
+// throughout, so the prompt ↔ await transitions are seamless.
+static void mix_frame(uint8_t *out, uint32_t *rng, int amp,
+                      const uint8_t *clip, size_t clip_n)
+{
+    uint32_t x = *rng;
+    for (size_t i = 0; i < FRAME_SAMPLES; i++) {
+        x ^= x << 13; x ^= x >> 17; x ^= x << 5;      // xorshift32
+        int s = (int)(int16_t)(x >> 16) * amp / 32768;
+        if (i < clip_n) s += alaw_to_pcm(clip[i]);
+        if (s > 32767)  s = 32767;
+        if (s < -32768) s = -32768;
+        out[i] = pcm_to_alaw((int16_t)s);
+    }
+    *rng = x;
+}
+
 static void rtp_audio_task(void *arg)
 {
     rtp_args_t *a = (rtp_args_t *)arg;
@@ -511,16 +542,19 @@ static void rtp_audio_task(void *arg)
     rtp_tx_t tx;
     rtp_tx_init(&tx, sock, &a->dest, srtp_session);
 
-    size_t total_frames = (a->src.len + FRAME_SAMPLES - 1) / FRAME_SAMPLES;
+    size_t total_frames = LEAD_IN_FRAMES
+                          + (a->src.len + FRAME_SAMPLES - 1) / FRAME_SAMPLES;
     char ip[INET_ADDRSTRLEN];
     ipv4_to_string(&a->dest.sin_addr, ip, sizeof(ip));
-    pb_log_info(TAG, "stream %u bytes (%u frames ≈ %u ms) → %s:%d, ssrc=%08lx%s",
+    pb_log_info(TAG, "stream %u bytes (%u frames ≈ %u ms with the lead-in) → %s:%d, ssrc=%08lx%s",
              (unsigned)a->src.len, (unsigned)total_frames,
              (unsigned)(total_frames * 20),
              ip, ntohs(a->dest.sin_port), (unsigned long)tx.ssrc,
              srtp_session ? " (SRTP)" : "");
 
     uint8_t pkt[RTP_HEADER_BYTES + FRAME_BYTES];
+    int noise_amp      = noise_amp_from_db(config_comfort_noise_db());
+    uint32_t noise_rng = pb_random_u32() | 1u;
 
     pb_deadline_t next;
     pb_deadline_init(&next);
@@ -530,15 +564,19 @@ static void rtp_audio_task(void *arg)
                      (unsigned)frame, (unsigned)total_frames);
             break;
         }
-        // Pull the next 20 ms straight from the announcement source
-        // (flash RODATA for the default, a file for a custom one).
-        size_t payload = announcement_read(&a->src, pkt + RTP_HEADER_BYTES,
-                                           FRAME_SAMPLES);
-        if (payload == 0) break;   // end of stream or read error
-        // Pad short final frame with A-law silence (0xD5 = 16-bit PCM 0).
-        if (payload < FRAME_SAMPLES) {
-            memset(pkt + RTP_HEADER_BYTES + payload, 0xD5,
-                   FRAME_SAMPLES - payload);
+        if (frame < LEAD_IN_FRAMES) {
+            mix_frame(pkt + RTP_HEADER_BYTES, &noise_rng, noise_amp, NULL, 0);
+        } else {
+            // Pull the next 20 ms straight from the announcement source
+            // (flash RODATA for the default, a file for a custom one).
+            size_t payload = announcement_read(&a->src, pkt + RTP_HEADER_BYTES,
+                                               FRAME_SAMPLES);
+            if (payload == 0) break;   // end of stream or read error
+            // Pad short final frame with A-law silence (0xD5 = 16-bit PCM 0).
+            if (payload < FRAME_SAMPLES) {
+                memset(pkt + RTP_HEADER_BYTES + payload, 0xD5,
+                       FRAME_SAMPLES - payload);
+            }
         }
         rtp_tx_frame(&tx, pkt);
 
@@ -637,36 +675,6 @@ static uint32_t dialog_rng(void *ctx)
 {
     (void)ctx;
     return pb_random_u32();
-}
-
-// Peak amplitude of uniform white noise whose RMS is `db` dBFS: a uniform
-// distribution over [-a, a] has an RMS of a/sqrt(3), so the configured level
-// is the level the caller actually hears.
-static int noise_amp_from_db(int db)
-{
-    double a = 32768.0 * pow(10.0, (double)db / 20.0) * sqrt(3.0);
-    if (a < 1.0)     return 1;
-    if (a > 32767.0) return 32767;
-    return (int)a;
-}
-
-// One outbound 20 ms frame: continuous comfort noise, with up to `clip_n`
-// samples of the prompt (A-law `clip`) mixed on top. Running the noise under
-// the speech instead of only between prompts keeps the line sounding the same
-// throughout, so the prompt ↔ await transitions are seamless.
-static void mix_frame(uint8_t *out, uint32_t *rng, int amp,
-                      const uint8_t *clip, size_t clip_n)
-{
-    uint32_t x = *rng;
-    for (size_t i = 0; i < FRAME_SAMPLES; i++) {
-        x ^= x << 13; x ^= x >> 17; x ^= x << 5;      // xorshift32
-        int s = (int)(int16_t)(x >> 16) * amp / 32768;
-        if (i < clip_n) s += alaw_to_pcm(clip[i]);
-        if (s > 32767)  s = 32767;
-        if (s < -32768) s = -32768;
-        out[i] = pcm_to_alaw((int16_t)s);
-    }
-    *rng = x;
 }
 
 // Decrypts (if `rx`) and parses one received datagram and feeds its PCMA
@@ -800,6 +808,9 @@ static void rtp_dialog_task(void *arg)
     dialog_sm_t dlg;
     dialog_action_t act = dialog_start(&dlg, a->set.count, dialog_rng, NULL);
     bool clip_done = true;
+    // The first prompt waits for the lead-in: the dialog is "saying" it
+    // meanwhile, so what the caller says does not count as an answer yet.
+    int lead_in = LEAD_IN_FRAMES;
     unsigned prompts = 0, rx_audio = 0, rx_other = 0;
     uint8_t pkt[RTP_HEADER_BYTES + FRAME_BYTES];
 
@@ -859,7 +870,9 @@ static void rtp_dialog_task(void *arg)
         // This tick's prompt audio, straight from flash.
         uint8_t chunk[FRAME_SAMPLES];
         size_t chunk_n = 0;
-        if (clip_left > 0) {
+        if (lead_in > 0) {
+            lead_in--;
+        } else if (clip_left > 0) {
             size_t want = clip_left < sizeof(chunk) ? clip_left : sizeof(chunk);
             chunk_n = fread(chunk, 1, want, clips);
             clip_left = chunk_n < want ? 0 : clip_left - (uint32_t)chunk_n;

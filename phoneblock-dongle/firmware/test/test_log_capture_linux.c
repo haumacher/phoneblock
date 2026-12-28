@@ -2,6 +2,7 @@
 // ring directly, with the same level, INFO opt-in and suppression rules as
 // the ESP32 hook.
 
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -15,6 +16,13 @@
 static int snapshot(stats_error_t *out)
 {
     return stats_snapshot_errors(out, STATS_MAX_ERRORS);
+}
+
+static void *log_other_task(void *unused)
+{
+    (void)unused;
+    pb_log_err("other", "other task");
+    return NULL;
 }
 
 int main(void)
@@ -61,6 +69,26 @@ int main(void)
     stats_clear_errors();
     pb_log_warn("httpd_txrx", "httpd_sock_err: error in recv : 104");
     REQUIRE(snapshot(errs) == 0);
+
+    // An error that is about to be retried is recorded as a warning, but
+    // only in the task that asked for it.
+    stats_clear_errors();
+    log_capture_errors_as_warnings(true);
+    pb_log_err("esp-tls", "select() timeout");
+    pb_log_warn("sip", "stays a warning");
+    pthread_t other;
+    REQUIRE(pthread_create(&other, NULL, log_other_task, NULL) == 0);
+    REQUIRE(pthread_join(other, NULL) == 0);
+    log_capture_errors_as_warnings(false);
+    pb_log_err("api", "an error again");
+    REQUIRE(snapshot(errs) == 4);
+    REQUIRE(errs[3].level == STATS_LOG_LEVEL_WARN);
+    REQUIRE(strcmp(errs[3].message, "select() timeout") == 0);
+    REQUIRE(errs[2].level == STATS_LOG_LEVEL_WARN);
+    REQUIRE(errs[1].level == STATS_LOG_LEVEL_ERROR);
+    REQUIRE(strcmp(errs[1].message, "other task") == 0);
+    REQUIRE(errs[0].level == STATS_LOG_LEVEL_ERROR);
+    stats_clear_errors();
 
     // A NULL tag is recorded under the console's fallback tag.
     pb_log_err(NULL, "untagged");

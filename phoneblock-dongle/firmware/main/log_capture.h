@@ -16,6 +16,16 @@
 // WARN/ERROR shows up automatically. To surface a new unusual condition,
 // log it at the right level — no extra plumbing.
 
+// While on, ERROR lines the calling task logs — its own and those of
+// the ESP-IDF libraries it calls — enter the ring as WARN, so a failure
+// that is about to be retried triggers neither a status mail (mail.c) nor a
+// log upload (logreport.c). The console line keeps its level. Per task:
+// errors of other tasks are recorded as errors meanwhile.
+void log_capture_errors_as_warnings(bool on);
+
+// Whether log_capture_errors_as_warnings() is on for the calling task.
+bool log_capture_has_errors_as_warnings(void);
+
 // Install the log hook. Call once, after stats_setup(). On Linux there is
 // no vprintf hook to install; log_capture_linux.c registers a pb_log sink
 // instead, which feeds the same ring without parsing text.
