@@ -195,6 +195,18 @@ void stats_record_call_assessed(const char *number, const char *display,
 void stats_record_call_checked(const char *number, const char *display,
                                const char *called, const pb_check_result_t *result);
 
+// The two steps of stats_record_call_assessed() / _checked(), for a call that
+// must be answered before it is listed (#950: writing the list and updating
+// the display takes up to a second). stats_prepare_*() only fills `call`,
+// with the current time as the time of the call; stats_record_prepared()
+// lists it and returns its sequence number, 0 if it could not be listed.
+void stats_prepare_assessed(stats_call_t *call, const char *number, const char *display,
+                            const char *called, verdict_t verdict,
+                            pb_assessment_t assessment);
+void stats_prepare_checked(stats_call_t *call, const char *number, const char *display,
+                           const char *called, const pb_check_result_t *result);
+uint32_t stats_record_prepared(stats_call_t *call);
+
 // Called with the sequence number of every call added to the recent-calls
 // list (stats_record_call*, not stats_record_call_counters_only), after the
 // stats lock is released, on the recording task. A spam call is answered
@@ -216,8 +228,7 @@ void stats_set_drop_hook(stats_drop_hook_t hook);
 #endif
 
 // Sequence number of the call most recently added to the list, 0 before
-// the first (since the file was created). sip_register.c compares it before and after screening a call
-// to learn whether, and as which number, the call was listed.
+// the first (since the file was created).
 uint32_t stats_last_call_seq(void);
 
 // The answered spam call `seq` has ended after `duration_us`: stores the
