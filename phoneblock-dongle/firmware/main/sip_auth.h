@@ -19,6 +19,7 @@ typedef struct {
     char opaque[64];
     char qop[16];        // "auth" or empty
     char algorithm[16];  // "MD5" by default
+    bool qop_present;    // distinguish absent qop from unsupported qop
     bool stale;          // server sent stale=true: nonce expired, creds OK
     bool valid;
 } auth_challenge_t;
@@ -31,8 +32,8 @@ typedef struct {
 // qop selection: when the server offers "auth,auth-int" we pick
 // "auth" (the only qop the firmware knows). When only "auth-int" is
 // offered, qop is left empty so the digest falls back to RFC 2069
-// style without qop — that's the safest behaviour given we don't
-// implement auth-int.
+// style without qop for the existing REGISTER path. Callers that need
+// to reject unsupported qop (BYE) check qop_present as well.
 void sip_auth_parse_challenge(const char *header_value,
                               auth_challenge_t *out);
 

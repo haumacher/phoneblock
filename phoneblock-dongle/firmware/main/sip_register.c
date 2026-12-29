@@ -103,6 +103,7 @@ static const char *TAG = "sip";
 // delayed decline response (it echoes Via/From/To/Call-ID/CSeq, all near
 // the top — a truncated SDP tail is irrelevant).
 #define SIP_INVITE_STORE_CAP          1500
+#define SIP_BYE_MAX_AUTH_RETRIES       3
 
 typedef enum {
     DIALOG_IDLE,        // no active call
@@ -120,7 +121,9 @@ typedef struct {
     char call_id[128];            // Call-ID of the active INVITE (dedupe key)
     char from_tag[64];            // remote's From tag
     char our_tag[20];             // our To tag (used as From tag in later BYE)
-    char remote_uri[128];         // From URI, used as R-URI of our BYE
+    char remote_uri[128];         // From URI, used as fallback R-URI of our BYE
+    char bye_branch[20];          // branch of the outstanding BYE transaction
+    unsigned bye_auth_retries;    // bounded authentication retries
     uint32_t in_cseq;             // CSeq number of the original INVITE
     uint32_t out_cseq;            // next CSeq for our outgoing in-dialog requests
     struct sockaddr_in peer;      // where to send in-dialog responses/requests
@@ -672,6 +675,8 @@ static int build_register(sip_ctx_t *c, char *buf, int cap, bool with_auth)
 
 static void handle_incoming(sip_ctx_t *c, const char *pkt, int len,
                             const struct sockaddr_in *from);
+static bool handle_bye_response(sip_ctx_t *c, const char *pkt, int len,
+                                const struct sockaddr_in *from);
 
 // Send a REGISTER (Call-ID c->call_id, CSeq c->cseq) to the registrar and
 // block for *its* final response. Returns the response length
@@ -744,6 +749,8 @@ static int sip_send_recv(sip_ctx_t *c, const char *tx, int tx_len,
             break;              // our final response
         }
         if (strncmp(rx, "SIP/2.0", 7) == 0) {
+            // BYE responses can arrive while a periodic REGISTER is pending.
+            if (handle_bye_response(c, rx, r, &from)) continue;
             char method[16];
             parse_cseq_method(rx, r, method, sizeof(method));
             pb_log_info(TAG, "← ignoring response %d to CSeq %lu %s "
@@ -1257,11 +1264,11 @@ static void capture_dialog(sip_ctx_t *c, const char *req, int req_len,
 }
 
 // Build a BYE for the active answered dialog.
-static int build_bye(sip_ctx_t *c, char *buf, int cap)
+static int build_bye(sip_ctx_t *c, char *buf, int cap,
+                     const auth_challenge_t *challenge, bool proxy_auth)
 {
     dialog_t *d = &c->dialog;
-    char branch[20];
-    random_hex(branch, 16);
+    random_hex(d->bye_branch, 16);
 
     const char *our_host = advertised_host(c);
     int our_port = advertised_port();
@@ -1289,7 +1296,8 @@ static int build_bye(sip_ctx_t *c, char *buf, int cap)
         route_hdr[0] = '\0';
     }
 
-    return snprintf(buf, cap,
+    strbuf_t sb = sb_init(buf, cap);
+    sb_appendf(&sb,
         "BYE %s SIP/2.0\r\n"
         "Via: SIP/2.0/%s %s:%d;branch=z9hG4bK%s;rport\r\n"
         "%s"
@@ -1299,17 +1307,43 @@ static int build_bye(sip_ctx_t *c, char *buf, int cap)
         "Call-ID: %s\r\n"
         "CSeq: %lu BYE\r\n"
         "Contact: <sip:%s@%s:%d>\r\n"
-        "User-Agent: phoneblock-dongle/0.1\r\n"
-        "Content-Length: 0\r\n\r\n",
+        "User-Agent: phoneblock-dongle/0.1\r\n",
         ruri,
         sip_transport_via_token(c->transport),
-        our_host, our_port, branch,
+        our_host, our_port, d->bye_branch,
         route_hdr,
         current_identity_user(), advertised_host(c), our_port, d->our_tag,
         d->remote_uri, d->from_tag,
         d->call_id,
         (unsigned long)d->out_cseq,
         current_identity_user(), our_host, our_port);
+
+    if (challenge) {
+        char response[33], cnonce[20];
+        const char *nc = "00000001";
+        const char *user = current_auth_user();
+        const char *realm = current_realm(challenge);
+        random_hex(cnonce, 16);
+        if (!sip_register_digest_response(user, config_sip_pass(), realm,
+                challenge->nonce, "BYE", ruri, challenge->qop, nc, cnonce,
+                response)) return -1;
+
+        sb_appendf(&sb,
+            "%s: Digest username=\"%s\", realm=\"%s\", "
+            "nonce=\"%s\", uri=\"%s\", response=\"%s\", algorithm=MD5",
+            proxy_auth ? "Proxy-Authorization" : "Authorization",
+            user, realm, challenge->nonce, ruri, response);
+        if (challenge->qop[0]) {
+            sb_appendf(&sb, ", qop=%s, nc=%s, cnonce=\"%s\"",
+                       challenge->qop, nc, cnonce);
+        }
+        if (challenge->opaque[0]) {
+            sb_appendf(&sb, ", opaque=\"%s\"", challenge->opaque);
+        }
+        sb_appendf(&sb, "\r\n");
+    }
+    sb_appendf(&sb, "Content-Length: 0\r\n\r\n");
+    return sb.truncated ? -1 : sb.len;
 }
 
 // The answered spam call ends, whoever hangs up: our BYE after the
@@ -1322,29 +1356,124 @@ static void end_answered_call(dialog_t *d)
     d->call_seq = 0;
 }
 
+// A retry is a new transaction in the same dialog: increment CSeq,
+// generate a new Via branch, retain the peer, route, target and tags.
+static bool transmit_bye(sip_ctx_t *c, const auth_challenge_t *challenge,
+                         bool proxy_auth)
+{
+    dialog_t *d = &c->dialog;
+    char *tx = malloc(SIP_TX_BUF_SIZE);
+    if (!tx) {
+        pb_log_err(TAG, "malloc for BYE failed");
+        return false;
+    }
+    d->out_cseq++;
+    int tx_len = build_bye(c, tx, SIP_TX_BUF_SIZE, challenge, proxy_auth);
+    bool sent = false;
+    if (tx_len > 0) {
+        // Do not dump the Digest credentials into the SIP log.
+        if (challenge) {
+            pb_log_info(TAG, "→ authenticated BYE (CSeq %lu)",
+                        (unsigned long)d->out_cseq);
+        } else {
+            pb_log_info(TAG, "→ BYE (%d bytes):\n%.*s", tx_len, tx_len, tx);
+        }
+        sent = sip_transport_send_to(c->transport, &d->peer, tx, tx_len) == tx_len;
+    }
+    free(tx);
+    if (!sent) {
+        pb_log_warn(TAG, "BYE build/send failed");
+        return false;
+    }
+    d->state = DIALOG_BYE_SENT;
+    d->bye_at_us = (int64_t)pb_monotonic_us() + SIP_TEARDOWN_TIMEOUT_US;
+    return true;
+}
+
+static void close_bye_dialog(dialog_t *d)
+{
+    dialog_clear(d);
+    display_call_ended();
+}
+
 static void send_bye(sip_ctx_t *c)
 {
     dialog_t *d = &c->dialog;
     dialog_close_anonymous_source(d);
     end_answered_call(d);
-    d->out_cseq++;
+    d->bye_auth_retries = 0;
+    if (!transmit_bye(c, NULL, false)) close_bye_dialog(d);
+}
 
-    char *tx = malloc(SIP_TX_BUF_SIZE);
-    if (!tx) {
-        pb_log_err(TAG, "malloc for BYE failed");
-        return;
+// Match the top Via branch as well as Call-ID/CSeq/method, so a delayed
+// response or a response to a different transaction cannot close the call.
+static bool bye_branch_matches(const dialog_t *d, const char *pkt, int len)
+{
+    const char *via = find_header(pkt, len, "Via");
+    if (!via) via = find_header(pkt, len, "v");
+    if (!via) return false;
+    char value[512];
+    header_value(via, pkt + len, value, sizeof(value));
+    // A comma starts the next Via entry, which is not our transaction.
+    char *comma = strchr(value, ',');
+    if (comma) *comma = '\0';
+    const char *p = value;
+    while ((p = strchr(p, ';')) != NULL) {
+        p++;
+        if (strncasecmp(p, "branch=z9hG4bK", 14) == 0) {
+            p += 14;
+            size_t n = strlen(d->bye_branch);
+            return strncmp(p, d->bye_branch, n) == 0
+                && (p[n] == ';' || p[n] == ',' || p[n] == ' '
+                    || p[n] == '\t' || p[n] == '\0');
+        }
     }
-    int tx_len = build_bye(c, tx, SIP_TX_BUF_SIZE);
-    pb_log_info(TAG, "→ BYE (%d bytes):\n%.*s", tx_len, tx_len, tx);
+    return false;
+}
 
-    sip_transport_send_to(c->transport, &d->peer, tx, tx_len);
-    free(tx);
-    d->state = DIALOG_BYE_SENT;
-    // Arm a teardown timeout: if the 200 to this BYE is lost, the main loop
-    // resets the dialog to IDLE instead of lingering in BYE_SENT. A received
-    // 200 (handle_incoming) supersedes this by memset-ing the dialog. The
-    // preempt path in handle_invite also wipes it when a new call arrives.
-    d->bye_at_us = (int64_t)pb_monotonic_us() + SIP_TEARDOWN_TIMEOUT_US;
+static bool handle_bye_response(sip_ctx_t *c, const char *pkt, int len,
+                                const struct sockaddr_in *from)
+{
+    dialog_t *d = &c->dialog;
+    if (d->state != DIALOG_BYE_SENT
+        || !sip_is_response_to(pkt, len, d->call_id, d->out_cseq, "BYE")
+        || !bye_branch_matches(d, pkt, len)
+        || (strcmp(sip_transport_uri_param(c->transport), "udp") == 0
+            && (from->sin_addr.s_addr != d->peer.sin_addr.s_addr
+                || from->sin_port != d->peer.sin_port))) return false;
+
+    int status = parse_status_code(pkt, len);
+    if (status < 200 || status > 699) return true; // wait for final response
+
+    if (status == 401 || status == 407) {
+        const char *hdr = find_header(pkt, len,
+            status == 401 ? "WWW-Authenticate" : "Proxy-Authenticate");
+        char value[SIP_MAX_CHALLENGE + 256];
+        auth_challenge_t challenge = {0};
+        if (hdr && header_value(hdr, pkt + len, value, sizeof(value))
+                       < (int)sizeof(value) - 1
+                && strncasecmp(value, "Digest ", 7) == 0) {
+            sip_auth_parse_challenge(value, &challenge);
+        }
+        // Like REGISTER, support MD5 with qop=auth or legacy no-qop.
+        // Retry an expired nonce, but never loop on rejected credentials.
+        if (challenge.valid && strcasecmp(challenge.algorithm, "MD5") == 0
+                && (!challenge.qop_present || challenge.qop[0])
+                && d->bye_auth_retries < SIP_BYE_MAX_AUTH_RETRIES
+                && (d->bye_auth_retries == 0 || challenge.stale)) {
+            d->bye_auth_retries++;
+            pb_log_info(TAG, "← %d on BYE → retry with Digest (%u)",
+                        status, d->bye_auth_retries);
+            if (transmit_bye(c, &challenge, status == 407)) return true;
+        }
+        pb_log_warn(TAG, "BYE authentication failed (%d)", status);
+    } else if (status >= 200 && status < 300) {
+        pb_log_info(TAG, "← %d on BYE → dialog closed", status);
+    } else {
+        pb_log_warn(TAG, "BYE rejected (%d) → local dialog closed", status);
+    }
+    close_bye_dialog(d);
+    return true;
 }
 
 // Extract the caller's number (user part of the From URI), normalize it
@@ -1950,7 +2079,7 @@ static void handle_incoming(sip_ctx_t *c, const char *pkt, int len,
              from_ip, ntohs(from->sin_port),
              len, len, pkt);
 
-    // Handle responses to our own out-of-dialog requests (BYE from us).
+    // Handle responses to our own in-dialog requests (BYE from us).
     // REGISTER responses are consumed by sip_send_recv(); one landing here
     // is a duplicate or a straggler after a timeout — routine (a Fritz!Box
     // may send the 200 twice, #771), so INFO only. It must not close a
@@ -1963,10 +2092,8 @@ static void handle_incoming(sip_ctx_t *c, const char *pkt, int len,
             pb_log_info(TAG, "ignoring late/duplicate REGISTER response %d "
                           "(CSeq %lu)", status,
                      (unsigned long)parse_cseq(pkt, len));
-        } else if (c->dialog.state == DIALOG_BYE_SENT) {
-            pb_log_info(TAG, "← %d on BYE → dialog closed", status);
-            dialog_clear(&c->dialog);
-            display_call_ended();
+        } else if (handle_bye_response(c, pkt, len, from)) {
+            // Matched BYE transaction; handler owns teardown and auth retry.
         } else {
             pb_log_warn(TAG, "ignoring stray response %d", status);
         }

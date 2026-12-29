@@ -390,6 +390,14 @@ test_platform_linux_net: test_platform_linux_net.c linux_test_util.h \
 LINUX_GOALS := test linux-firmware phoneblock_linux test-linux test_sip_digest_linux test_api_linux test_link_linux test_web_http_linux test_web_calls_linux test_web_wifi_linux test_webhook_linux test_web_dialog_linux test_web_rec_linux test_web_i18n_linux test_mail_status_linux test_web_exposure_linux test_web_phonebook_linux test_auth_level_probe_linux test_rtp_linux test_invite_linux
 include ../linux/Makefile
 
+# BYE authentication regression with captured transport and OpenSSL MD5.
+# Section GC keeps unrelated registration/media functions out of the stubbed test.
+test_bye_auth: test_bye_auth.c linux_test_util.h ../main/sip_register.c \
+               ../main/sip_auth.c ../main/sip_auth.h ../core/sip_parse.c
+	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections \
+	  test_bye_auth.c ../main/sip_auth.c ../core/sip_parse.c \
+	  -Wl,--gc-sections -lcrypto -o $@
+
 # The SIP digest response (sip_register.c) against RFC 2617 and long nonces.
 test_sip_digest_linux: test_sip_digest_linux.c linux_test_util.h \
                        $(LINUX_BUILD_DIR)/libphoneblock_firmware_linux.a
@@ -572,7 +580,7 @@ test-host: $(BINS)
 
 # Linux build of the firmware modules plus its network tests; needs the
 # extra prerequisites listed in ../linux/Makefile.
-LINUX_BINS = test_platform_linux_net test_sip_digest_linux test_api_linux test_link_linux test_web_http_linux test_web_exposure_linux test_web_phonebook_linux test_auth_level_probe_linux test_web_calls_linux test_web_wifi_linux test_webhook_linux test_web_dialog_linux test_web_rec_linux test_web_i18n_linux test_mail_status_linux test_rtp_linux test_invite_linux
+LINUX_BINS = test_bye_auth test_platform_linux_net test_sip_digest_linux test_api_linux test_link_linux test_web_http_linux test_web_exposure_linux test_web_phonebook_linux test_auth_level_probe_linux test_web_calls_linux test_web_wifi_linux test_webhook_linux test_web_dialog_linux test_web_rec_linux test_web_i18n_linux test_mail_status_linux test_rtp_linux test_invite_linux
 
 test-linux: linux-firmware phoneblock_linux $(LINUX_BINS)
 	@set -e; for b in $(LINUX_BINS); do echo "→ $$b"; ./$$b; done

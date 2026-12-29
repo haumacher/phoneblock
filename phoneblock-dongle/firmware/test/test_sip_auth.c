@@ -104,11 +104,19 @@ static void test_parse_qop_list(void)
         "Digest realm=\"r\", nonce=\"n\", qop=\"auth,auth-int\"",
         &ch);
     CHECK_STR("qop list: picks auth", "auth", ch.qop);
+    CHECK_BOOL("qop list: present", true, ch.qop_present);
+
+    sip_auth_parse_challenge(
+        "Digest realm=\"r\", nonce=\"n\", qop=\"auth-int, auth\"", &ch);
+    CHECK_STR("qop list: picks auth last", "auth", ch.qop);
 
     sip_auth_parse_challenge(
         "Digest realm=\"r\", nonce=\"n\", qop=\"auth-int\"",
         &ch);
     CHECK_STR("qop list: only auth-int → empty", "", ch.qop);
+    CHECK_BOOL("unsupported qop: present", true, ch.qop_present);
+    sip_auth_parse_challenge("Digest realm=\"r\", nonce=\"n\"", &ch);
+    CHECK_BOOL("legacy: qop absent", false, ch.qop_present);
 }
 
 // Missing realm or nonce → invalid; downstream code must not blindly
