@@ -105,6 +105,20 @@ static void check_blocked(sip_ctx_t *c, const char *from, const char *number,
     dialog_clear(d);
 }
 
+// Invalid external numbers and unprefixed internal extensions do not reach
+// the number lookup. The real INVITE handling keeps their raw identity.
+static void check_unlooked_up(sip_ctx_t *c, const char *from, const char *number)
+{
+    REQUIRE(!place_call(c, from));
+    REQUIRE(s_listed == 1);
+    REQUIRE(c->dialog.state == DIALOG_PROCEEDING && c->dialog.call_seq == 0);
+    stats_call_t call;
+    REQUIRE(stats_get_call(stats_last_call_seq(), &call));
+    REQUIRE(strcmp(call.number, number) == 0);
+    REQUIRE(call.verdict == VERDICT_LEGITIMATE && call.assessment == PB_ASSESS_UNKNOWN);
+    dialog_clear(&c->dialog);
+}
+
 int main(void)
 {
     char config_path[256], calls_path[300];
@@ -158,7 +172,30 @@ int main(void)
     REQUIRE(ctx.dialog.state == DIALOG_PROCEEDING && ctx.dialog.call_seq == 0);
     stats_snapshot_counters(&counters);
     REQUIRE(counters.total_calls == 2 && counters.legitimate == 1);
+    dialog_clear(&ctx.dialog);
 
+    // PBX mode is configured by the service at startup. Test national and
+    // international external numbers, malformed numbers and internal calls
+    // of different lengths, without a real PhoneBlock API or PBX.
+    REQUIRE(sip_register_set_pbx_access_prefix("0"));
+    REQUIRE(!sip_register_set_pbx_access_prefix("0x"));
+    check_blocked(&ctx, "\"Gewinnspiel\" <sip:0017612345678@127.0.0.1>",
+                  "+4917612345678", "Gewinnspiel", PB_ASSESS_NAME_PATTERN);
+    check_blocked(&ctx, "\"Gewinnspiel\" <sip:00031612345678@127.0.0.1>",
+                  "+31612345678", "Gewinnspiel", PB_ASSESS_NAME_PATTERN);
+    check_blocked(&ctx, "\"Gewinnspiel\" <sip:+31612345678@127.0.0.1>",
+                  "+31612345678", "Gewinnspiel", PB_ASSESS_NAME_PATTERN);
+    check_unlooked_up(&ctx, "<sip:12@127.0.0.1>", "12");
+    check_unlooked_up(&ctx, "<sip:100@127.0.0.1>", "100");
+    check_unlooked_up(&ctx, "<sip:12345@127.0.0.1>", "12345");
+    check_unlooked_up(&ctx, "<sip:00176abc@127.0.0.1>", "00176abc");
+    check_unlooked_up(&ctx, "<sip:+4912345678901234@127.0.0.1>", "+4912345678901234");
+    check_unlooked_up(&ctx, "<sip:anonymous@127.0.0.1>", "");
+    check_blocked(&ctx, "<sip:*123@127.0.0.1>", "*123", "", PB_ASSESS_TEST);
+
+    REQUIRE(sip_register_set_pbx_access_prefix(""));
+    check_blocked(&ctx, "\"Gewinnspiel\" <sip:0017612345678@127.0.0.1>",
+                  "+17612345678", "Gewinnspiel", PB_ASSESS_NAME_PATTERN);
     sip_transport_close(ctx.transport);
     close(s_caller);
     stats_calls_close();

@@ -443,6 +443,48 @@ bool looks_dialable(const char *number)
     return *number >= '0' && *number <= '9';
 }
 
+bool strip_pbx_access_prefix(const char *raw, char *out, int cap,
+                             const char *access_prefix)
+{
+    if (cap <= 0) return false;
+    int n = 0;
+    for (; *raw; raw++) {
+        if (*raw == ' ' || *raw == '-' || *raw == '(' || *raw == ')' || *raw == '/') continue;
+        if (n >= cap - 1) goto invalid; // Never look up a truncated identity.
+        out[n++] = *raw;
+    }
+    out[n] = '\0';
+
+    // In PBX mode, non-plus identities without the configured access prefix
+    // are internal extensions. Canonical '+' identities are never stripped.
+    if (out[0] != '+') {
+        size_t len = strlen(access_prefix);
+        if (!len || strncmp(out, access_prefix, len) != 0) goto invalid;
+        memmove(out, out + len, (size_t)n - len + 1);
+    }
+    if (looks_dialable(out)) return true;
+
+invalid:
+    out[0] = '\0';
+    return false;
+}
+
+bool pbx_e164_valid(const char *stripped, const char *normalized,
+                    const char *dial_prefix)
+{
+    size_t len = strlen(normalized);
+    // Format only: '+' followed by 2–15 ASCII digits, starting with 1–9.
+    if (len < 3 || len > 16 || normalized[0] != '+'
+        || normalized[1] < '1' || normalized[1] > '9'
+        || strspn(normalized + 1, "0123456789") != len - 1) return false;
+
+    // The existing normalizer is intentionally lenient about bare dialling
+    // prefixes. They contain no subscriber digits, so reject them in PBX
+    // mode. Reuse its dial-rules table; do not normalize the number again.
+    const dial_rules_t rules = dial_rules_for(dial_prefix);
+    return strcmp(stripped, rules.intl) != 0 && strcmp(stripped, rules.trunk) != 0;
+}
+
 void normalize_e164(const char *raw, char *out, int cap, const char *dial_prefix)
 {
     char buf[48];

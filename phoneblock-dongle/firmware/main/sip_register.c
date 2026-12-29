@@ -44,6 +44,20 @@
 
 static const char *TAG = "sip";
 
+// Set by the Linux entry point before the SIP task starts; empty on ESP32
+// and on Linux installations that have not opted into PBX mode.
+static char s_pbx_access_prefix[48];
+
+bool sip_register_set_pbx_access_prefix(const char *prefix)
+{
+    if (!prefix) prefix = "";
+    size_t len = strlen(prefix);
+    if (len >= sizeof(s_pbx_access_prefix) ||
+        strspn(prefix, "0123456789") != len) return false;
+    memcpy(s_pbx_access_prefix, prefix, len + 1);
+    return true;
+}
+
 // The local SIP port (bound + advertised) is configurable via
 // config_sip_local_port(); its default (15060) and rationale live in
 // config.c. RTP likewise via config_rtp_port() (default 16000).
@@ -1429,9 +1443,28 @@ static verdict_t check_invite_caller(const char *req, int req_len,
     }
 
     char number[64];
-    normalize_e164(raw_user, number, sizeof(number), config_dial_prefix());
+    bool dialable;
+    if (s_pbx_access_prefix[0]) {
+        // Do not look up a potentially truncated SIP user or a malformed
+        // PBX number. Keep the raw identity visible in the call list, even
+        // when it begins with digits (dialable is deliberately false).
+        // The intermediate buffer matches normalize_e164()'s input buffer,
+        // so its existing formatting/length handling cannot clip this input.
+        char stripped[48];
+        const char *dial_prefix = config_dial_prefix();
+        dialable = user_len < (int)sizeof(raw_user) - 1
+            && strip_pbx_access_prefix(raw_user, stripped, sizeof(stripped),
+                                       s_pbx_access_prefix);
+        if (dialable) {
+            normalize_e164(stripped, number, sizeof(number), dial_prefix);
+            dialable = pbx_e164_valid(stripped, number, dial_prefix);
+        }
+        if (!dialable) snprintf(number, sizeof(number), "%s", raw_user);
+    } else {
+        normalize_e164(raw_user, number, sizeof(number), config_dial_prefix());
+        dialable = looks_dialable(number);
+    }
     pb_log_info(TAG, "caller URI=%s raw=%s normalized=%s", uri, raw_user, number);
-    bool dialable = looks_dialable(number);
 
     // Local-blocklist lookup, done once up front: its personal-whitelist
     // answer decides whether a caller-name pattern applies, and its verdict is

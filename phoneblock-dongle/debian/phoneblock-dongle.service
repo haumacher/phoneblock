@@ -9,7 +9,8 @@ User=phoneblock
 Group=phoneblock
 WorkingDirectory=/var/lib/phoneblock
 # PHONEBLOCK_WEB_PORT, PHONEBLOCK_WEB_BIND (web UI port and address),
-# PHONEBLOCK_LOG_LEVEL (error, warn, info or debug).
+# PHONEBLOCK_LOG_LEVEL (error, warn, info or debug),
+# PHONEBLOCK_ADDITIONAL_NUMBER_PREFIX (optional PBX access prefix).
 EnvironmentFile=-/etc/default/phoneblock-dongle
 ExecStart=/usr/bin/phoneblock-dongle --config /var/lib/phoneblock/dongle.conf
 Restart=on-failure
