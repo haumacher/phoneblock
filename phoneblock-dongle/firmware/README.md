@@ -277,7 +277,7 @@ idf.py qemu --qemu-extra-args="-nic user,model=open_eth,\
 Dann im Browser `http://localhost:8080/` aufrufen. Das Dashboard zeigt:
 
 - SIP-Registrierungsstatus, IP, Uptime, Firmware-Version
-- Zähler (Anrufe gesamt / Spam geblockt / legitim / Fehler)
+- Zähler (Anrufe gesamt / geblockt / legitim / Fehler)
 - Letzte 10 Anrufe mit Urteil
 - Letzte 10 Fehlermeldungen
 - Konfigurationsformular für SIP- + PhoneBlock-Zugangsdaten. Speichern
