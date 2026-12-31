@@ -31,7 +31,7 @@
   "status.token.test.server": "PhoneBlock is reporting an error. Please try again later.",
   "status.token.test.none": "No token configured.",
   "status.counters.total": "Total",
-  "status.counters.spam": "Spam blocked",
+  "status.counters.spam": "Blocked",
   "status.counters.legit": "Legitimate",
   "status.counters.errors": "Errors",
   "status.counters.reset": "Reset All Counters",

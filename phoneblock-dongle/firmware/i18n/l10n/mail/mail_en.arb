@@ -14,7 +14,7 @@
   "newspam.many": "Since the last update, <b>{count}</b> spam calls have been blocked.",
   "sum.device": "Device:",
   "sum.uptime": "Duration: {hours}h {minutes}min",
-  "sum.calls": "Total calls: {total} &nbsp;|&nbsp; SPAM blocked: {blocked} &nbsp;|&nbsp; connected: {passed}",
+  "sum.calls": "Total calls: {total} &nbsp;|&nbsp; Blocked: {blocked} &nbsp;|&nbsp; connected: {passed}",
   "calls.heading": "Recent Calls",
   "calls.not_listed": "Not listed: <b>{count}</b> older calls.",
   "calls.time": "Time",
