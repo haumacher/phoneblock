@@ -200,10 +200,10 @@
     "description": "Gesprochener Satz des Antwort-Bots am Telefon. Naive Rückfrage, nachdem der Anrufer etwas gesagt hat; soll ihn zum Weiterreden bringen. Kurz, gesprochene Sprache, höfliche Anrede. Niemals das Wort »Ja« (oder ein gleichbedeutendes Wort) verwenden: ein aufgezeichnetes »Ja« wird missbraucht, um Vertragsabschlüsse zu behaupten.",
     "x-translated": "1d046ce3"
   },
-  "question_26": "Das klingt ja fast zu gut, um wahr zu sein.",
+  "question_26": "Das klingt fast zu gut, um wahr zu sein.",
   "@question_26": {
     "description": "Gesprochener Satz des Antwort-Bots am Telefon. Naive Rückfrage, nachdem der Anrufer etwas gesagt hat; soll ihn zum Weiterreden bringen. Kurz, gesprochene Sprache, höfliche Anrede. Niemals das Wort »Ja« (oder ein gleichbedeutendes Wort) verwenden: ein aufgezeichnetes »Ja« wird missbraucht, um Vertragsabschlüsse zu behaupten.",
-    "x-translated": "4ece25e9"
+    "x-translated": "17ac176"
   },
   "question_27": "Und wann ginge das dann los?",
   "@question_27": {
