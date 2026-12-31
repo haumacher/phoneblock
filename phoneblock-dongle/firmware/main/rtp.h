@@ -34,6 +34,12 @@ typedef struct {
 // upload trims it.
 #define RTP_LEAD_IN_MS 2000
 
+#if PB_CALL_RECORDING
+// Line noise between the recording notice and the start of the recording
+// (#961): the time a caller has to hang up without being recorded.
+#define RTP_REC_NOTICE_PAUSE_MS 2000
+#endif
+
 // Spawn a FreeRTOS task that streams RTP_LEAD_IN_MS of line noise and then
 // the opened announcement `src` to `dest` as G.711 A-law (PCMA) RTP,
 // 20 ms / 160-byte frames at 50 packets/s, then exits. The task reads `src`
@@ -77,7 +83,14 @@ void rtp_play_dialog(const struct sockaddr_in *dest, const rtp_srtp_tx_t *srtp,
 // The next rtp_play_dialog() records the conversation as the recording of
 // the listed call `call_seq` (call_rec.h, #663); 0 = do not record. Applies
 // to that one dialog only. Call it on the SIP task right before.
-void rtp_record_next_dialog(uint32_t call_seq);
+//
+// `notice` is the opened recording notice (#961), or NULL for none. With one,
+// the lead-in is followed by the notice and RTP_REC_NOTICE_PAUSE_MS of line
+// noise; only then the recording and the first prompt start, so nothing of a
+// caller who hangs up before is recorded. If the notice cannot be played to
+// its end, the dialog is held without recording it. Ownership of the source
+// (its file) passes to the dialog, which closes it.
+void rtp_record_next_dialog(uint32_t call_seq, announcement_src_t *notice);
 #endif
 
 // Ensure the singleton RTP UDP socket exists and is bound to

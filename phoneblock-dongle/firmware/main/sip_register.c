@@ -1789,7 +1789,20 @@ static void handle_ack(sip_ctx_t *c, const char *req, int req_len,
 #if PB_CALL_RECORDING
                 // Recorded only with the user's opt-in, and only a listed call:
                 // the recording belongs to its entry (call_rec.h, #663).
-                rtp_record_next_dialog(config_rec_enabled() ? d->call_seq : 0);
+                uint32_t rec_seq = config_rec_enabled() ? d->call_seq : 0;
+                announcement_src_t notice = { 0 };
+                if (rec_seq && config_rec_notice()) {
+                    // The caller is to be told first (#961). Without a notice
+                    // to play, the call is not recorded.
+                    if (announcement_rec_available()) announcement_rec_open(&notice);
+                    if (notice.len == 0) {
+                        pb_log_warn(TAG, "no recording notice on the device "
+                                         "→ call %u is not recorded",
+                                    (unsigned)rec_seq);
+                        rec_seq = 0;
+                    }
+                }
+                rtp_record_next_dialog(rec_seq, &notice);
 #endif
                 rtp_play_dialog(&d->rtp_dest, &srtp,
                                 d->srtp_rx_valid ? d->srtp_rx_key : NULL, set);

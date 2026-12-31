@@ -5,12 +5,15 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "call_rec_cfg.h"   // PB_CALL_RECORDING
 
 // Voice announcements served as single G.711 A-law streams (8 kHz, mono,
-// no header). The spam and anonymous slots resolve independently:
+// no header). The spam and anonymous slots, and the recording notice where
+// calls can be recorded, resolve independently:
 //   1. a custom recording, else
 //   2. the localized file downloaded from the CDN for the active ui_lang, else
-//   3. no audio. Anonymous calls are only answered when their slot has audio.
+//   3. no audio. Anonymous calls are only answered when their slot has audio,
+//      and calls to be announced as recorded are only recorded when theirs has.
 //
 // Lifecycle:
 //   - announcement_init() must be called once during boot. It mounts
@@ -27,6 +30,9 @@
 
 #define ANNOUNCEMENT_MAX_BYTES (240 * 1024)   // ~30 s at 8 kB/s A-law
 #define ANNOUNCEMENT_ANON_MAX_BYTES (120 * 1024) // ~15 s at 8 kB/s A-law
+#if PB_CALL_RECORDING
+#define ANNOUNCEMENT_REC_MAX_BYTES (120 * 1024)  // ~15 s at 8 kB/s A-law
+#endif
 
 int         announcement_init(void);
 
@@ -121,3 +127,23 @@ const char *announcement_source(void);
 // Byte length of the announcement open() would serve, or 0 when none is
 // available. The dashboard reports it alongside announcement_source().
 size_t      announcement_length(void);
+
+#if PB_CALL_RECORDING
+// The recording notice (#961): played before a dialog that is recorded, if
+// config_rec_notice() is on. Its own slot, "announcement-rec.alaw" and
+// "announcement-rec-<lang>.alaw"; the functions are those of the
+// suppressed-number slot above. It exists in dialog mode, too.
+int         announcement_rec_open(announcement_src_t *src);
+// Whether there is a complete notice to play (not while one is uploaded).
+bool        announcement_rec_available(void);
+bool        announcement_rec_localized_path(char *out, size_t cap,
+                                            const char *lang);
+int         announcement_rec_write_begin(size_t total_bytes);
+int         announcement_rec_write_append(const uint8_t *buf, size_t len);
+int         announcement_rec_write_commit(void);
+void        announcement_rec_write_abort(void);
+int         announcement_rec_reset(void);
+bool        announcement_rec_is_custom(void);
+const char *announcement_rec_source(void);
+size_t      announcement_rec_length(void);
+#endif

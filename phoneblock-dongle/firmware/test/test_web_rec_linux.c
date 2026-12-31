@@ -22,8 +22,10 @@
 #include "api.h"
 #include "call_rec.h"
 #include "cJSON.h"
+#include "announcement.h"
 #include "config.h"
 #include "linux_test_util.h"
+#include "platform.h"
 #include "stats.h"
 #include "time_sync.h"
 #include "web.h"
@@ -153,6 +155,51 @@ static unsigned char *read_rec(uint32_t seq, size_t *len)
     *len = fread(buf, 1, sizeof(buf), f);
     fclose(f);
     return buf;
+}
+
+// The recording notice (#961): the switch, the state in /api/status, an own
+// notice uploaded, played back and reset; also in dialog mode.
+static void test_notice(uint16_t port)
+{
+    REQUIRE(announcement_init() == PB_OK);
+    announcement_rec_reset();
+    cJSON *st = get_json(port, "/api/status");
+    cJSON *rec = cJSON_GetObjectItem(st, "recording");
+    REQUIRE(cJSON_IsFalse(cJSON_GetObjectItem(rec, "notice")));
+    REQUIRE(cJSON_IsFalse(cJSON_GetObjectItem(rec, "notice_custom")));
+    REQUIRE(strcmp(cJSON_GetObjectItem(rec, "notice_source")->valuestring, "none") == 0);
+    REQUIRE(cJSON_IsString(cJSON_GetObjectItem(rec, "notice_sync")));
+    REQUIRE(cJSON_GetObjectItem(rec, "notice_max_bytes")->valueint == 120 * 1024);
+    cJSON_Delete(st);
+    get(port, "/api/recording-notice");
+    REQUIRE(status_code() == 404);
+
+    post(port, "/api/config", "ab_mode=dialog&rec_notice=1");
+    REQUIRE(status_code() == 200 && config_rec_notice() && config_ab_dialog());
+    REQUIRE(config_rec_enabled());           // the other switch stays
+    post(port, "/api/recording-notice", "NOTICE");
+    REQUIRE(status_code() == 200);
+    cJSON *ok = cJSON_Parse(body(NULL));
+    REQUIRE(ok && cJSON_IsTrue(cJSON_GetObjectItem(ok, "ok")));
+    cJSON_Delete(ok);
+    get(port, "/api/recording-notice");
+    size_t len = 0;
+    const char *b = body(&len);
+    REQUIRE(status_code() == 200 && len == 6 && memcmp(b, "NOTICE", 6) == 0);
+    st = get_json(port, "/api/status");
+    rec = cJSON_GetObjectItem(st, "recording");
+    REQUIRE(cJSON_IsTrue(cJSON_GetObjectItem(rec, "notice")));
+    REQUIRE(cJSON_IsTrue(cJSON_GetObjectItem(rec, "notice_custom")));
+    REQUIRE(cJSON_GetObjectItem(rec, "notice_bytes")->valueint == 6);
+    cJSON *ann = cJSON_GetObjectItem(st, "announcement");
+    REQUIRE(cJSON_IsFalse(cJSON_GetObjectItem(ann, "custom")));
+    REQUIRE(cJSON_IsFalse(cJSON_GetObjectItem(ann, "anon_custom")));
+    cJSON_Delete(st);
+
+    post(port, "/api/recording-notice/reset", "");
+    REQUIRE(status_code() == 200 && !announcement_rec_is_custom());
+    post(port, "/api/config", "ab_mode=announcement&rec_notice=0");
+    REQUIRE(status_code() == 200 && !config_rec_notice() && config_rec_enabled());
 }
 
 int main(void)
@@ -301,6 +348,8 @@ int main(void)
     const unsigned char *js = (const unsigned char *)body(&js_len);
     REQUIRE(js_len > 100 && js[0] == 0x1f && js[1] == 0x8b);
 
+    test_notice(port);
+
     post(port, "/api/config", "rec_enabled=0");
     REQUIRE(status_code() == 200 && !config_rec_enabled());
 
@@ -309,6 +358,7 @@ int main(void)
     unlink(config_path);
     unlink(calls_path);
     rmdir(calls_dir);
+    rmdir(ANNOUNCEMENT_TEST_DIR);
     puts("test_web_rec_linux: all tests passed");
     return 0;
 }

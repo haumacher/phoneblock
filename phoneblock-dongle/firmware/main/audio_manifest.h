@@ -5,6 +5,8 @@
 
 #include "cJSON.h"
 
+#include "call_rec_cfg.h"   // PB_CALL_RECORDING
+
 // The audio channel on the CDN (issue #429): the localized announcements and
 // the dialog clip sets, published independently of the firmware version —
 // unlike the UI and mail packs, whose keys belong to the code
@@ -26,6 +28,9 @@
 //                                 "sha256": "<hex>", "bytes": 78762 },
 //               "announcement_anon": {
 //                   "path": "announcement-anon-de-1a2b3c4d.alaw",
+//                   "sha256": "<hex>", "bytes": 78762 },
+//               "announcement_rec": {
+//                   "path": "announcement-rec-de-1a2b3c4d.alaw",
 //                   "sha256": "<hex>", "bytes": 78762 },
 //               "dialog": { "path": "dialog-de-9c0d1e2f.json", ... } },
 //                           // the speaker index, dialog_manifest.h
@@ -66,3 +71,10 @@ bool audio_manifest_announcement(const cJSON *assets, const char *const *chain,
 bool audio_manifest_announcement_anon(const cJSON *assets,
                                       const char *const *chain,
                                       int chain_n, audio_asset_t *out);
+
+#if PB_CALL_RECORDING
+// The recording notice (#961), resolved along the same locale chain.
+bool audio_manifest_announcement_rec(const cJSON *assets,
+                                     const char *const *chain,
+                                     int chain_n, audio_asset_t *out);
+#endif

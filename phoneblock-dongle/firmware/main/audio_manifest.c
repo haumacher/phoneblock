@@ -103,3 +103,12 @@ bool audio_manifest_announcement_anon(const cJSON *assets,
 {
     return audio_manifest_kind(assets, "announcement_anon", chain, chain_n, out);
 }
+
+#if PB_CALL_RECORDING
+bool audio_manifest_announcement_rec(const cJSON *assets,
+                                     const char *const *chain,
+                                     int chain_n, audio_asset_t *out)
+{
+    return audio_manifest_kind(assets, "announcement_rec", chain, chain_n, out);
+}
+#endif

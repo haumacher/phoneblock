@@ -104,6 +104,24 @@ static void set_anon_state(i18n_dialog_state_t state)
     pb_mutex_unlock(s_lock);
 }
 
+#if PB_CALL_RECORDING
+static void set_rec_notice_state(i18n_dialog_state_t state)
+{
+    if (!s_lock) return;
+    pb_mutex_lock(s_lock);
+    s_status.rec_notice_state = state;
+    pb_mutex_unlock(s_lock);
+}
+
+// Whether the localized recording notice (#961) belongs on the device: only
+// a recorded dialog plays it, and an own one replaces it.
+static bool rec_notice_wanted(void)
+{
+    return config_ab_dialog() && config_rec_enabled() && config_rec_notice()
+        && !announcement_rec_is_custom();
+}
+#endif
+
 static void set_status(bool ok, const char *lang, const char *err)
 {
     if (!s_lock) return;
@@ -395,15 +413,22 @@ static void prune_stale(const char *keep_lang)
         // suppressed-number slot (#847) needs care: its localized files are
         // "announcement-anon-<lang>.alaw", but the user's own recording
         // "announcement-anon.alaw" would look like the spam announcement of a
-        // language "anon" — it is never pruned.
+        // language "anon" — it is never pruned. The recording notice (#961)
+        // is the same case with "rec".
         bool anon_custom =
             strncmp(e->d_name, "announcement-anon.",
                     sizeof("announcement-anon.") - 1) == 0;
-        bool stale = !anon_custom && (
+        bool rec_custom =
+            strncmp(e->d_name, "announcement-rec.",
+                    sizeof("announcement-rec.") - 1) == 0;
+        bool stale = !anon_custom && !rec_custom && (
             (strncmp(e->d_name, "announcement-anon-",
                      sizeof("announcement-anon-") - 1) != 0 &&
+             strncmp(e->d_name, "announcement-rec-",
+                     sizeof("announcement-rec-") - 1) != 0 &&
              is_stale_localized(e->d_name, "announcement-", ".alaw", keep_lang)) ||
             is_stale_localized(e->d_name, "announcement-anon-", ".alaw", keep_lang) ||
+            is_stale_localized(e->d_name, "announcement-rec-", ".alaw", keep_lang) ||
             is_stale_localized(e->d_name, "mail-", ".json", keep_lang) ||
             is_stale_localized(e->d_name, "ui-", ".json", keep_lang) ||
             // Temp files a download interrupted by a reboot left behind, of
@@ -411,6 +436,7 @@ static void prune_stale(const char *keep_lang)
             // ever removes them, and they hold space for good.
             is_stale_localized(e->d_name, "announcement-", ".alaw.tmp", "") ||
             is_stale_localized(e->d_name, "announcement-anon-", ".alaw.tmp", "") ||
+            is_stale_localized(e->d_name, "announcement-rec-", ".alaw.tmp", "") ||
             is_stale_localized(e->d_name, "mail-", ".json.tmp", "") ||
             is_stale_localized(e->d_name, "ui-", ".json.tmp", "") ||
             is_stale_localized(e->d_name, "dialog-", ".alaw.tmp", "") ||
@@ -470,9 +496,20 @@ static bool sync_announcement(const cJSON *assets, const char *kind,
                               char *err, size_t err_cap)
 {
     audio_asset_t a;
-    bool found = strcmp(kind, "announcement_anon") == 0
-        ? audio_manifest_announcement_anon(assets, chain, chain_n, &a)
-        : audio_manifest_announcement(assets, chain, chain_n, &a);
+    bool found;
+    uint32_t max_bytes;
+    if (strcmp(kind, "announcement_anon") == 0) {
+        found = audio_manifest_announcement_anon(assets, chain, chain_n, &a);
+        max_bytes = ANNOUNCEMENT_ANON_MAX_BYTES;
+#if PB_CALL_RECORDING
+    } else if (strcmp(kind, "announcement_rec") == 0) {
+        found = audio_manifest_announcement_rec(assets, chain, chain_n, &a);
+        max_bytes = ANNOUNCEMENT_REC_MAX_BYTES;
+#endif
+    } else {
+        found = audio_manifest_announcement(assets, chain, chain_n, &a);
+        max_bytes = ASSET_MAX_BYTES;
+    }
     if (!found) {
         unlink(final_path);
         return true;
@@ -487,8 +524,6 @@ static bool sync_announcement(const cJSON *assets, const char *kind,
     }
     char url[256];
     snprintf(url, sizeof(url), "%s/%s", base_url, a.path);
-    uint32_t max_bytes = strcmp(kind, "announcement_anon") == 0
-                       ? ANNOUNCEMENT_ANON_MAX_BYTES : ASSET_MAX_BYTES;
     return download_verify_rename(url, final_path, a.sha256, max_bytes,
                                   err, err_cap);
 }
@@ -791,9 +826,16 @@ static void run_once(void)
     char ann_path[PB_DATA_PATH_CAP], ann_anon_path[PB_DATA_PATH_CAP];
     char mail_path[PB_DATA_PATH_CAP];
     char ui_path[PB_DATA_PATH_CAP];
+#if PB_CALL_RECORDING
+    char ann_rec_path[PB_DATA_PATH_CAP];
+#endif
     if (!announcement_localized_path(ann_path, sizeof(ann_path), lang)
             || !announcement_anon_localized_path(ann_anon_path,
                                                   sizeof(ann_anon_path), lang)
+#if PB_CALL_RECORDING
+            || !announcement_rec_localized_path(ann_rec_path,
+                                                sizeof(ann_rec_path), lang)
+#endif
             || !i18n_sync_mail_path(mail_path, sizeof(mail_path), lang)
             || !i18n_sync_ui_path(ui_path, sizeof(ui_path), lang)) {
         pb_log_warn(TAG, "data directory path too long for the language files "
@@ -844,6 +886,17 @@ static void run_once(void)
                     : anon_blocked_by_dialog ? "dialog mode takes precedence"
                     : "option off");
     }
+#if PB_CALL_RECORDING
+    bool rec_notice = rec_notice_wanted();
+    if (!rec_notice) {
+        set_rec_notice_state(I18N_DIALOG_IDLE);
+        if (unlink(ann_rec_path) == 0) {
+            pb_log_info(TAG, "%s — localized recording notice removed",
+                        announcement_rec_is_custom() ? "own recording notice active"
+                                                     : "not in use");
+        }
+    }
+#endif
 
     // Download order is chosen for perceived responsiveness: the UI pack FIRST
     // (a browser waiting on the language switch re-renders as soon as it lands,
@@ -928,6 +981,9 @@ static void run_once(void)
         }
         if (ok) { ok = false; snprintf(err, sizeof(err), "%s", err3); }
         if (anon_announcement_on && !custom_anon) set_anon_state(I18N_DIALOG_FAILED);
+#if PB_CALL_RECORDING
+        if (rec_notice) set_rec_notice_state(I18N_DIALOG_FAILED);
+#endif
         if (dialog_mode) {
             // err3 alone: the 64-byte reason has no room for a prefix, and
             // the UI already says it is the dialog set that failed.
@@ -958,6 +1014,20 @@ static void run_once(void)
                                ? I18N_DIALOG_OK : I18N_DIALOG_UNAVAILABLE);
             }
         }
+#if PB_CALL_RECORDING
+        if (rec_notice) {
+            if (!sync_announcement(aassets, "announcement_rec", abase,
+                                   ann_rec_path, ann_chain, acn,
+                                   err3, sizeof(err3))) {
+                pb_log_warn(TAG, "recording notice sync: %s", err3);
+                if (ok) { ok = false; snprintf(err, sizeof(err), "%s", err3); }
+                set_rec_notice_state(I18N_DIALOG_FAILED);
+            } else {
+                set_rec_notice_state(access(ann_rec_path, F_OK) == 0
+                                     ? I18N_DIALOG_OK : I18N_DIALOG_UNAVAILABLE);
+            }
+        }
+#endif
         // The dialog clips last: only needed on a call, and only in dialog
         // mode (otherwise this removes them). Same [ui_lang, en, de] chain
         // as the announcement, whose place they take.
@@ -1007,6 +1077,9 @@ bool i18n_sync_trigger_now(void)
     if (!s_lock) return false;
     // Outside the lock: it looks at the file system.
     bool anon_due = config_anon_announce() && !announcement_anon_is_custom();
+#if PB_CALL_RECORDING
+    bool rec_notice_due = rec_notice_wanted();
+#endif
     pb_mutex_lock(s_lock);
     bool running = s_status.running;
     if (running) s_rerun = true;
@@ -1019,6 +1092,9 @@ bool i18n_sync_trigger_now(void)
     // Same for the suppressed-number announcement (#847): turning the option
     // on or switching the language makes a download due.
     if (anon_due) s_status.anon_state = I18N_DIALOG_PENDING;
+#if PB_CALL_RECORDING
+    if (rec_notice_due) s_status.rec_notice_state = I18N_DIALOG_PENDING;
+#endif
     pb_mutex_unlock(s_lock);
     if (running) return false;
     return scheduler_request_i18n_sync();
