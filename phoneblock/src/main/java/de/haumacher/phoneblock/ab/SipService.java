@@ -75,7 +75,10 @@ import jakarta.servlet.ServletContextListener;
  */
 public class SipService implements ServletContextListener, RegistrationClientListener {
 	
-	private static final Pattern IPV4_PATTERN = Pattern.compile("[1-9][0-9]*\\.[1-9][0-9]*\\.[1-9][0-9]*\\.[1-9][0-9]*");
+	/** A number from 0 to 255 without leading zeros. */
+	private static final String IPV4_PART = "(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])";
+
+	private static final Pattern IPV4_PATTERN = Pattern.compile(IPV4_PART + "(?:\\." + IPV4_PART + "){3}");
 
 	private static final Logger LOG = LoggerFactory.getLogger(SipService.class);
 
@@ -314,7 +317,7 @@ public class SipService implements ServletContextListener, RegistrationClientLis
 			// A IPv6 address.
 			return hostName;
 		}
-		if (IPV4_PATTERN.matcher(hostName).matches()) {
+		if (isIPv4Address(hostName)) {
 			// A IPv4 address.
 			return hostName;
 		}
@@ -394,6 +397,13 @@ public class SipService implements ServletContextListener, RegistrationClientLis
 				session.commit();
 			}
 		}
+	}
+
+	/**
+	 * Whether the given host name is an IPv4 address that needs no DNS lookup.
+	 */
+	static boolean isIPv4Address(String hostName) {
+		return IPV4_PATTERN.matcher(hostName).matches();
 	}
 
 	private String getHost(AnswerBotSip bot) throws UnknownHostException {
