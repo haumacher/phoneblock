@@ -80,7 +80,7 @@
     },
     "x-translated": "8b2c55ae"
   },
-  "sum.calls": "Anrufe gesamt: {total} &nbsp;|&nbsp; SPAM blockiert: {blocked} &nbsp;|&nbsp; durchgestellt: {passed}",
+  "sum.calls": "Anrufe gesamt: {total} &nbsp;|&nbsp; Blockiert: {blocked} &nbsp;|&nbsp; durchgestellt: {passed}",
   "@sum.calls": {
     "description": "Summary: call counters (%u total/blocked/passed)",
     "placeholders": {

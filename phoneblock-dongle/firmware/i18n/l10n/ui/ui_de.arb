@@ -155,7 +155,7 @@
     "description": "Dongle web UI: status.counters.total",
     "x-translated": "45e96de0"
   },
-  "status.counters.spam": "Spam geblockt",
+  "status.counters.spam": "Geblockt",
   "@status.counters.spam": {
     "description": "Dongle web UI: status.counters.spam",
     "x-translated": "4a27b3ca"

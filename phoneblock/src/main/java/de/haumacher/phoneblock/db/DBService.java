@@ -93,10 +93,7 @@ public class DBService implements IDBService, ServletContextListener {
 					config.set(property, value);
 					LOG.info("Set property '" + property + "': " + config.get(property));
 				} catch (NamingException ex) {
-					String value = System.getProperty("db." + property);
-					if (value != null) {
-						config.set(property, value);
-					} else {
+					if (!setFromSystemProperty(config, property)) {
 						LOG.info(ex.getMessage() + ", using default for property '" + property + "': " + config.get(property));
 					}
 				}
@@ -106,6 +103,51 @@ public class DBService implements IDBService, ServletContextListener {
 		}
 		
 		return config;
+	}
+
+	/**
+	 * Sets the given property of the configuration from the system property with the prefix <code>db.</code>.
+	 *
+	 * <p>
+	 * A value that does not fit the type of the property is logged, and the default is kept.
+	 * </p>
+	 *
+	 * @return Whether the system property is set.
+	 */
+	static boolean setFromSystemProperty(DBConfig config, String property) {
+		String name = "db." + property;
+		String value = System.getProperty(name);
+		if (value == null) {
+			return false;
+		}
+
+		Object defaultValue = config.get(property);
+		try {
+			config.set(property, parse(value, defaultValue));
+		} catch (IllegalArgumentException ex) {
+			LOG.error("Invalid value '{}' of system property '{}', using default: {}", value, name, defaultValue);
+		}
+		return true;
+	}
+
+	/**
+	 * Converts the given text to the type of the given default value.
+	 */
+	private static Object parse(String value, Object defaultValue) {
+		if (defaultValue instanceof Integer) {
+			return Integer.valueOf(value.trim());
+		}
+		if (defaultValue instanceof Boolean) {
+			String text = value.trim();
+			if (text.equalsIgnoreCase("true")) {
+				return Boolean.TRUE;
+			}
+			if (text.equalsIgnoreCase("false")) {
+				return Boolean.FALSE;
+			}
+			throw new IllegalArgumentException("Not a boolean: " + value);
+		}
+		return value;
 	}
 
 	private void startDB(DBConfig config) throws SQLException {
