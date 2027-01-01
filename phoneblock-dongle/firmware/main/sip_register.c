@@ -58,6 +58,11 @@ bool sip_register_set_pbx_access_prefix(const char *prefix)
     return true;
 }
 
+bool sip_register_pbx_enabled(void)
+{
+    return s_pbx_access_prefix[0] != '\0';
+}
+
 // The local SIP port (bound + advertised) is configurable via
 // config_sip_local_port(); its default (15060) and rationale live in
 // config.c. RTP likewise via config_rtp_port() (default 16000).
@@ -1444,7 +1449,7 @@ static verdict_t check_invite_caller(const char *req, int req_len,
 
     char number[64];
     bool dialable;
-    if (s_pbx_access_prefix[0]) {
+    if (sip_register_pbx_enabled()) {
         // Do not look up a potentially truncated SIP user or a malformed
         // PBX number. Keep the raw identity visible in the call list, even
         // when it begins with digits (dialable is deliberately false).
@@ -1549,16 +1554,13 @@ static verdict_t check_invite_caller(const char *req, int req_len,
     }
 
     if (!dialable) {
-        // Anonymous or internal: nothing is known about the caller, so it is
-        // listed as "unbekannt" — not "legitim", which only a contact or a
-        // whitelist entry earns.
+        pb_assessment_t assessment = sip_register_pbx_enabled() && number[0] != '+'
+            ? PB_ASSESS_LEGITIMATE : PB_ASSESS_UNKNOWN;
         pb_log_info(TAG, "non-external caller '%s' → skip API", number);
         if (config_log_known_calls()) {
-            stats_record_call_assessed(number, display, called, VERDICT_LEGITIMATE,
-                                       PB_ASSESS_UNKNOWN);
+            stats_record_call_assessed(number, display, called, VERDICT_LEGITIMATE, assessment);
         } else {
-            stats_record_call_counters_only(number, display, called, VERDICT_LEGITIMATE,
-                                            PB_ASSESS_UNKNOWN);
+            stats_record_call_counters_only(number, display, called, VERDICT_LEGITIMATE, assessment);
         }
         return VERDICT_LEGITIMATE;
     }

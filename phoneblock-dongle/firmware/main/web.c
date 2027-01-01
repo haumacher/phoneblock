@@ -1099,8 +1099,9 @@ static web_http_error_t handle_calls(web_http_request_t *req)
 
     web_http_set_type(req, "application/json; charset=utf-8");
     web_http_set_header(req, "Cache-Control", "no-store");
-    char head[40];
-    int hl = snprintf(head, sizeof(head), "{\"total\":%d,\"calls\":[", info.count);
+    char head[64];
+    int hl = snprintf(head, sizeof(head), "{\"total\":%d,\"pbx_mode\":%s,\"calls\":[",
+                      info.count, sip_register_pbx_enabled() ? "true" : "false");
     bool ok = web_http_send_chunk(req, head, (size_t)hl) == WEB_HTTP_OK;
 
     // Only calls up to the newest at the start: a call that comes in while

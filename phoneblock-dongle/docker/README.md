@@ -86,7 +86,9 @@ For example, with prefix `0` and a German line, `0017612345678` becomes
 `+4917612345678`, and `00031612345678` becomes `+31612345678`.
 Already canonical `+…` numbers are not stripped. Non-plus numbers without
 the access prefix (e.g. internal extension `100`) are kept in the call list
-without a number lookup. This requires the prefix not to be used as the
+without a number lookup. Non-anonymous caller IDs without a leading
+`+` after normalization are shown as legitimate regardless of length
+or display name. Caller-name spam rules still take precedence. This requires the prefix not to be used as the
 beginning of an internal extension; mixed prefixed and unprefixed external
 caller IDs cannot reliably be distinguished. Invalid non-empty configuration
 values prevent the service from starting.

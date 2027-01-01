@@ -3671,8 +3671,10 @@ function fillCalls(s, calls, tokenSet){
   // detail page. Phone-book entries skip this step entirely so
   // private contacts never get round-tripped via phoneblock.net.
   // Not for a guest: the link signs in to the owner's account (#890).
+  // In PBX mode only normalized external callers may be linked or acted on.
+  const isExternal = num => !calls?.pbx_mode || num?.startsWith('+');
   const linkToNumber = (num, text) => {
-    if (guest) return text;
+    if (guest || !isExternal(num)) return text;
     const next = '/nums/' + encodeURIComponent(num);
     return '<a href="auth/login-link?next=' + encodeURIComponent(next)
          + '" target="_blank" rel="noopener">' + text + '</a>';
@@ -3755,7 +3757,7 @@ function fillCalls(s, calls, tokenSet){
   // Without a login, the actions can be switched off (#890).
   const canAct = !guest || !s.auth.readonly;
   const rowActions = (c) => {
-    if (!canAct || !PLAIN_NUMBER.test(c.number || '')) return {};
+    if (!canAct || !isExternal(c.number) || !PLAIN_NUMBER.test(c.number || '')) return {};
     const spam = SPAM_STATES.includes(c.assessment);
     const open = OPEN_STATES.includes(c.assessment);
     const contact = pbAvailable && !c.display

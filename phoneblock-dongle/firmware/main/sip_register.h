@@ -16,6 +16,9 @@ void sip_register_start(void);
 // are accepted. False means invalid configuration, no change made.
 bool sip_register_set_pbx_access_prefix(const char *prefix);
 
+// True when a PBX access prefix is configured.
+bool sip_register_pbx_enabled(void);
+
 // True if the last REGISTER exchange completed with a 200 OK.
 bool sip_register_is_registered(void);
 
