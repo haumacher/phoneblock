@@ -395,6 +395,11 @@ bool        config_mail_on_update(void);
 // recording a conversation is the user's own responsibility (§201 StGB,
 // GDPR), so it takes an explicit opt-in.
 bool        config_rec_enabled(void);
+// Tell the caller about the recording before it starts (#961): the recording
+// notice is played ahead of the dialog, and only what follows is recorded.
+// Without a notice on the device the call is not recorded. Default off; no
+// effect while config_rec_enabled() is off.
+bool        config_rec_notice(void);
 #endif
 
 // Version string of the most recent OTA download that did NOT survive
@@ -636,6 +641,7 @@ typedef struct {
     const char *dialog_speaker;
 #if PB_CALL_RECORDING
     const char *rec_enabled;      // "1"/"0", NULL = unchanged; default off
+    const char *rec_notice;       // "1"/"0", NULL = unchanged; default off
 #endif
 } config_update_t;
 

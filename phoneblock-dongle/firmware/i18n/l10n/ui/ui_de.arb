@@ -3071,6 +3071,26 @@
     "description": "Dongle web UI: the one-sentence notice confirmed when the call recording is switched on. Keep the legal references (German criminal code section 201, GDPR) as they are, translated only where a language has its own abbreviation for the GDPR.",
     "x-translated": "8c2c6dfd"
   },
+  "status.rec.notice.toggle": "Aufzeichnung vorher ankündigen",
+  "@status.rec.notice.toggle": {
+    "description": "Dongle web UI (T-Dongle-S3 and Linux only): label of the switch below the call recording switch that plays a spoken notice to the caller before the recording starts"
+  },
+  "status.rec.notice.help": "Vor dem Gespräch hört der Anrufer den Hinweis, dass aufgezeichnet wird. Danach folgen drei Sekunden Pause, erst dann beginnen Aufzeichnung und Gespräch. Wer vorher auflegt, wird nicht aufgezeichnet.",
+  "@status.rec.notice.help": {
+    "description": "Dongle web UI: help below the switch for the spoken recording notice"
+  },
+  "status.rec.notice.pending": "Der Hinweis wird heruntergeladen … Bis dahin wird nichts aufgezeichnet.",
+  "@status.rec.notice.pending": {
+    "description": "Dongle web UI: the spoken recording notice is being downloaded; calls are not recorded without it"
+  },
+  "status.rec.notice.unavailable": "Kein Hinweis für diese Sprache verfügbar, deshalb wird nichts aufgezeichnet. Lade einen eigenen Hinweis hoch.",
+  "@status.rec.notice.unavailable": {
+    "description": "Dongle web UI: there is no spoken recording notice for this language; calls are not recorded without it"
+  },
+  "status.rec.notice.failed": "Der Hinweis konnte nicht heruntergeladen werden, der Dongle versucht es später erneut. Bis dahin wird nichts aufgezeichnet. Du kannst auch einen eigenen Hinweis hochladen.",
+  "@status.rec.notice.failed": {
+    "description": "Dongle web UI: the download of the spoken recording notice failed; calls are not recorded without it"
+  },
   "status.rec.usage": "{count} Aufnahmen, {used} von {cap} MB belegt.",
   "@status.rec.usage": {
     "description": "Dongle web UI: how many call recordings are stored and how much space they take. {used} is a number with one decimal, {cap} a whole number of megabytes.",

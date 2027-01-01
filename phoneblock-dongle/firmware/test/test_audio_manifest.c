@@ -31,6 +31,7 @@ static const char *CHANNEL =
     "{\"format\":1,\"assets\":{"
     "\"de\":{\"announcement\":" ASSET("announcement-de-01234567.alaw", SHA, 78762) ","
     "\"announcement_anon\":" ASSET("announcement-anon-de-01234567.alaw", SHA2, 65432) ","
+    "\"announcement_rec\":" ASSET("announcement-rec-de-01234567.alaw", SHA, 54321) ","
     "\"dialog\":" ASSET("dialog-de-01234567.json", SHA, 2210) "},"
     "\"en\":{\"announcement\":" ASSET("announcement-en-fedcba98.alaw", SHA2, 70001) ","
     "\"announcement_anon\":" ASSET("announcement-anon-en-fedcba98.alaw", SHA, 60001) ","
@@ -174,6 +175,22 @@ static void test_anonymous_announcement_chain(void)
     cJSON_Delete(root);
 }
 
+// The recording notice (#961) has a kind of its own: only German has one
+// here, so French falls back past English to it.
+static void test_recording_notice_chain(void)
+{
+    cJSON *root = cJSON_Parse(CHANNEL);
+    const cJSON *assets = audio_manifest_assets(root);
+    audio_asset_t a;
+    const char *fr[] = { "fr", "en", "de" };
+    CHECK(audio_manifest_announcement_rec(assets, fr, 3, &a));
+    CHECK(strcmp(a.lang, "de") == 0 && a.bytes == 54321 &&
+          strcmp(a.path, "announcement-rec-de-01234567.alaw") == 0);
+    CHECK(!audio_manifest_announcement_rec(assets, fr, 2, &a));
+    CHECK(a.path == NULL);
+    cJSON_Delete(root);
+}
+
 // The dialog index comes from the same manifest: content-addressed paths,
 // missing locales (French has none) fall back along the chain; the index
 // then names each speaker's tiers.
@@ -222,6 +239,7 @@ int main(void)
     test_paths();
     test_announcement_chain();
     test_anonymous_announcement_chain();
+    test_recording_notice_chain();
     test_dialog_from_channel();
     printf("test_audio_manifest: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

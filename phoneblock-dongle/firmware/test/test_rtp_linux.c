@@ -8,7 +8,9 @@
 //    RTP stream, and the BYE is due only after its end;
 //  * a caller who hangs up during the noise ends the stream at once;
 //  * the answer bot's first prompt waits as well, later ones do not, and what
-//    the caller says during the noise does not count as an answer.
+//    the caller says during the noise does not count as an answer;
+//  * the recording notice (#961) goes between the noise and the first prompt,
+//    and nothing before the pause that follows it is recorded.
 
 #include <errno.h>
 #include <poll.h>
@@ -16,7 +18,9 @@
 
 // The SIP side is static: handle_ack() is called as the receive loop does.
 #include "../main/sip_register.c"
+#include "announcement.h"
 #include "audio.h"
+#include "call_rec.h"
 #include "dialog_store.h"
 #include "linux_test_util.h"
 
@@ -248,6 +252,176 @@ static void test_dialog_after_noise(void)
     }
 }
 
+#define PAUSE_FRAMES 150    // 3 s between the notice and the recording
+#define NOTICE_CODE  0x35   // unlike any clip of write_clip_set()
+
+static const char NOTICE_FILE[] = ANNOUNCEMENT_TEST_DIR "/announcement-rec.alaw";
+
+static void write_notice(size_t len)
+{
+    announcement_rec_reset();
+    REQUIRE(announcement_rec_write_begin(len) == PB_OK);
+    uint8_t b = NOTICE_CODE;
+    for (size_t i = 0; i < len; i++) REQUIRE(announcement_rec_write_append(&b, 1) == PB_OK);
+    REQUIRE(announcement_rec_write_commit() == PB_OK);
+}
+
+// A listed spam call answered in dialog mode, from its ACK on.
+static uint32_t ack_dialog(sip_ctx_t *c)
+{
+    static const char ACK[] = "ACK sip:dongle@127.0.0.1 SIP/2.0\r\n"
+                              "Call-ID: call-961\r\n\r\n";
+    stats_record_call("0301234560", "", NULL, VERDICT_SPAM);
+    memset(c, 0, sizeof(*c));
+    dialog_t *d = &c->dialog;
+    d->state = DIALOG_ANSWERED;
+    snprintf(d->call_id, sizeof(d->call_id), "call-961");
+    d->rtp_dest = s_caller_addr;
+    d->rtp_dest_valid = true;
+    d->call_seq = stats_last_call_seq();
+    handle_ack(c, ACK, (int)strlen(ACK), NULL);
+    REQUIRE(d->state == DIALOG_STREAMING && d->interactive);
+    return d->call_seq;
+}
+
+// Receives `n` frames from s_frames[from] on; the caller talks loudly
+// before frame `loud_until` and is silent from then on.
+static void exchange(int from, int n, int loud_until)
+{
+    for (int i = from; i < from + n; i++) {
+        REQUIRE(i < MAX_FRAMES && receive(&s_frames[i], 500));
+        caller_sends(config_rtp_port(), i < loud_until);
+    }
+}
+
+static void hang_up(void)
+{
+    rtp_request_abort();
+    wait_stream_end();
+    frame_t f;
+    while (receive(&f, 100)) {}
+    // The writer finishes the file on its own.
+    call_rec_info_t info;
+    for (int i = 0; i < 100; i++) {
+        call_rec_get_info(&info);
+        if (!info.active) return;
+        usleep(20 * 1000);
+    }
+    REQUIRE(!"recording still active");
+}
+
+static bool frame_is(const uint8_t *audio, int code)
+{
+    for (int i = 0; i < 160; i++) {
+        if (abs(alaw_to_pcm(audio[i]) - alaw_to_pcm((uint8_t)code)) >= 400) return false;
+    }
+    return true;
+}
+
+static bool recording_active(void)
+{
+    call_rec_info_t info;
+    call_rec_get_info(&info);
+    return info.active;
+}
+
+static void test_notice_before_recording(void)
+{
+    static sip_ctx_t ctx;
+    const int notice = LEAD_FRAMES, pause = notice + 5, clip = pause + PAUSE_FRAMES;
+    const int recorded = 75, n = clip + recorded;
+    write_notice(4 * 160 + 80);              // 4.5 frames
+
+    // The caller talks loudly all along until shortly before the recording.
+    uint32_t seq = ack_dialog(&ctx);
+    exchange(0, clip - 5, clip - 10);
+    REQUIRE(!recording_active());
+    exchange(clip - 5, n - (clip - 5), 0);
+    REQUIRE(recording_active());
+    hang_up();
+
+    // On the wire: noise, the notice, noise, the greeting.
+    check_gapless(n);
+    for (int i = 0; i < n; i++) {
+        const uint8_t *a = s_frames[i].audio;
+        if (i >= notice && i < notice + 4) REQUIRE(frame_is(a, NOTICE_CODE));
+        else if (i == notice + 4) REQUIRE(peak(a) > 1000);
+        else if (i == clip || i == clip + 1) REQUIRE(frame_is(a, 0x20 + DIALOG_PHASE_HELLO));
+        else REQUIRE(is_noise(a));
+    }
+
+    // The recording starts with the greeting: no notice, nothing of what the
+    // caller said before. After the greeting it is quiet to the end.
+    size_t size = 0;
+    int fd = call_rec_open(seq, &size);
+    REQUIRE(fd >= 0);
+    int frames = (int)(size / 160);
+    REQUIRE(size % 160 == 0 && frames >= recorded - 1 && frames <= recorded + 3);
+    for (int i = 0; i < frames; i++) {
+        uint8_t a[160];
+        REQUIRE(read(fd, a, sizeof(a)) == (ssize_t)sizeof(a));
+        if (i < 2) REQUIRE(frame_is(a, 0x20 + DIALOG_PHASE_HELLO));
+        else REQUIRE(peak(a) < 400);
+    }
+    close(fd);
+}
+
+static void test_hangup_before_recording(void)
+{
+    static sip_ctx_t ctx;
+    write_notice(160);
+    uint32_t seq = ack_dialog(&ctx);
+    exchange(0, LEAD_FRAMES + 1 + PAUSE_FRAMES - 10, 0);   // late in the pause
+    hang_up();
+    REQUIRE(call_rec_seconds(seq) == 0);
+}
+
+// The caller could not be told: the dialog is held, but not recorded.
+static void test_no_recording_without_notice(void)
+{
+    static sip_ctx_t ctx;
+
+    // Cut short while it plays (the file shrinks after it was opened).
+    write_notice(40 * 160);
+    uint32_t seq = ack_dialog(&ctx);
+    REQUIRE(truncate(NOTICE_FILE, 160) == 0);
+    const int clip = LEAD_FRAMES + 2 + PAUSE_FRAMES;
+    exchange(0, clip + 60, 0);
+    REQUIRE(!recording_active());
+    hang_up();
+    REQUIRE(call_rec_seconds(seq) == 0);
+    bool greeted = false;
+    for (int i = clip - 2; i < clip + 3; i++) {
+        greeted = greeted || frame_is(s_frames[i].audio, 0x20 + DIALOG_PHASE_HELLO);
+    }
+    REQUIRE(greeted);
+
+    // None on the device: straight to the greeting.
+    announcement_rec_reset();
+    seq = ack_dialog(&ctx);
+    exchange(0, LEAD_FRAMES + 60, 0);
+    REQUIRE(!recording_active());
+    hang_up();
+    REQUIRE(call_rec_seconds(seq) == 0);
+    REQUIRE(frame_is(s_frames[LEAD_FRAMES].audio, 0x20 + DIALOG_PHASE_HELLO));
+}
+
+// Option off: recorded from the first packet on, no notice, as before.
+static void test_recording_without_option(void)
+{
+    static sip_ctx_t ctx;
+    write_notice(160);
+    config_update_t off = { .rec_notice = "0" };
+    REQUIRE(config_update(&off) == 0);
+    uint32_t seq = ack_dialog(&ctx);
+    exchange(0, LEAD_FRAMES + 2, 0);
+    REQUIRE(recording_active());
+    hang_up();
+    REQUIRE(frame_is(s_frames[LEAD_FRAMES].audio, 0x20 + DIALOG_PHASE_HELLO));
+    REQUIRE(call_rec_seconds(seq) == 2);
+    announcement_rec_reset();
+}
+
 int main(void)
 {
     char config_path[256], data_dir[256];
@@ -268,6 +442,27 @@ int main(void)
     test_announcement_after_noise();
     test_hangup_during_noise();
     test_dialog_after_noise();
+
+    char calls_dir[256], calls_path[300], rec_dir[300];
+    stats_setup();
+    use_temp_calls(calls_dir, sizeof(calls_dir), calls_path, sizeof(calls_path));
+    snprintf(rec_dir, sizeof(rec_dir), "%s/rec", calls_dir);
+    REQUIRE(call_rec_init(rec_dir));
+    REQUIRE(announcement_init() == PB_OK);
+    REQUIRE(dialog_store_write_index("de", NULL) == PB_OK);
+    config_update_t rec = { .ab_mode = "dialog", .rec_enabled = "1", .rec_notice = "1" };
+    REQUIRE(config_update(&rec) == 0);
+    test_notice_before_recording();
+    test_hangup_before_recording();
+    test_no_recording_without_notice();
+    test_recording_without_option();
+    call_rec_delete_all();
+    dialog_store_drop_index();
+    rmdir(rec_dir);
+    stats_calls_close();
+    unlink(calls_path);
+    rmdir(calls_dir);
+    rmdir(ANNOUNCEMENT_TEST_DIR);
 
     char path[DIALOG_STORE_PATH_CAP];
     dialog_store_file_path(path, sizeof(path), "de");

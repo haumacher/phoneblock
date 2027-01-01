@@ -106,6 +106,7 @@ static const char *NS   = "phoneblock";
 #define K_MAIL_ON_UPDATE "mail_on_update"
 #if PB_CALL_RECORDING
 #define K_REC_ENABLED   "rec_enabled"
+#define K_REC_NOTICE    "rec_notice"
 #endif
 #define K_WEBHOOK_URL   "webhook_url"
 #define K_DEVICE_ID     "device_id"
@@ -261,6 +262,7 @@ typedef struct {
                                                // not picked yet
 #if PB_CALL_RECORDING
     char rec_enabled[4];     // "1" = record dialog calls (default off)
+    char rec_notice[4];      // "1" = play the recording notice first (default off)
 #endif
 } config_cache_t;
 
@@ -490,6 +492,7 @@ static void load_values(void)
         s_config.dialog_speaker[0]  = '\0';
 #if PB_CALL_RECORDING
         s_config.rec_enabled[0]     = '\0';
+        s_config.rec_notice[0]      = '\0';
 #endif
         return;
     }
@@ -640,6 +643,8 @@ static void load_values(void)
 #if PB_CALL_RECORDING
     load_str(h, K_REC_ENABLED, "",
              s_config.rec_enabled, sizeof(s_config.rec_enabled));
+    load_str(h, K_REC_NOTICE, "",
+             s_config.rec_notice, sizeof(s_config.rec_notice));
 #endif
     pb_kv_close(h);
 
@@ -975,6 +980,11 @@ bool        config_rec_enabled(void)
     // Default off; only "1" (the switch turned on and saved) records.
     return s_config.rec_enabled[0] == '1';
 }
+
+bool        config_rec_notice(void)
+{
+    return s_config.rec_notice[0] == '1';   // default off
+}
 #endif
 
 bool config_ab_mode_valid(const char *mode)
@@ -1268,6 +1278,8 @@ int config_update(const config_update_t *u)
 #if PB_CALL_RECORDING
     if (err == PB_KV_OK) err = set_str_if(h, K_REC_ENABLED, u->rec_enabled,
                                         s_config.rec_enabled, sizeof(s_config.rec_enabled));
+    if (err == PB_KV_OK) err = set_str_if(h, K_REC_NOTICE, u->rec_notice,
+                                        s_config.rec_notice, sizeof(s_config.rec_notice));
 #endif
 
 

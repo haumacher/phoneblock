@@ -30,14 +30,19 @@ is translated at release time.
   the spam announcement; the anonymous-call recording is downloaded only while
   `anon_announce` is enabled. A locale without this recording has no manifest
   entry; the device falls back to English or German, or uses a custom upload.
+- `audio/announcement-rec-<lang>.alaw` — optional **recording notice**, played
+  before a dialog that is recorded (#961). Same format and conversion rules;
+  downloaded only while dialog calls are recorded (`rec_enabled`) with a notice
+  (`rec_notice`). It falls back to English or German like the others; without
+  any the device does not record.
 - `audio/announcement-<lang>.txt` — the **transcript of the recording next to
   it**, co-located with the `.alaw`. Keep it in lock-step with what the audio
   actually says; it's the source when re-recording / re-synthesizing and the
   reference for translating the spoken text to a new language. Not consumed by
   the build.
-- `audio/announcement-anon-<lang>.txt` — transcript for the optional
-  suppressed-number announcement, following the same rules as
-  `announcement-<lang>.txt`.
+- `audio/announcement-anon-<lang>.txt`, `audio/announcement-rec-<lang>.txt` —
+  transcripts for the optional suppressed-number announcement and the
+  recording notice, following the same rules as `announcement-<lang>.txt`.
 - `audio/dialog/<lang>/<speaker>/<phase>-<n>.alaw` — the **dialog clips** of
   the interactive answer bot (#429, `ab_mode=dialog`): raw A-law like the
   announcement, one short sentence each, with a `<phase>-<n>.txt` transcript
@@ -177,6 +182,7 @@ Two channels, both under `https://cdn.phoneblock.net/dongle/firmware/`
 | web-UI pack | `<version>/i18n/ui/lang-<code>.json` | `l10n/ui/*.arb` | `i18n-assets.sh` (by `release.sh`) | firmware, served at `/api/i18n/ui` |
 | spam announcement audio | `audio/v<N>/announcement-<lang>-<sha8>.alaw` | `audio/announcement-<lang>.*` | `audio-assets.sh` | firmware, unless an own recording or dialog mode |
 | anonymous announcement audio | `audio/v<N>/announcement-anon-<lang>-<sha8>.alaw` | `audio/announcement-anon-<lang>.*` | `audio-assets.sh` | firmware, only while `anon_announce` is enabled |
+| recording notice audio | `audio/v<N>/announcement-rec-<lang>-<sha8>.alaw` | `audio/announcement-rec-<lang>.*` | `audio-assets.sh` | firmware, only while dialog calls are recorded with a notice |
 | dialog speaker index | `audio/v<N>/dialog-<lang>-<sha8>.json` | `audio/dialog/speakers.json` | `audio-assets.sh` | firmware, only while `ab_mode=dialog` |
 | dialog clips | `audio/v<N>/dialog-<lang>-<speaker>-<tier>-<sha8>.bin` | `audio/dialog/<lang>/<speaker>/` | `audio-assets.sh` | firmware, only while `ab_mode=dialog` |
 | speaker preview | `audio/tts/<lang>/<speaker>/hello-1.mp3` | the TTS master | `tts-dialog.py --upload` | the web UI's ▶ button |

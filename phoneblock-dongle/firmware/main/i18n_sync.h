@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "call_rec_cfg.h"   // PB_CALL_RECORDING
+
 // Downloads the localized device assets — the web-UI and status-mail string
 // packs, the answer-bot announcement audio and the dialog clip set — for the
 // active ui_lang from the CDN, so the firmware carries no per-language
@@ -118,6 +120,11 @@ typedef struct {
     // for [ui_lang, en, de]; FAILED when the last attempt failed. Lets the web
     // UI tell "being downloaded" from "none for this language".
     i18n_dialog_state_t anon_state;
+#if PB_CALL_RECORDING
+    // The same for the localized recording notice (#961): IDLE unless
+    // dialog calls are recorded with a notice and there is no own one.
+    i18n_dialog_state_t rec_notice_state;
+#endif
 } i18n_sync_status_t;
 
 void i18n_sync_snapshot(i18n_sync_status_t *out);

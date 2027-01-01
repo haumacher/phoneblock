@@ -26,8 +26,8 @@
 #    (its manifest, or a dialog index it names) are removed — a device that
 #    read the previous manifest a moment ago can still fetch what it names.
 #
-# Sources: i18n/audio/announcement-<lang>.alaw and
-# announcement-anon-<lang>.alaw (or .wav/.mp3/.m4a/.flac, converted via
+# Sources: i18n/audio/announcement-<lang>.alaw, announcement-anon-<lang>.alaw
+# and announcement-rec-<lang>.alaw (or .wav/.mp3/.m4a/.flac, converted via
 # ffmpeg; committed) and i18n/audio/dialog/<lang>/<speaker>/
 # <phase>-<n>.alaw of every speaker in i18n/audio/dialog/speakers.json, for
 # the codes in i18n/languages.txt. The .alaw clips are not committed:
@@ -322,6 +322,7 @@ while read -r code _rest; do
     # Missing locales fall back along the firmware's ui_lang → en → de chain.
     publish_announcement announcement announcement "$code"
     publish_announcement announcement-anon announcement_anon "$code"
+    publish_announcement announcement-rec announcement_rec "$code"
 
     # Dialog clip set in its size tiers (complete sets only).
     build_dialog "$code"
@@ -352,7 +353,8 @@ remote_files() {
 }
 # File names a manifest references directly: announcements and dialog indexes.
 manifest_paths() {
-    jq -r '.assets[] | (.announcement.path // empty), (.announcement_anon.path // empty), (.dialog.path? // empty)' "$1"
+    jq -r '.assets[] | (.announcement.path // empty), (.announcement_anon.path // empty),
+        (.announcement_rec.path // empty), (.dialog.path? // empty)' "$1"
 }
 # The set files an index names.
 index_paths() {

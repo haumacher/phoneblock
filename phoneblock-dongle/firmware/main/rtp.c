@@ -657,17 +657,26 @@ typedef struct {
     dialog_set_t       set;
 #if PB_CALL_RECORDING
     uint32_t           rec_seq;                        // call to record, 0: none
+    announcement_src_t notice;                         // played first, len 0: none
 #endif
 } rtp_dialog_args_t;
 
 #if PB_CALL_RECORDING
 // The call the next rtp_play_dialog() records (rtp_record_next_dialog()).
 // Set and read on the SIP task.
-static uint32_t s_rec_next;
+static uint32_t           s_rec_next;
+static announcement_src_t s_rec_notice;
 
-void rtp_record_next_dialog(uint32_t call_seq)
+void rtp_record_next_dialog(uint32_t call_seq, announcement_src_t *notice)
 {
     s_rec_next = call_seq;
+    announcement_close(&s_rec_notice);   // of a dialog that never started
+    if (notice) {
+        s_rec_notice = *notice;
+        memset(notice, 0, sizeof(*notice));
+    } else {
+        memset(&s_rec_notice, 0, sizeof(s_rec_notice));
+    }
 }
 #endif
 
@@ -802,7 +811,11 @@ static void rtp_dialog_task(void *arg)
 #if PB_CALL_RECORDING
     // Opt-in (config_rec_enabled(), checked by the SIP task). The writer
     // task does every flash access; this task only fills its RAM ring.
-    if (a->rec_seq) rec = call_rec_begin(a->rec_seq);
+    // With a recording notice (#961) it starts after that, in the loop.
+    bool   notice_playing = a->rec_seq != 0 && a->notice.len > 0;
+    bool   rec_pending    = notice_playing;
+    size_t notice_played  = 0;
+    if (a->rec_seq && !notice_playing) rec = call_rec_begin(a->rec_seq);
 #endif
 
     dialog_sm_t dlg;
@@ -810,6 +823,7 @@ static void rtp_dialog_task(void *arg)
     bool clip_done = true;
     // The first prompt waits for the lead-in: the dialog is "saying" it
     // meanwhile, so what the caller says does not count as an answer yet.
+    // The recording notice and the pause after it lengthen the lead-in.
     int lead_in = LEAD_IN_FRAMES;
     unsigned prompts = 0, rx_audio = 0, rx_other = 0;
     uint8_t pkt[RTP_HEADER_BYTES + FRAME_BYTES];
@@ -867,11 +881,37 @@ static void rtp_dialog_task(void *arg)
             else rx_other++;
         }
 
+#if PB_CALL_RECORDING
+        // The notice is over and the caller stayed on the line. What they
+        // sent up to now went past the recording.
+        if (rec_pending && !notice_playing && lead_in == 0) {
+            rec_pending = false;
+            rec = call_rec_begin(a->rec_seq);
+        }
+#endif
+
         // This tick's prompt audio, straight from flash.
         uint8_t chunk[FRAME_SAMPLES];
         size_t chunk_n = 0;
         if (lead_in > 0) {
             lead_in--;
+#if PB_CALL_RECORDING
+        } else if (notice_playing) {
+            chunk_n = announcement_read(&a->notice, chunk, sizeof(chunk));
+            notice_played += chunk_n;
+            if (chunk_n < sizeof(chunk) || notice_played >= a->notice.len) {
+                notice_playing = false;
+                lead_in = RTP_REC_NOTICE_PAUSE_MS / FRAME_MS;
+                if (notice_played < a->notice.len) {
+                    // Replaced or deleted meanwhile, or a read error: the
+                    // caller was not told, so nothing is recorded.
+                    rec_pending = false;
+                    pb_log_warn(TAG, "recording notice ended after %u of %u bytes: "
+                                     "call not recorded", (unsigned)notice_played,
+                                (unsigned)a->notice.len);
+                }
+            }
+#endif
         } else if (clip_left > 0) {
             size_t want = clip_left < sizeof(chunk) ? clip_left : sizeof(chunk);
             chunk_n = fread(chunk, 1, want, clips);
@@ -898,6 +938,7 @@ static void rtp_dialog_task(void *arg)
 done:
 #if PB_CALL_RECORDING
     call_rec_end(rec);
+    announcement_close(&a->notice);
 #endif
     if (clips) fclose(clips);
     if (srtp_tx) srtp_dealloc(srtp_tx);
@@ -912,6 +953,9 @@ void rtp_play_dialog(const struct sockaddr_in *dest, const rtp_srtp_tx_t *srtp,
     rtp_dialog_args_t *args = calloc(1, sizeof(*args));
     if (!args) {
         pb_log_err(TAG, "malloc dialog args failed");
+#if PB_CALL_RECORDING
+        rtp_record_next_dialog(0, NULL);   // closes the notice
+#endif
         return;
     }
     args->dest = *dest;
@@ -923,7 +967,9 @@ void rtp_play_dialog(const struct sockaddr_in *dest, const rtp_srtp_tx_t *srtp,
     args->set = *set;
 #if PB_CALL_RECORDING
     args->rec_seq = s_rec_next;
+    args->notice  = s_rec_notice;        // the task closes it
     s_rec_next = 0;
+    memset(&s_rec_notice, 0, sizeof(s_rec_notice));
 #endif
     s_abort = false;
     s_streaming = true;   // before the task starts, see rtp_play_audio
@@ -931,6 +977,9 @@ void rtp_play_dialog(const struct sockaddr_in *dest, const rtp_srtp_tx_t *srtp,
                        PB_PRIO_MEDIA) != PB_OK) {
         pb_log_err(TAG, "dialog task creation failed");
         s_streaming = false;
+#if PB_CALL_RECORDING
+        announcement_close(&args->notice);
+#endif
         free(args);
     }
 }

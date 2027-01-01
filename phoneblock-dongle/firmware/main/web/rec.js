@@ -3,7 +3,8 @@
 // on the S3, a web asset on Linux) and loaded by index.html once /api/status
 // reports recording.available — so the 4 MB boards' page carries none of it.
 // index.html calls PBRec.status(), PBRec.cell() and PBRec.click(); this file
-// uses its t(), esc(), $(), postConfig(), postAction() and refreshAll().
+// uses its t(), esc(), $(), postConfig(), postAction(), refreshAll(),
+// convertToAlaw() and playAlaw().
 //
 // The dongle stores a recording as raw 8 kHz G.711 A-law
 // (GET api/recording?seq=N). Browsers do not reliably play A-law, so it is
@@ -152,6 +153,143 @@ window.PBRec = (() => {
     return true;
   };
 
+  // The recording notice (#961), below the switch and shown while it is on:
+  // played to the caller before the recording starts. Its texts are partly
+  // those of the suppressed-number announcement, which works the same way.
+  const NOTICE_HTML = () => ''
+    + '<div id="recNoticeBox" style="display:none">'
+    + '<p class="opt"><label class="check">'
+    + '  <input id="recNotice" type="checkbox">'
+    + '  <span>' + esc(t('status.rec.notice.toggle')) + '</span></label></p>'
+    + '<p class="help">' + esc(t('status.rec.notice.help')) + '</p>'
+    + '<p id="recNoticeCurrent" class="muted"></p>'
+    + '<p class="actions">'
+    + '  <button id="recNoticePlay" class="btn-ghost btn-sm">'
+    +   esc(t('status.ann.play')) + '</button>'
+    + '  <button id="recNoticeStop" class="btn-ghost btn-sm" style="display:none">'
+    +   esc(t('status.ann.stop')) + '</button>'
+    + '  <button id="recNoticeReset" class="btn-ghost btn-sm" style="display:none">'
+    +   esc(t('status.ann.reset.button')) + '</button>'
+    + '</p>'
+    + '<label>'
+    +   '<span id="recNoticeUploadLabel"></span>'
+    +   '<input id="recNoticeFile" type="file" accept="audio/*">'
+    + '</label>'
+    + '<p class="actions">'
+    + '  <button id="recNoticeUpload" class="btn-primary btn-sm" disabled>'
+    +   esc(t('status.ann.upload.submit')) + '</button>'
+    + '  <span id="recNoticeMsg" class="muted after"></span>'
+    + '</p></div>';
+
+  let noticeAudio = null;
+  let noticeMaxS = 15;
+  let noticeMsgTimer = null;
+
+  const noticeMsg = (text, color) => {
+    if (noticeMsgTimer) { clearTimeout(noticeMsgTimer); noticeMsgTimer = null; }
+    const el = $('recNoticeMsg');
+    el.textContent = text || '';
+    el.style.color = color || 'var(--muted)';
+  };
+
+  const noticeStop = () => {
+    if (noticeAudio) { noticeAudio.pause(); noticeAudio = null; }
+    $('recNoticeStop').style.display = 'none';
+    $('recNoticePlay').style.display = '';
+  };
+
+  const wireNotice = () => {
+    const sw = $('recNotice'), fileIn = $('recNoticeFile');
+    const upload = $('recNoticeUpload'), reset = $('recNoticeReset');
+    const failed = (e) => noticeMsg(
+      t('status.ann.upload.error', {msg: (e && e.message) || 'network'}), 'var(--err)');
+
+    sw.onchange = async () => {
+      sw.disabled = true;
+      try { await postConfig({rec_notice: sw.checked ? '1' : '0'}); } catch (_){}
+      sw.disabled = false;
+      refreshAll();
+    };
+    $('recNoticePlay').onclick = async () => {
+      noticeMsg('');
+      try {
+        const r = await fetch('api/recording-notice');
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const alaw = new Uint8Array(await r.arrayBuffer());
+        noticeStop();
+        noticeAudio = playAlaw(alaw);
+        noticeAudio.onended = noticeStop;
+        $('recNoticePlay').style.display = 'none';
+        $('recNoticeStop').style.display = '';
+      } catch (e){ failed(e); }
+    };
+    $('recNoticeStop').onclick = noticeStop;
+    fileIn.onchange = () => { upload.disabled = !fileIn.files.length; };
+    upload.onclick = async () => {
+      if (!fileIn.files.length) return;
+      upload.disabled = true;
+      noticeMsg(t('status.ann.upload.converting'));
+      try {
+        const alaw = await convertToAlaw(fileIn.files[0], noticeMaxS);
+        noticeMsg(t('status.ann.upload.uploading'));
+        const r = await fetch('api/recording-notice', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/octet-stream'},
+          body: alaw,
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) throw new Error(d.message || ('HTTP ' + r.status));
+        noticeMsg(t('status.ann.upload.done', {kb: Math.round(alaw.length / 1024)}), 'var(--ok)');
+        noticeMsgTimer = setTimeout(() => noticeMsg(''), 4000);
+        fileIn.value = '';
+        refreshAll();
+      } catch (e){ failed(e); }
+      upload.disabled = !fileIn.files.length;
+    };
+    reset.onclick = async () => {
+      if (!confirm(t('status.ann.reset.confirm'))) return;
+      reset.disabled = true;
+      noticeMsg('');
+      try {
+        const r = await fetch('api/recording-notice/reset', {method: 'POST'});
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        refreshAll();
+      } catch (e){ failed(e); }
+      reset.disabled = false;
+    };
+  };
+
+  // What would be played, or why there is nothing. In every state without a
+  // notice the calls are not recorded, which the text says.
+  const noticeText = (r) => {
+    const kb = Math.round(r.notice_bytes / 1024);
+    if (!r.notice) {
+      return [r.notice_custom ? t('status.ann.anon.current.off_custom', {kb})
+                              : t('status.ann.anon.current.off'), false];
+    }
+    if (r.notice_custom) return [t('status.ann.anon.current.custom', {kb}), false];
+    if (r.notice_source === 'localized') {
+      return [t('status.ann.anon.current.localized', {kb}), false];
+    }
+    if (r.notice_sync === 'unavailable') return [t('status.rec.notice.unavailable'), true];
+    if (r.notice_sync === 'failed') return [t('status.rec.notice.failed'), true];
+    return [t('status.rec.notice.pending'), false];
+  };
+
+  const noticeStatus = (r) => {
+    $('recNoticeBox').style.display = r.enabled === true ? '' : 'none';
+    const sw = $('recNotice');
+    if (!sw.disabled) sw.checked = r.notice === true;
+    noticeMaxS = Math.floor(r.notice_max_bytes / 8000);
+    $('recNoticeUploadLabel').textContent = t('status.ann.upload.label', {s: noticeMaxS});
+    const [text, caution] = noticeText(r);
+    const cur = $('recNoticeCurrent');
+    cur.textContent = text;
+    cur.classList.toggle('txt-caution', caution);
+    $('recNoticeReset').style.display = r.notice_custom ? '' : 'none';
+    if (!noticeAudio) $('recNoticePlay').style.display = r.notice_bytes > 0 ? '' : 'none';
+  };
+
   // The switch in the dialog settings, and what the recordings take.
   const status = (r) => {
     const box = $('recSection');
@@ -162,7 +300,9 @@ window.PBRec = (() => {
         + '  <input id="recEnabled" type="checkbox">'
         + '  <span>' + esc(t('status.rec.enable')) + '</span></label></p>'
         + '<p class="help">' + esc(t('status.rec.help', {min: Math.round(r.max_s / 60)})) + '</p>'
-        + '<p id="recUsage" class="muted status-line"></p>';
+        + '<p id="recUsage" class="muted status-line"></p>'
+        + NOTICE_HTML();
+      wireNotice();
       const sw = $('recEnabled');
       sw.onchange = async () => {
         // The notice, once, when it is switched on.
@@ -187,6 +327,7 @@ window.PBRec = (() => {
       used: (r.used_bytes / 1048576).toFixed(1),
       cap: Math.round(r.cap_bytes / 1048576),
     });
+    noticeStatus(r);
   };
 
   return {status, cell, click};
