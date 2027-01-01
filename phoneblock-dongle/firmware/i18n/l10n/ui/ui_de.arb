@@ -3075,7 +3075,7 @@
   "@status.rec.notice.toggle": {
     "description": "Dongle web UI (T-Dongle-S3 and Linux only): label of the switch below the call recording switch that plays a spoken notice to the caller before the recording starts"
   },
-  "status.rec.notice.help": "Vor dem Gespräch hört der Anrufer den Hinweis, dass aufgezeichnet wird. Danach folgen zwei Sekunden Pause, erst dann beginnen Aufzeichnung und Gespräch. Wer vorher auflegt, wird nicht aufgezeichnet.",
+  "status.rec.notice.help": "Vor dem Gespräch hört der Anrufer den Hinweis, dass aufgezeichnet wird. Danach folgen drei Sekunden Pause, erst dann beginnen Aufzeichnung und Gespräch. Wer vorher auflegt, wird nicht aufgezeichnet.",
   "@status.rec.notice.help": {
     "description": "Dongle web UI: help below the switch for the spoken recording notice"
   },

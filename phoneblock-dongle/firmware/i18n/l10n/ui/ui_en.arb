@@ -607,7 +607,7 @@
   "status.rec.help": "The dongle records the conversations it has with spam callers in dialog mode—both sides, up to {min} minutes per call. You can play, download, and delete them in the call list; if a call is removed from the list, its recording is deleted.",
   "status.rec.legal": "You are responsible for recording telephone conversations (Section 201 of the German Criminal Code (StGB), GDPR).",
   "status.rec.notice.toggle": "Announce the recording first",
-  "status.rec.notice.help": "Before the conversation, the caller hears a notice that the call is being recorded. After a pause of two seconds, the recording and the conversation start. Callers who hang up before that are not recorded.",
+  "status.rec.notice.help": "Before the conversation, the caller hears a notice that the call is being recorded. After a pause of three seconds, the recording and the conversation start. Callers who hang up before that are not recorded.",
   "status.rec.notice.pending": "The notice is being downloaded … Until then, nothing is recorded.",
   "status.rec.notice.unavailable": "No notice is available for this language, so nothing is recorded. Upload your own notice.",
   "status.rec.notice.failed": "The notice could not be downloaded; the dongle will try again later. Until then, nothing is recorded. You can also upload your own notice.",

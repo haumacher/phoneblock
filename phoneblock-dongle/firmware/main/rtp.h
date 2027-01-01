@@ -37,7 +37,7 @@ typedef struct {
 #if PB_CALL_RECORDING
 // Line noise between the recording notice and the start of the recording
 // (#961): the time a caller has to hang up without being recorded.
-#define RTP_REC_NOTICE_PAUSE_MS 2000
+#define RTP_REC_NOTICE_PAUSE_MS 3000
 #endif
 
 // Spawn a FreeRTOS task that streams RTP_LEAD_IN_MS of line noise and then

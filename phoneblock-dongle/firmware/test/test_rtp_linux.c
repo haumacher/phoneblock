@@ -252,7 +252,7 @@ static void test_dialog_after_noise(void)
     }
 }
 
-#define PAUSE_FRAMES 100    // 2 s between the notice and the recording
+#define PAUSE_FRAMES 150    // 3 s between the notice and the recording
 #define NOTICE_CODE  0x35   // unlike any clip of write_clip_set()
 
 static const char NOTICE_FILE[] = ANNOUNCEMENT_TEST_DIR "/announcement-rec.alaw";
