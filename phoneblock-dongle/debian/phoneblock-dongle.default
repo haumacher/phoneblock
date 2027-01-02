@@ -10,3 +10,7 @@
 # Log level: error, warn (default), info or debug. info also logs
 # every SIP message in full (with caller numbers), for troubleshooting.
 #PHONEBLOCK_LOG_LEVEL=warn
+#
+# Optional PBX access prefix, e.g. 0. Unset/empty disables it. Enable only
+# when the PBX adds the prefix to all external caller IDs not in + form.
+#PHONEBLOCK_ADDITIONAL_NUMBER_PREFIX=0

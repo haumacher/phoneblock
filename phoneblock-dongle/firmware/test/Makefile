@@ -545,6 +545,8 @@ test-host: $(BINS)
 	@# The display controls and their status loader (#773, needs node).
 	@if command -v node >/dev/null; then echo "→ display_js_check.js"; node display_js_check.js; \
 	 else echo "→ display_js_check.js skipped (no node)"; fi
+	@if command -v node >/dev/null; then echo "→ pbx_calls_js_check.js"; node pbx_calls_js_check.js; \
+	 else echo "→ pbx_calls_js_check.js skipped (no node)"; fi
 	@# The sign-in screen only for the dongle's own 401, not ingress's (#703, needs node).
 	@# The webhook field: several URLs, refused lines, test results (#843, needs node).
 	@if command -v node >/dev/null; then echo "→ webhook_js_check.js"; node webhook_js_check.js; \

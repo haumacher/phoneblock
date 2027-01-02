@@ -35,6 +35,8 @@ static void print_usage(const char *program)
             "PHONEBLOCK_WEB_BIND and PHONEBLOCK_LOG_LEVEL set the defaults "
             "of --web, --web-bind and --log-level. The service logs warnings and "
             "errors only (warn); info adds the complete SIP messages.\n"
+            "PHONEBLOCK_ADDITIONAL_NUMBER_PREFIX removes one PBX access "
+            "prefix from caller IDs (digits only; unset or empty disables it).\n"
             "PHONEBLOCK_PLATFORM replaces \"Linux\" in the User-Agent, "
             "e.g. \"Linux; HA\" (set by the packaging, not by users).\n",
             program);
@@ -122,6 +124,12 @@ int main(int argc, char **argv)
     const char *env_port = getenv("PHONEBLOCK_WEB_PORT");
     if (env_port && env_port[0] && !parse_port(env_port, &web_port)) {
         fprintf(stderr, "invalid PHONEBLOCK_WEB_PORT: %s\n", env_port);
+        return EXIT_FAILURE;
+    }
+    const char *env_prefix = getenv("PHONEBLOCK_ADDITIONAL_NUMBER_PREFIX");
+    if (!sip_register_set_pbx_access_prefix(env_prefix)) {
+        fprintf(stderr, "invalid PHONEBLOCK_ADDITIONAL_NUMBER_PREFIX: %s "
+                "(1-47 digits, or empty to disable)\n", env_prefix);
         return EXIT_FAILURE;
     }
     const char *env_bind = getenv("PHONEBLOCK_WEB_BIND");

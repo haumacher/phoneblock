@@ -42,6 +42,23 @@ if [ "$status" -ne 1 ]; then
     exit 1
 fi
 
+# The PBX access prefix is optional; invalid non-empty values are rejected
+# during startup, including --check-config, with a specific error.
+for prefix in 0x '+0' ' ' '01234567890123456789012345678901234567890123456789'; do
+    status=0
+    PHONEBLOCK_ADDITIONAL_NUMBER_PREFIX="$prefix" PHONEBLOCK_CONFIG_FILE="$config" \
+        "$binary" --check-config >"$tmpdir/prefix.log" 2>&1 || status=$?
+    if [ "$status" -ne 1 ] || ! grep -q 'invalid PHONEBLOCK_ADDITIONAL_NUMBER_PREFIX' "$tmpdir/prefix.log"; then
+        printf 'FAIL: invalid PBX prefix %s (status %s)\n' "$prefix" "$status" >&2
+        exit 1
+    fi
+done
+for prefix in '' 0 88; do
+    PHONEBLOCK_ADDITIONAL_NUMBER_PREFIX="$prefix" PHONEBLOCK_CONFIG_FILE="$config" \
+        "$binary" --check-config
+done
+env -u PHONEBLOCK_ADDITIONAL_NUMBER_PREFIX PHONEBLOCK_CONFIG_FILE="$config" "$binary" --check-config
+
 # The log level follows the same rules: an unknown name fails (environment
 # and option), a valid one is accepted, and the option beats the environment.
 status=0

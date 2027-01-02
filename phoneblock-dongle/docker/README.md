@@ -68,9 +68,9 @@ the Docker host.
 
 ## Configuration
 
-All settings are made in the web UI; the quick start above needs no further
-options. Only the time zone and, if needed, the web UI's port are set as
-environment variables when the container is created:
+Most settings are made in the web UI; the quick start above needs no further
+options. The following environment variables can be set when the container
+is created:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -78,6 +78,20 @@ environment variables when the container is created:
 | `PHONEBLOCK_WEB_PORT` | `8080` | port of the web UI |
 | `PHONEBLOCK_WEB_BIND` | all addresses | address the web UI listens on |
 | `PHONEBLOCK_LOG_LEVEL` | `warn` | `error`, `warn`, `info` (adds every SIP message in full) or `debug` |
+| `PHONEBLOCK_ADDITIONAL_NUMBER_PREFIX` | empty (disabled) | PBX outside-line access prefix to remove from caller IDs, e.g. `0` (digits only) |
+
+Set the access prefix only if the PBX consistently adds it to external
+caller IDs that are not already in `+…` form, including international ones.
+For example, with prefix `0` and a German line, `0017612345678` becomes
+`+4917612345678`, and `00031612345678` becomes `+31612345678`.
+Already canonical `+…` numbers are not stripped. Non-plus numbers without
+the access prefix (e.g. internal extension `100`) are kept in the call list
+without a number lookup. Non-anonymous caller IDs without a leading
+`+` after normalization are shown as legitimate regardless of length
+or display name. Caller-name spam rules still take precedence. This requires the prefix not to be used as the
+beginning of an internal extension; mixed prefixed and unprefixed external
+caller IDs cannot reliably be distinguished. Invalid non-empty configuration
+values prevent the service from starting.
 
 With host networking the web UI uses the port directly on the Docker host. If
 port 8080 is already taken there (e.g. by the NAS's own interface), choose

@@ -11,6 +11,14 @@
 // and log messages indicate state transitions.
 void sip_register_start(void);
 
+// Set the optional Linux PBX access prefix before starting the SIP task.
+// NULL/empty disables it; only ASCII digits fitting the caller-ID buffer
+// are accepted. False means invalid configuration, no change made.
+bool sip_register_set_pbx_access_prefix(const char *prefix);
+
+// True when a PBX access prefix is configured.
+bool sip_register_pbx_enabled(void);
+
 // True if the last REGISTER exchange completed with a 200 OK.
 bool sip_register_is_registered(void);
 

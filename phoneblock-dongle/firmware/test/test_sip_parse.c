@@ -764,6 +764,72 @@ static void test_normalize_e164_dial_rules(void)
     expect_normalize("+999", "+99930123456", "030123456");
 }
 
+static void expect_pbx(const char *dial_prefix, const char *access_prefix,
+                       const char *expected, const char *raw)
+{
+    char stripped[48];
+    char out[64] = {0};
+    bool valid = strip_pbx_access_prefix(raw, stripped, sizeof(stripped), access_prefix);
+    if (valid) {
+        normalize_e164(stripped, out, sizeof(out), dial_prefix);
+        valid = pbx_e164_valid(stripped, out, dial_prefix);
+    }
+    report_bool("PBX dialable", raw, expected[0] != '\0', valid);
+    report_str("PBX normalize", raw, expected, valid ? out : "");
+}
+
+static void test_normalize_e164_pbx(void)
+{
+    expect_pbx("+49", "0", "+4917612345678", "0017612345678");
+    expect_pbx("+49", "0", "+31612345678", "00031612345678");
+    expect_pbx("+49", "0", "+31123456789", "00031123456789");
+    expect_pbx("+49", "0", "+4917612345678", "0004917612345678");
+    expect_pbx("+49", "0", "+31612345678", "+31612345678");
+    expect_pbx("+49", "0", "+31612345678", "0+31612345678");
+    expect_pbx("+49", "0", "+4930123456", "0 (030) 123-456");
+    expect_pbx("+49", "0", "+491234567890123", "+491234567890123"); // 15 digits
+    expect_pbx("+49", "0", "", "+4912345678901234"); // 16 digits
+    expect_pbx("+49", "0", "", "000031612345678"); // strip one only
+    expect_pbx("+49", "0", "", "00176abc");
+    expect_pbx("+49", "0", "", "+031612345678");
+    expect_pbx("+49", "0", "", "000");
+    expect_pbx("+49", "0", "", "00");
+    expect_pbx("+49", "0", "", "0");
+    expect_pbx("+49", "0", "", "+");
+    expect_pbx("+49", "0", "", "001761234567890123456789012345678901234567890123456789");
+    expect_pbx("+49", "0", "", "**622");
+    expect_pbx("+49", "0", "", "anonymous");
+    expect_pbx("+49", "0", "", "12");
+    expect_pbx("+49", "0", "", "100");
+    expect_pbx("+49", "0", "", "12345");
+    expect_pbx(NULL, "0", "", "0017612345678");
+    expect_pbx("+", "0", "", "0017612345678");
+    expect_pbx("+39", "0", "+390612345678", "00612345678");
+    expect_pbx("+1", "9", "+12125550123", "912125550123");
+    expect_pbx("+1", "9", "+442079460123", "9011442079460123");
+    expect_pbx("+49", "88", "+4917612345678", "88017612345678");
+    expect_pbx("+49", "88", "", "123");
+    char stripped[48];
+    report_bool("PBX strip", "0017612345678", true,
+                strip_pbx_access_prefix("0017612345678", stripped, sizeof(stripped), "0"));
+    report_str("PBX strip", "0017612345678", "017612345678", stripped);
+    report_bool("PBX strip", "00031612345678", true,
+                strip_pbx_access_prefix("00031612345678", stripped, sizeof(stripped), "0"));
+    report_str("PBX strip", "00031612345678", "0031612345678", stripped);
+    report_bool("PBX strip", "+31612345678", true,
+                strip_pbx_access_prefix("+31612345678", stripped, sizeof(stripped), "0"));
+    report_str("PBX strip", "+31612345678", "+31612345678", stripped);
+    char small[8];
+    report_bool("PBX short buffer", "0017612345678", false,
+                strip_pbx_access_prefix("0017612345678", small, sizeof(small), "0"));
+    report_str("PBX short buffer", "0017612345678", "", small);
+
+    // Normalization without PBX preprocessing is unchanged and does not
+    // access the process environment.
+    expect_normalize_de("+17612345678", "0017612345678");
+    expect_normalize_de("+49100", "100");
+}
+
 static void test_same_call_id(void)
 {
     expect_same_call_id(true,  "abc@host", "abc@host");
@@ -909,6 +975,7 @@ int main(void)
     test_normalize_de();
     test_normalize_e164_foreign();
     test_normalize_e164_dial_rules();
+    test_normalize_e164_pbx();
     test_same_call_id();
     test_parse_sdp();
     test_parse_sdp_crypto();

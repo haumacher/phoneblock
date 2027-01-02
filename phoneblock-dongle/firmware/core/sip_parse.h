@@ -168,6 +168,19 @@ bool looks_dialable(const char *number);
 // pure and host-testable; callers use config_dial_prefix().
 void normalize_e164(const char *raw, char *out, int cap, const char *dial_prefix);
 
+// PBX pre-processing only: compact formatting and remove one matching
+// numeric access prefix, leaving canonical '+' identities untouched.
+// Non-plus identities without the prefix are internal extensions. Return
+// false and empty output for these, non-dialable or truncated input.
+bool strip_pbx_access_prefix(const char *raw, char *out, int cap,
+                             const char *access_prefix);
+
+// Validate the result of normalize_e164() for PBX mode, without doing any
+// additional normalization. Reject malformed E.164 output and caller IDs
+// consisting only of a dialing prefix (no subscriber digits).
+bool pbx_e164_valid(const char *stripped, const char *normalized,
+                    const char *dial_prefix);
+
 // Case-insensitive compare of two non-empty Call-IDs. Returns false if
 // either side is NULL or empty.
 bool same_call_id(const char *a, const char *b);
