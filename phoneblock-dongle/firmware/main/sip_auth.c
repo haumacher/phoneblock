@@ -61,14 +61,17 @@ void sip_auth_parse_challenge(const char *header_value, auth_challenge_t *out)
         } else if (key_len == 6 && strncasecmp(key, "opaque", 6) == 0) {
             copy_value(val, val_len, out->opaque, sizeof(out->opaque));
         } else if (key_len == 3 && strncasecmp(key, "qop", 3) == 0) {
-            // qop may be a list; pick "auth" if offered, else stay empty.
-            char qvals[32];
-            copy_value(val, val_len, qvals, sizeof(qvals));
-            if (strstr(qvals, "auth-int")
-                && !strstr(qvals, "auth,") && !strstr(qvals, "auth ")) {
-                strcpy(out->qop, "");
-            } else if (strstr(qvals, "auth")) {
-                strcpy(out->qop, "auth");
+            // Select the exact auth token, not a substring of auth-int.
+            out->qop_present = true;
+            const char *q = val, *end = val + val_len;
+            while (q < end) {
+                while (q < end && (*q == ' ' || *q == '\t' || *q == ',')) q++;
+                const char *start = q;
+                while (q < end && *q != ',' && *q != ' ' && *q != '\t') q++;
+                if (q - start == 4 && strncasecmp(start, "auth", 4) == 0) {
+                    strcpy(out->qop, "auth");
+                    break;
+                }
             }
         } else if (key_len == 9 && strncasecmp(key, "algorithm", 9) == 0) {
             copy_value(val, val_len, out->algorithm, sizeof(out->algorithm));

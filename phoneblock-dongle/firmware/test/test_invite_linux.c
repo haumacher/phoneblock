@@ -140,6 +140,7 @@ int main(void)
     // A second blocked call while the first is still answered.
     REQUIRE(place_call(&ctx, "<sip:*124@127.0.0.1>"));
     uint32_t first = ctx.dialog.call_seq;
+    bye_t first_call = ctx.dialog.bye;
     ctx.dialog.answered_at_us -= 9 * 1000000;
     stats_set_call_listener(on_ended);
     REQUIRE(place_call(&ctx, "<sip:*125@127.0.0.1>"));
@@ -148,6 +149,20 @@ int main(void)
     stats_set_call_listener(NULL);
     REQUIRE(ctx.dialog.state == DIALOG_ANSWERED && ctx.dialog.call_seq == first + 1);
     stats_call_t call;
+    // The old BYE can still be challenged after the second 200 OK.
+    REQUIRE(ctx.pending_byes);
+    REQUIRE(strcmp(ctx.pending_byes->bye.call_id, first_call.call_id) == 0);
+    char challenge[512];
+    int len = snprintf(challenge, sizeof(challenge),
+        "SIP/2.0 401 Unauthorized\r\nVia: SIP/2.0/UDP 127.0.0.1;branch=z9hG4bK%s\r\n"
+        "Call-ID: %s\r\nCSeq: 2 BYE\r\n"
+        "WWW-Authenticate: Digest realm=\"test\", nonce=\"abc\"\r\n\r\n",
+        ctx.pending_byes->bye.branch, first_call.call_id);
+    REQUIRE(len > 0 && len < (int)sizeof(challenge));
+    REQUIRE(handle_bye_response(&ctx, challenge, len, &s_caller_addr));
+    REQUIRE(ctx.pending_byes && ctx.pending_byes->bye.out_cseq == 3);
+    REQUIRE(ctx.dialog.state == DIALOG_ANSWERED && ctx.dialog.call_seq == first + 1);
+    expire_pending_byes(&ctx, ctx.pending_byes->deadline);
     REQUIRE(stats_get_call(first, &call) && call.duration_s == 9);
     REQUIRE(stats_get_call(first + 1, &call) && call.duration_s == 0);
     dialog_clear(&ctx.dialog);
