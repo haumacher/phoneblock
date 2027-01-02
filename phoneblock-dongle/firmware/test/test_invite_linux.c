@@ -107,7 +107,8 @@ static void check_blocked(sip_ctx_t *c, const char *from, const char *number,
 
 // Invalid external numbers and unprefixed internal extensions do not reach
 // the number lookup. The real INVITE handling keeps their raw identity.
-static void check_unlooked_up(sip_ctx_t *c, const char *from, const char *number)
+static void check_unlooked_up(sip_ctx_t *c, const char *from, const char *number,
+                              pb_assessment_t expected)
 {
     REQUIRE(!place_call(c, from));
     REQUIRE(s_listed == 1);
@@ -115,7 +116,7 @@ static void check_unlooked_up(sip_ctx_t *c, const char *from, const char *number
     stats_call_t call;
     REQUIRE(stats_get_call(stats_last_call_seq(), &call));
     REQUIRE(strcmp(call.number, number) == 0);
-    REQUIRE(call.verdict == VERDICT_LEGITIMATE && call.assessment == PB_ASSESS_UNKNOWN);
+    REQUIRE(call.verdict == VERDICT_LEGITIMATE && call.assessment == expected);
     dialog_clear(&c->dialog);
 }
 
@@ -185,12 +186,12 @@ int main(void)
                   "+31612345678", "Gewinnspiel", PB_ASSESS_NAME_PATTERN);
     check_blocked(&ctx, "\"Gewinnspiel\" <sip:+31612345678@127.0.0.1>",
                   "+31612345678", "Gewinnspiel", PB_ASSESS_NAME_PATTERN);
-    check_unlooked_up(&ctx, "<sip:12@127.0.0.1>", "12");
-    check_unlooked_up(&ctx, "<sip:100@127.0.0.1>", "100");
-    check_unlooked_up(&ctx, "<sip:12345@127.0.0.1>", "12345");
-    check_unlooked_up(&ctx, "<sip:00176abc@127.0.0.1>", "00176abc");
-    check_unlooked_up(&ctx, "<sip:+4912345678901234@127.0.0.1>", "+4912345678901234");
-    check_unlooked_up(&ctx, "<sip:anonymous@127.0.0.1>", "");
+    check_unlooked_up(&ctx, "<sip:12@127.0.0.1>", "12", PB_ASSESS_LEGITIMATE);
+    check_unlooked_up(&ctx, "<sip:100@127.0.0.1>", "100", PB_ASSESS_LEGITIMATE);
+    check_unlooked_up(&ctx, "<sip:12345@127.0.0.1>", "12345", PB_ASSESS_LEGITIMATE);
+    check_unlooked_up(&ctx, "<sip:00176abc@127.0.0.1>", "00176abc", PB_ASSESS_LEGITIMATE);
+    check_unlooked_up(&ctx, "<sip:+4912345678901234@127.0.0.1>", "+4912345678901234", PB_ASSESS_UNKNOWN);
+    check_unlooked_up(&ctx, "<sip:anonymous@127.0.0.1>", "", PB_ASSESS_UNKNOWN);
     check_blocked(&ctx, "<sip:*123@127.0.0.1>", "*123", "", PB_ASSESS_TEST);
 
     REQUIRE(sip_register_set_pbx_access_prefix(""));
