@@ -103,7 +103,7 @@ static void ack_announcement(sip_ctx_t *c, const uint8_t *audio, size_t len)
     memset(c, 0, sizeof(*c));
     dialog_t *d = &c->dialog;
     d->state = DIALOG_ANSWERED;
-    snprintf(d->call_id, sizeof(d->call_id), "call-927");
+    snprintf(d->bye.call_id, sizeof(d->bye.call_id), "call-927");
     d->rtp_dest = s_caller_addr;
     d->rtp_dest_valid = true;
     // The suppressed-caller slot: its source is opened with the INVITE. From

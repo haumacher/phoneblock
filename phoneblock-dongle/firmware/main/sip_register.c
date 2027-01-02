@@ -97,6 +97,7 @@ static const char *TAG = "sip";
 // forever — after this long, give up and return the dialog to IDLE so the
 // dongle is always back at rest on its own. 32 s ≈ RFC 3261 Timer F/H; a
 // real confirmation arrives in milliseconds on the LAN.
+#define SIP_MAX_PENDING_BYES          4
 #define SIP_TEARDOWN_TIMEOUT_US       (32LL * 1000000LL)
 
 // How much of an incoming INVITE we keep so the main loop can build the
@@ -116,17 +117,32 @@ typedef enum {
     DIALOG_BYE_SENT,    // sent BYE, waiting for 200 OK
 } dialog_state_t;
 
+// Only signalling data survives a preemption, never media keys or the INVITE.
 typedef struct {
-    dialog_state_t state;
     char call_id[128];            // Call-ID of the active INVITE (dedupe key)
     char from_tag[64];            // remote's From tag
     char our_tag[20];             // our To tag (used as From tag in later BYE)
     char remote_uri[128];         // From URI, used as fallback R-URI of our BYE
-    char bye_branch[20];          // branch of the outstanding BYE transaction
-    unsigned bye_auth_retries;    // bounded authentication retries
-    uint32_t in_cseq;             // CSeq number of the original INVITE
+    char branch[20];              // branch of the outstanding BYE transaction
+    unsigned auth_retries;        // bounded authentication retries
     uint32_t out_cseq;            // next CSeq for our outgoing in-dialog requests
     struct sockaddr_in peer;      // where to send in-dialog responses/requests
+    char     contact_uri[200];    // INVITE Contact = remote target (BYE R-URI)
+    char     route[320];          // INVITE Record-Route, echoed as BYE Route
+                                  // (Telekom's IMS token URI is ~211 chars;
+                                  // truncation produced a malformed Route → 400)
+} bye_t;
+
+typedef struct pending_bye {
+    bye_t bye;
+    int64_t deadline;
+    struct pending_bye *next;
+} pending_bye_t;
+
+typedef struct {
+    dialog_state_t state;
+    bye_t bye;
+    uint32_t in_cseq;             // CSeq number of the original INVITE
     struct sockaddr_in rtp_dest;  // remote RTP endpoint (from INVITE SDP)
     bool     rtp_dest_valid;      // true if we successfully parsed c= / m=
     bool     srtp_tx;             // true → answer/stream as SRTP (RTP/SAVP)
@@ -144,10 +160,6 @@ typedef struct {
                                   // STUN-mapped if available, else signalling IP)
     int      media_port;          // SDP m= port to advertise (public, post-NAT;
                                   // 0 until prepare_media_endpoint ran)
-    char     contact_uri[200];    // INVITE Contact = remote target (BYE R-URI)
-    char     route[320];          // INVITE Record-Route, echoed as BYE Route
-                                  // (Telekom's IMS token URI is ~211 chars;
-                                  // truncation produced a malformed Route → 400)
     int64_t  bye_at_us;           // abs. deadline for the next timed dialog
                                   // action (send BYE after a tone, or send the
                                   // delayed 480 while PROCEEDING); 0 = none
@@ -180,6 +192,7 @@ typedef struct {
     sip_transport_t *transport; // owns socket, registrar address, local IP
     auth_challenge_t challenge;
     bool     registered;
+    pending_bye_t *pending_byes;
     dialog_t dialog;            // at most one call at a time
 } sip_ctx_t;
 
@@ -1150,10 +1163,10 @@ static void capture_dialog(sip_ctx_t *c, const char *req, int req_len,
 {
     dialog_t *d = &c->dialog;
 
-    parse_call_id(req, req_len, d->call_id, sizeof(d->call_id));
+    parse_call_id(req, req_len, d->bye.call_id, sizeof(d->bye.call_id));
     d->in_cseq = parse_cseq(req, req_len);
-    d->out_cseq = 1;
-    d->peer = *from;
+    d->bye.out_cseq = 1;
+    d->bye.peer = *from;
 
     // Keep a copy of the INVITE so the main loop can build a delayed decline
     // response (480) after the PROCEEDING ring window (#380).
@@ -1167,8 +1180,8 @@ static void capture_dialog(sip_ctx_t *c, const char *req, int req_len,
         const char *eol = hdr;
         while (eol < end && *eol != '\r' && *eol != '\n') eol++;
         int val_len = (int)(eol - hdr);
-        parse_uri(hdr, val_len, d->remote_uri, sizeof(d->remote_uri));
-        parse_tag(hdr, val_len, d->from_tag, sizeof(d->from_tag));
+        parse_uri(hdr, val_len, d->bye.remote_uri, sizeof(d->bye.remote_uri));
+        parse_tag(hdr, val_len, d->bye.from_tag, sizeof(d->bye.from_tag));
     }
 
     // Remote target + route set for in-dialog requests (our BYE). Telekom's
@@ -1177,32 +1190,32 @@ static void capture_dialog(sip_ctx_t *c, const char *req, int req_len,
     // BYE to the From AOR instead returns 481 Call Leg Does Not Exist and a
     // ~10 s delayed teardown. Falls back to the From URI when absent (e.g.
     // the Fritz!Box, where Contact == AOR works either way).
-    d->contact_uri[0] = '\0';
+    d->bye.contact_uri[0] = '\0';
     const char *ct = find_header(req, req_len, "Contact");
     if (ct) {
         const char *eol = ct;
         while (eol < end && *eol != '\r' && *eol != '\n') eol++;
-        parse_uri(ct, (int)(eol - ct), d->contact_uri, sizeof(d->contact_uri));
+        parse_uri(ct, (int)(eol - ct), d->bye.contact_uri, sizeof(d->bye.contact_uri));
     }
     // Record-Route (single hop for Telekom). Stored verbatim and echoed as a
     // Route header on our BYE for loose routing (the entry carries ;lr).
     // A value too long for the buffer must NOT be stored truncated — a
     // half a URI is a malformed Route header and gets the BYE rejected
     // with 400; better to send no Route (481, delayed teardown) than that.
-    d->route[0] = '\0';
+    d->bye.route[0] = '\0';
     const char *rr = find_header(req, req_len, "Record-Route");
     if (rr) {
         const char *eol = rr;
         while (eol < end && *eol != '\r' && *eol != '\n') eol++;
-        if ((size_t)(eol - rr) < sizeof(d->route)) {
-            header_value(rr, eol, d->route, sizeof(d->route));
+        if ((size_t)(eol - rr) < sizeof(d->bye.route)) {
+            header_value(rr, eol, d->bye.route, sizeof(d->bye.route));
         } else {
             pb_log_warn(TAG, "Record-Route too long (%d) — BYE sent without Route",
                      (int)(eol - rr));
         }
     }
 
-    random_hex(d->our_tag, 16);
+    random_hex(d->bye.our_tag, 16);
 
     // Parse the remote RTP endpoint from the INVITE's SDP body, so we
     // can stream a tone there after answering. Failure here is tolerable
@@ -1263,12 +1276,11 @@ static void capture_dialog(sip_ctx_t *c, const char *req, int req_len,
     }
 }
 
-// Build a BYE for the active answered dialog.
-static int build_bye(sip_ctx_t *c, char *buf, int cap,
+// Build a BYE for an answered dialog, possibly already superseded.
+static int build_bye(sip_ctx_t *c, bye_t *d, char *buf, int cap,
                      const auth_challenge_t *challenge, bool proxy_auth)
 {
-    dialog_t *d = &c->dialog;
-    random_hex(d->bye_branch, 16);
+    random_hex(d->branch, 16);
 
     const char *our_host = advertised_host(c);
     int our_port = advertised_port();
@@ -1310,7 +1322,7 @@ static int build_bye(sip_ctx_t *c, char *buf, int cap,
         "User-Agent: phoneblock-dongle/0.1\r\n",
         ruri,
         sip_transport_via_token(c->transport),
-        our_host, our_port, d->bye_branch,
+        our_host, our_port, d->branch,
         route_hdr,
         current_identity_user(), advertised_host(c), our_port, d->our_tag,
         d->remote_uri, d->from_tag,
@@ -1358,17 +1370,17 @@ static void end_answered_call(dialog_t *d)
 
 // A retry is a new transaction in the same dialog: increment CSeq,
 // generate a new Via branch, retain the peer, route, target and tags.
-static bool transmit_bye(sip_ctx_t *c, const auth_challenge_t *challenge,
+static bool transmit_bye(sip_ctx_t *c, bye_t *d, int64_t *deadline,
+                         const auth_challenge_t *challenge,
                          bool proxy_auth)
 {
-    dialog_t *d = &c->dialog;
     char *tx = malloc(SIP_TX_BUF_SIZE);
     if (!tx) {
         pb_log_err(TAG, "malloc for BYE failed");
         return false;
     }
     d->out_cseq++;
-    int tx_len = build_bye(c, tx, SIP_TX_BUF_SIZE, challenge, proxy_auth);
+    int tx_len = build_bye(c, d, tx, SIP_TX_BUF_SIZE, challenge, proxy_auth);
     bool sent = false;
     if (tx_len > 0) {
         // Do not dump the Digest credentials into the SIP log.
@@ -1385,8 +1397,7 @@ static bool transmit_bye(sip_ctx_t *c, const auth_challenge_t *challenge,
         pb_log_warn(TAG, "BYE build/send failed");
         return false;
     }
-    d->state = DIALOG_BYE_SENT;
-    d->bye_at_us = (int64_t)pb_monotonic_us() + SIP_TEARDOWN_TIMEOUT_US;
+    *deadline = (int64_t)pb_monotonic_us() + SIP_TEARDOWN_TIMEOUT_US;
     return true;
 }
 
@@ -1401,13 +1412,53 @@ static void send_bye(sip_ctx_t *c)
     dialog_t *d = &c->dialog;
     dialog_close_anonymous_source(d);
     end_answered_call(d);
-    d->bye_auth_retries = 0;
-    if (!transmit_bye(c, NULL, false)) close_bye_dialog(d);
+    d->bye.auth_retries = 0;
+    if (transmit_bye(c, &d->bye, &d->bye_at_us, NULL, false)) {
+        d->state = DIALOG_BYE_SENT;
+    } else {
+        close_bye_dialog(d);
+    }
+}
+
+static void remove_pending_bye(pending_bye_t **link)
+{
+    pending_bye_t *old = *link;
+    *link = old->next;
+    free(old);
+}
+
+static void expire_pending_byes(sip_ctx_t *c, int64_t now)
+{
+    pending_bye_t **link = &c->pending_byes;
+    while (*link) {
+        if ((*link)->deadline <= now) remove_pending_bye(link);
+        else link = &(*link)->next;
+    }
+}
+
+static void retire_dialog(sip_ctx_t *c)
+{
+    dialog_t *d = &c->dialog;
+    if (d->state == DIALOG_BYE_SENT) {
+        // Bound heap use on the ESP32 even if the PBX never replies.
+        unsigned count = 0;
+        for (pending_bye_t *it = c->pending_byes; it; it = it->next) count++;
+        pending_bye_t *p = count < SIP_MAX_PENDING_BYES ? malloc(sizeof(*p)) : NULL;
+        if (p) {
+            p->bye = d->bye;
+            p->deadline = d->bye_at_us;
+            p->next = c->pending_byes;
+            c->pending_byes = p;
+        } else {
+            pb_log_warn(TAG, "Cannot retain pending BYE: limit or allocation failure");
+        }
+    }
+    dialog_clear(d);
 }
 
 // Match the top Via branch as well as Call-ID/CSeq/method, so a delayed
 // response or a response to a different transaction cannot close the call.
-static bool bye_branch_matches(const dialog_t *d, const char *pkt, int len)
+static bool bye_branch_matches(const bye_t *d, const char *pkt, int len)
 {
     const char *via = find_header(pkt, len, "Via");
     if (!via) via = find_header(pkt, len, "v");
@@ -1422,8 +1473,8 @@ static bool bye_branch_matches(const dialog_t *d, const char *pkt, int len)
         p++;
         if (strncasecmp(p, "branch=z9hG4bK", 14) == 0) {
             p += 14;
-            size_t n = strlen(d->bye_branch);
-            return strncmp(p, d->bye_branch, n) == 0
+            size_t n = strlen(d->branch);
+            return strncmp(p, d->branch, n) == 0
                 && (p[n] == ';' || p[n] == ',' || p[n] == ' '
                     || p[n] == '\t' || p[n] == '\0');
         }
@@ -1431,16 +1482,32 @@ static bool bye_branch_matches(const dialog_t *d, const char *pkt, int len)
     return false;
 }
 
+static bool matches_bye(sip_ctx_t *c, const bye_t *d, const char *pkt, int len,
+                        const struct sockaddr_in *from)
+{
+    return sip_is_response_to(pkt, len, d->call_id, d->out_cseq, "BYE")
+        && bye_branch_matches(d, pkt, len)
+        && (strcmp(sip_transport_uri_param(c->transport), "udp") != 0
+            || (from->sin_addr.s_addr == d->peer.sin_addr.s_addr
+                && from->sin_port == d->peer.sin_port));
+}
+
 static bool handle_bye_response(sip_ctx_t *c, const char *pkt, int len,
                                 const struct sockaddr_in *from)
 {
-    dialog_t *d = &c->dialog;
-    if (d->state != DIALOG_BYE_SENT
-        || !sip_is_response_to(pkt, len, d->call_id, d->out_cseq, "BYE")
-        || !bye_branch_matches(d, pkt, len)
-        || (strcmp(sip_transport_uri_param(c->transport), "udp") == 0
-            && (from->sin_addr.s_addr != d->peer.sin_addr.s_addr
-                || from->sin_port != d->peer.sin_port))) return false;
+    expire_pending_byes(c, (int64_t)pb_monotonic_us());
+    bye_t *d = &c->dialog.bye;
+    int64_t *deadline = &c->dialog.bye_at_us;
+    pending_bye_t **link = NULL;
+    if (c->dialog.state != DIALOG_BYE_SENT || !matches_bye(c, d, pkt, len, from)) {
+        link = &c->pending_byes;
+        while (*link && !matches_bye(c, &(*link)->bye, pkt, len, from)) {
+            link = &(*link)->next;
+        }
+        if (!*link) return false;
+        d = &(*link)->bye;
+        deadline = &(*link)->deadline;
+    }
 
     int status = parse_status_code(pkt, len);
     if (status < 200 || status > 699) return true; // wait for final response
@@ -1459,20 +1526,19 @@ static bool handle_bye_response(sip_ctx_t *c, const char *pkt, int len,
         // Retry an expired nonce, but never loop on rejected credentials.
         if (challenge.valid && strcasecmp(challenge.algorithm, "MD5") == 0
                 && (!challenge.qop_present || challenge.qop[0])
-                && d->bye_auth_retries < SIP_BYE_MAX_AUTH_RETRIES
-                && (d->bye_auth_retries == 0 || challenge.stale)) {
-            d->bye_auth_retries++;
+                && d->auth_retries < SIP_BYE_MAX_AUTH_RETRIES
+                && (d->auth_retries == 0 || challenge.stale)) {
+            d->auth_retries++;
             pb_log_info(TAG, "← %d on BYE → retry with Digest (%u)",
-                        status, d->bye_auth_retries);
-            if (transmit_bye(c, &challenge, status == 407)) return true;
+                        status, d->auth_retries);
+            if (transmit_bye(c, d, deadline, &challenge, status == 407)) return true;
         }
         pb_log_warn(TAG, "BYE authentication failed (%d)", status);
-    } else if (status >= 200 && status < 300) {
-        pb_log_info(TAG, "← %d on BYE → dialog closed", status);
     } else {
-        pb_log_warn(TAG, "BYE rejected (%d) → local dialog closed", status);
+        pb_log_info(TAG, "← %d on BYE → dialog closed", status);
     }
-    close_bye_dialog(d);
+    if (link) remove_pending_bye(link);
+    else close_bye_dialog(&c->dialog);
     return true;
 }
 
@@ -1746,25 +1812,25 @@ static void resend_last_response(sip_ctx_t *c, const char *req, int req_len,
     switch (d->state) {
         case DIALOG_TRYING:
             send_response(c, from, req, req_len, 100, "Trying",
-                          d->our_tag, NULL);
+                          d->bye.our_tag, NULL);
             break;
         case DIALOG_ANSWERED:
         case DIALOG_STREAMING: {
             char sdp[384];
             build_sdp_body(advertised_host(c), d, sdp, sizeof(sdp));
             send_response(c, from, req, req_len, 200, "OK",
-                          d->our_tag, sdp);
+                          d->bye.our_tag, sdp);
             break;
         }
         case DIALOG_PROCEEDING:
             send_response(c, from, req, req_len, 180, "Ringing",
-                          d->our_tag, NULL);
+                          d->bye.our_tag, NULL);
             break;
         case DIALOG_REJECTED:
             // Must match the decline sent from the main loop (480), so a
             // retransmitted INVITE doesn't see two different final responses.
             send_response(c, from, req, req_len, 480, "Temporarily Unavailable",
-                          d->our_tag, NULL);
+                          d->bye.our_tag, NULL);
             break;
         default:
             pb_log_warn(TAG, "INVITE retransmit in state %d, ignoring", d->state);
@@ -1780,7 +1846,7 @@ static void handle_invite(sip_ctx_t *c, const char *req, int req_len,
     parse_call_id(req, req_len, incoming_cid, sizeof(incoming_cid));
 
     // Re-transmission of the INVITE we're already processing?
-    if (d->state != DIALOG_IDLE && same_call_id(d->call_id, incoming_cid)) {
+    if (d->state != DIALOG_IDLE && same_call_id(d->bye.call_id, incoming_cid)) {
         pb_log_info(TAG, "INVITE retransmit for active Call-ID, resending");
         resend_last_response(c, req, req_len, from);
         return;
@@ -1796,9 +1862,7 @@ static void handle_invite(sip_ctx_t *c, const char *req, int req_len,
     // either unestablished/deciding (TRYING), kept deliberately ringing
     // (PROCEEDING, #380), already declined (REJECTED, awaiting an ACK that may
     // never come), or already being torn down (BYE_SENT, awaiting a 200 that
-    // may be lost) — nothing to send, just reclaim the slot. Any straggler
-    // ACK/200/BYE for the old Call-ID Call-ID-mismatches in handle_incoming
-    // and is discarded.
+    // may be lost). Keep outstanding BYEs separate from the new call.
     //
     // We deliberately do NOT reply 486 Busy Here for the old call: a "busy"
     // from us makes the Fritz!Box drop the Fritz!Fon app for that call (#380).
@@ -1824,19 +1888,19 @@ static void handle_invite(sip_ctx_t *c, const char *req, int req_len,
         }
         pb_log_info(TAG, "second INVITE during state %d → preempt, screen new caller",
                  d->state);
-        dialog_clear(d);
+        retire_dialog(c);
     }
 
     capture_dialog(c, req, req_len, from);
     d->state = DIALOG_TRYING;
-    pb_log_info(TAG, "INVITE accepted, Call-ID=%s, checking caller…", d->call_id);
+    pb_log_info(TAG, "INVITE accepted, Call-ID=%s, checking caller…", d->bye.call_id);
 
     // Stop Fritz!Box retransmits immediately, and signal "ringing" so the
     // Fritz!Box starts ringing the other phones (incl. waking the Fritz!Fon
     // app by push) while we check the caller. A fast final response here
     // would make the box drop the app from the call — issue #380.
-    send_response(c, from, req, req_len, 100, "Trying", d->our_tag, NULL);
-    send_response(c, from, req, req_len, 180, "Ringing", d->our_tag, NULL);
+    send_response(c, from, req, req_len, 100, "Trying", d->bye.our_tag, NULL);
+    send_response(c, from, req, req_len, 180, "Ringing", d->bye.our_tag, NULL);
     d->state = DIALOG_PROCEEDING;
     d->bye_at_us = (int64_t)pb_monotonic_us() + SIP_DECLINE_DELAY_US;
 
@@ -1856,7 +1920,7 @@ static void handle_invite(sip_ctx_t *c, const char *req, int req_len,
         // SDP carries the post-NAT IP:port the announcement is sent from.
         prepare_media_endpoint(c, d);
         build_sdp_body(advertised_host(c), d, sdp, sizeof(sdp));
-        send_response(c, from, req, req_len, 200, "OK", d->our_tag, sdp);
+        send_response(c, from, req, req_len, 200, "OK", d->bye.our_tag, sdp);
         d->state = DIALOG_ANSWERED;
         d->answered_at_us = (int64_t)pb_monotonic_us();
         // Arm an ACK-timeout safety net (SIP_ACK_TIMEOUT_US): a received ACK
@@ -1893,7 +1957,7 @@ static void handle_ack(sip_ctx_t *c, const char *req, int req_len,
     dialog_t *d = &c->dialog;
     char cid[128];
     parse_call_id(req, req_len, cid, sizeof(cid));
-    if (!same_call_id(d->call_id, cid)) {
+    if (!same_call_id(d->bye.call_id, cid)) {
         pb_log_warn(TAG, "ACK for unknown Call-ID %s, ignoring", cid);
         return;
     }
@@ -2000,9 +2064,9 @@ static void handle_bye(sip_ctx_t *c, const char *req, int req_len,
 
     // Always answer BYE with 200 OK — even if we don't recognize the dialog
     // (some edge cases, UDP retransmits after we wiped state).
-    send_response(c, from, req, req_len, 200, "OK", d->our_tag, NULL);
+    send_response(c, from, req, req_len, 200, "OK", d->bye.our_tag, NULL);
 
-    if (same_call_id(d->call_id, cid)) {
+    if (same_call_id(d->bye.call_id, cid)) {
         pb_log_info(TAG, "BYE from remote → dialog closed");
         // If we were still streaming the announcement, stop it now —
         // the remote is gone, every further RTP packet is wasted.
@@ -2021,13 +2085,13 @@ static void handle_cancel(sip_ctx_t *c, const char *req, int req_len,
     parse_call_id(req, req_len, cid, sizeof(cid));
 
     // 200 OK on the CANCEL itself.
-    send_response(c, from, req, req_len, 200, "OK", d->our_tag, NULL);
+    send_response(c, from, req, req_len, 200, "OK", d->bye.our_tag, NULL);
 
     // If we still had a pending INVITE for this Call-ID, answer it with
     // 487 Request Terminated so the remote knows the original INVITE is
     // fully resolved.
     if ((d->state == DIALOG_TRYING || d->state == DIALOG_PROCEEDING)
-        && same_call_id(d->call_id, cid)) {
+        && same_call_id(d->bye.call_id, cid)) {
         pb_log_info(TAG, "CANCEL → 487 Request Terminated on original INVITE");
         // Synthesize a 487 response. We cannot easily reconstruct the
         // original INVITE's headers here, but the CANCEL's Via/From/To/
@@ -2035,7 +2099,7 @@ static void handle_cancel(sip_ctx_t *c, const char *req, int req_len,
         // from INVITE. Fritz!Box is lenient about the CSeq method of 4xx
         // for a cancelled INVITE; if not, this needs refinement.
         send_response(c, from, req, req_len, 487, "Request Terminated",
-                      d->our_tag, NULL);
+                      d->bye.our_tag, NULL);
         dialog_clear(d);
         // The call was answered elsewhere or the caller hung up while our
         // branch was still ringing: the caller screen goes.
@@ -2340,11 +2404,13 @@ static void sip_task(void *arg)
 
     while (1) {
         pb_watchdog_reset();
+        expire_pending_byes(&ctx, (int64_t)pb_monotonic_us());
         // Config changed? Re-register with the new credentials before
         // going back to sleep in select(). The web-UI POST handler sets
         // the flag via sip_register_request_reload().
         if (s_reload_requested) {
             s_reload_requested = false;
+            while (ctx.pending_byes) remove_pending_bye(&ctx.pending_byes);
             pb_log_info(TAG, "config reload requested → re-REGISTER with new creds");
             // A new registrar must answer once before its silence counts
             // for the link watchdog (a mistyped host is a setup problem,
@@ -2523,10 +2589,10 @@ static void sip_task(void *arg)
                     // start ringing; now decline with 480 (built from the
                     // stored INVITE) and observe whether they keep ringing.
                     pb_log_info(TAG, "decline delay elapsed → 480 Temporarily Unavailable");
-                    send_response(&ctx, &ctx.dialog.peer,
+                    send_response(&ctx, &ctx.dialog.bye.peer,
                                   ctx.dialog.invite_msg, ctx.dialog.invite_len,
                                   480, "Temporarily Unavailable",
-                                  ctx.dialog.our_tag, NULL);
+                                  ctx.dialog.bye.our_tag, NULL);
                     ctx.dialog.state = DIALOG_REJECTED;
                     // Wait for the ACK to our 480, but not forever (see
                     // SIP_TEARDOWN_TIMEOUT_US) — reset to IDLE if it's lost.

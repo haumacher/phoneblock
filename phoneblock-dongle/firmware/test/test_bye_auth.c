@@ -9,6 +9,7 @@ static char sent[SIP_TX_BUF_SIZE];
 static unsigned sends;
 static struct sockaddr_in destination;
 static bool fail_send;
+static unsigned warnings;
 static uint32_t random_value;
 
 const char *config_sip_user(void) { return "776"; }
@@ -44,7 +45,7 @@ int pb_md5(const void *input, size_t len, uint8_t output[16])
 uint32_t pb_random_u32(void) { return ++random_value; }
 uint64_t pb_monotonic_us(void) { return 1000000; }
 void pb_log_info(const char *tag, const char *fmt, ...) { (void)tag; (void)fmt; }
-void pb_log_warn(const char *tag, const char *fmt, ...) { (void)tag; (void)fmt; }
+void pb_log_warn(const char *tag, const char *fmt, ...) { (void)tag; (void)fmt; warnings++; }
 void pb_log_err(const char *tag, const char *fmt, ...) { (void)tag; (void)fmt; }
 void announcement_close(announcement_src_t *src) { (void)src; }
 void stats_call_ended(uint32_t seq, int64_t duration) { (void)seq; (void)duration; }
@@ -53,14 +54,17 @@ static void start(sip_ctx_t *c)
 {
     memset(c, 0, sizeof(*c));
     c->dialog = (dialog_t){
-        .state = DIALOG_ANSWERED, .call_id = "call-776",
-        .remote_uri = "sip:123@192.168.0.250", .from_tag = "remote",
-        .our_tag = "local", .contact_uri = "sip:123@192.168.0.250:5060",
-        .route = "<sip:192.168.0.250;lr>", .out_cseq = 1,
-        .peer = { .sin_family = AF_INET, .sin_port = htons(5060),
-                  .sin_addr.s_addr = inet_addr("192.168.0.250") }
+        .state = DIALOG_ANSWERED,
+        .bye = {
+            .call_id = "call-776",
+            .remote_uri = "sip:123@192.168.0.250", .from_tag = "remote",
+            .our_tag = "local", .contact_uri = "sip:123@192.168.0.250:5060",
+            .route = "<sip:192.168.0.250;lr>", .out_cseq = 1,
+            .peer = { .sin_family = AF_INET, .sin_port = htons(5060),
+                      .sin_addr.s_addr = inet_addr("192.168.0.250") }
+        }
     };
-    sends = 0;
+    sends = warnings = 0;
     fail_send = false;
     send_bye(c);
     REQUIRE(sends == 1 && c->dialog.state == DIALOG_BYE_SENT);
@@ -83,8 +87,8 @@ static bool response(sip_ctx_t *c, int status, const char *id,
 
 static bool reply(sip_ctx_t *c, int status, const char *headers)
 {
-    return response(c, status, c->dialog.call_id, c->dialog.out_cseq,
-                    "BYE", c->dialog.bye_branch, headers, &destination);
+    return response(c, status, c->dialog.bye.call_id, c->dialog.bye.out_cseq,
+                    "BYE", c->dialog.bye.branch, headers, &destination);
 }
 
 int main(void)
@@ -95,7 +99,7 @@ int main(void)
         "qop=\"auth-int, auth\", opaque=\"opq\", algorithm=MD5\r\n";
     start(&c);
     char original_branch[20];
-    snprintf(original_branch, sizeof(original_branch), "%s", c.dialog.bye_branch);
+    snprintf(original_branch, sizeof(original_branch), "%s", c.dialog.bye.branch);
     REQUIRE(reply(&c, 100, ""));
     REQUIRE(c.dialog.state == DIALOG_BYE_SENT && sends == 1);
     REQUIRE(!response(&c, 401, "wrong-call", 2, "BYE", original_branch,
@@ -111,7 +115,7 @@ int main(void)
     REQUIRE(sends == 1);
     REQUIRE(reply(&c, 401, challenge));
     REQUIRE(sends == 2 && c.dialog.state == DIALOG_BYE_SENT);
-    REQUIRE(c.dialog.out_cseq == 3 && strcmp(original_branch, c.dialog.bye_branch));
+    REQUIRE(c.dialog.bye.out_cseq == 3 && strcmp(original_branch, c.dialog.bye.branch));
     REQUIRE(strstr(sent, "BYE sip:123@192.168.0.250:5060 SIP/2.0\r\n"));
     REQUIRE(strstr(sent, "Route: <sip:192.168.0.250;lr>\r\n"));
     REQUIRE(strstr(sent, "Call-ID: call-776\r\n"));
@@ -157,6 +161,53 @@ int main(void)
     fail_send = true;
     REQUIRE(reply(&c, 401, challenge) && sends == 1 && c.dialog.state == DIALOG_IDLE);
     start(&c);
+    REQUIRE(reply(&c, 200, "") && c.dialog.state == DIALOG_IDLE);
+    start(&c);
+    REQUIRE(reply(&c, 481, "") && c.dialog.state == DIALOG_IDLE && warnings == 0);
+    start(&c);
+    REQUIRE(reply(&c, 401, "") && warnings == 1);
+
+    // An INVITE can also arrive when the original BYE was already sent.
+    for (int status = 401; status <= 407; status += 6) {
+        start(&c);
+        retire_dialog(&c);
+        REQUIRE(c.pending_byes);
+        c.dialog.state = DIALOG_ANSWERED;
+        snprintf(c.dialog.bye.call_id, sizeof(c.dialog.bye.call_id), "new-call");
+        const char *headers = status == 401 ? challenge :
+            "Proxy-Authenticate: Digest realm=\"r\", nonce=\"n\"\r\n";
+        REQUIRE(response(&c, status, "call-776", 2, "BYE",
+                         c.pending_byes->bye.branch, headers, &destination));
+        REQUIRE(sends == 2 && strstr(sent, "CSeq: 3 BYE\r\n"));
+        REQUIRE(strstr(sent, "Call-ID: call-776\r\n"));
+        REQUIRE(strstr(sent, "Route: <sip:192.168.0.250;lr>\r\n"));
+        REQUIRE(strstr(sent, status == 401 ? "\r\nAuthorization: Digest" :
+                                             "\r\nProxy-Authorization: Digest"));
+        REQUIRE(c.pending_byes && c.dialog.state == DIALOG_ANSWERED);
+        REQUIRE(response(&c, 200, "call-776", 3, "BYE",
+                         c.pending_byes->bye.branch, "", &destination));
+        REQUIRE(!c.pending_byes && c.dialog.state == DIALOG_ANSWERED);
+        REQUIRE(strcmp(c.dialog.bye.call_id, "new-call") == 0);
+    }
+    start(&c);
+    retire_dialog(&c);
+    REQUIRE(c.pending_byes);
+    c.dialog.state = DIALOG_ANSWERED;
+    expire_pending_byes(&c, c.pending_byes->deadline);
+    REQUIRE(!c.pending_byes && c.dialog.state == DIALOG_ANSWERED);
+    // Two BYEs in flight: finishing the older one must preserve the newer one.
+    start(&c);
+    retire_dialog(&c);
+    REQUIRE(c.pending_byes);
+    c.dialog.bye = c.pending_byes->bye;
+    snprintf(c.dialog.bye.call_id, sizeof(c.dialog.bye.call_id), "new-call");
+    c.dialog.bye.out_cseq = 1;
+    c.dialog.state = DIALOG_ANSWERED;
+    send_bye(&c);
+    REQUIRE(c.dialog.state == DIALOG_BYE_SENT);
+    REQUIRE(response(&c, 481, "call-776", 2, "BYE",
+                     c.pending_byes->bye.branch, "", &destination));
+    REQUIRE(!c.pending_byes && c.dialog.state == DIALOG_BYE_SENT && warnings == 0);
     REQUIRE(reply(&c, 200, "") && c.dialog.state == DIALOG_IDLE);
     puts("BYE Digest authentication: all tests passed");
     return 0;
